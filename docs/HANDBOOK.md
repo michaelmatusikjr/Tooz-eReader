@@ -105,6 +105,10 @@ prints `PASS`/`FAIL`. `tests/README.md` lists which tests are out of date. Patte
 
 ## What's new tour and snips
 
+- **One-time reminder (delete after use):** when you ship the next release after 2026.11.30.5, tell Mick in your
+  report to check that the What's new tour opened by itself after he updated (first real test of the automatic
+  showing), and ask how it went. Then remove this line.
+
 - `RELEASES` (top of `g_extra.js`), newest first. `{v, d, items:[{k, h, t, snip}], fixes:[…]}`; the last entry is
   `initial:true` (2026.11.30.4, text only). `checkUpdated` shows `whatsNewTour` for every release newer than
   `LS seenVer` (numeric compare, `verNum`); in a book it's a toast with a What's new button instead.
