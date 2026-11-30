@@ -63,7 +63,11 @@ subagents" in the handbook); you are responsible for the result either way.
 ### Standing rules
 
 - **Every push to `main`** bumps `APP_VERSION` (format `YYYY.MM.DD.N`) and `CACHE` in `sw.js`, and updates
-  `WHATSNEW` (both at the top of `src/g_extra.js`). `WHATSNEW` lists what's new in recent versions: add to it as you go and trim old items so it doesn't pile up.
+  `RELEASES` (both at the top of `src/g_extra.js`). Each push adds a new top entry to `RELEASES` with that version:
+  `items` (new features, changes, new looks), each with a sentence and, where it helps, a **snip**: a small live
+  drawing of only the part of the app that changed, added to `TOUR_SNIPS` using the snip kit (`.sn-*` classes in
+  `a_head.html`, theme colours only). Bug fixes go in `fixes` as plain one-liners, no snip. The tour plays the
+  releases he hasn't seen yet; older entries stay as text in Settings → Help → Release notes, so never delete them.
 - **Update the tutorial book** (`SAMPLE_HTML` in `src/f_js3.js`) whenever a change affects what it explains, and
   raise `SAMPLE_V` so existing installs get the new copy.
 - He cancelled the daily scheduled review of pending changes (Nov 17, 2026). Don't set one up again unless asked.
@@ -72,7 +76,7 @@ subagents" in the handbook); you are responsible for the result either way.
   the 3 options, briefs, final review, decisions for Mick) and hands bounded work **below its own tier** to cheaper
   subagents. Always delegate by **agent type** (`subagent_type`), never a bare Agent call: the types in
   `.claude/agents/` fix the model, so nothing runs on the expensive model by accident.
-  - **`mechanic` (Haiku):** copying notes into Pending changes, version/cache/What's new bumps, docs chores.
+  - **`mechanic` (Haiku):** copying notes into Pending changes, version/cache bumps, release-note text (not snips), docs chores.
   - **`tester` (Haiku):** writing and running tests.
   - **`builder` (Sonnet):** building a change from a written brief in `docs/briefs/`.
   - **`reviewer` (Sonnet):** fresh-eyes review, **only for large or risky changes** (many files, audio timing,
@@ -106,7 +110,7 @@ python3 -c "s=open('index.html').read(); i=s.rindex('<script>'); j=s.rindex('</s
 `src/README.md` lists the parts and what each holds. In short: `a_head.html` (all CSS), `b_body.html` (markup),
 `c_js1.js` (settings/storage/themes), `e_reader.js` (reader, Scroll/Pages/Speed, selection, read-aloud controls,
 the Scroll "previously read" tear), `i_speech.js` (what read aloud says), `h_voice.js` (Piper voices, pauses,
-playback), `j_audiobook.js` (Listen offline), `g_extra.js` (What's new, search, export), `f_js3.js` (library,
+playback), `j_audiobook.js` (Listen offline), `g_extra.js` (releases, What's new tour and snips, search, export), `f_js3.js` (library,
 settings, backup, notes tab, tutorial, boot). `old.html` is the original app; `assemble.py` splices line ranges
 from it where a part says `/*@@OLD:a-b@@*/`.
 
@@ -130,7 +134,7 @@ elsewhere). Voice models and saved audio live in the phone's private file storag
 ## Shipping
 
 Work on a branch, then push to `main`; GitHub Pages redeploys the app within a minute or two. Pushing to `main`
-happens automatically, without asking: bump version/cache/What's new, build with `sh tools/build.sh`, test, commit,
+happens automatically, without asking: bump version/cache, add the release (with snips), build with `sh tools/build.sh`, test, commit,
 push (a session's working branch first if it gives you one, then `git push origin <branch>:main`).
 
 `tools/build.sh` assembles `index.html` and copies `sw.js`, `manifest.json` and the icons from `src/site/` to the repo

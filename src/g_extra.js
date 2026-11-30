@@ -1,52 +1,76 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.11.30.4';
-const WHATSNEW=[
-  ['Bookmarks live in the text','The bookmark button now simply adds a bookmark, and it appears right in the text between words. Add two and they sit side by side. Press and hold one to drag it elsewhere (it moves from word to word), or tap it to change its colour (now with a colour picker) and the character inside it, or to remove it.'],
-  ['Your own goal numbers','In Stats you can type any number of minutes for your daily goal, and any number of books for the year. A day also keeps the goal it had: if your goal was 15 and you read 17, that day stays “met” even after you raise the goal to 20.'],
-  ['The keyboard stays out of the way','When the on-screen keyboard opens, the box you are typing in moves up above it.'],
-  ['A simpler contents sheet','The list icon now opens one sheet with three on/off pills: Contents, Bookmarks and Notes. Turn on any one, two or all three. Search sits under the pills, and its filter button appears once you start typing and lists only the chapters that contain what you searched for. The pills and search stay put while the list scrolls. The Wheels option is gone.'],
-  ['Six themes, and your pick for Match phone','Settings → Themes now holds up to six, with a new “Wild and crazy” one. Choose Match phone to pick which theme is used when your phone is in light mode and which in dark mode. Switch theme at night still wins. Switches also slide smoothly when settings redraw.'],
-  ['Your own themes','Settings → Themes holds up to six themes. Tap one to use it, tap its pencil to change its page, text and accent colours (you see it change as you pick), or tap + to make a new one. Any theme can be changed or deleted. The whole app, not just the page, now takes on your theme. “Switch theme at night” is here too and picks from your themes.'],
-  ['See and clear what’s stored','Settings → Storage lists everything Tooz keeps on your phone, biggest first: each book, each book’s saved audio and each voice. Swipe one to the left to delete it; Undo brings it back. A starter-shelf book keeps your notes and place and simply downloads again when you open it.'],
-  ['A tidier Notes tab','Each book is now one row showing how many highlights and notes it has and the latest one. Tap a book to open it up. Once you have a few, a search at the top finds any highlight, note or bookmark across all your books.'],
-  ['Mark your bookmarks','Tap a bookmark’s icon (in a book’s contents or in Notes) to put one letter, number or emoji inside it and give it a colour. “Bookmarked” now offers Mark to do it straight away.'],
-  ['A goal circle you can trust','The small goal circle in a book only closes when you’ve actually reached your goal; before that a gap always shows.'],
-  ['Small touches','Stats bars grow in when you see them, a book you delete or archive shrinks away from the library, and the bookmark button drops in when you tap it.'],
-  ['Better EPUB import','Numbered lists keep their numbers, nested lists and indented poetry lines are indented, maths keeps its text, and printed page numbers, “↩” links and hidden hyphens no longer end up in the text. (For books you add from now on.)'],
-  ['Your Bible’s own preferences','In Bibles with a Preferences page, like the ESV, the [Yes] / [No] choices work: red or black words of Christ, and cross-reference letters, footnote markers and verse numbers shown or hidden. Each Bible keeps its own choices. (For red letters in a Bible you added before, add it again.)'],
-  ['Tap a Bible reference','In any book, references like “Isa. 26:8” have a faint dotted line under them. Tap one to read the verse from your Bible right there; Read it in context opens the Bible at that verse. Works with Bibles you add yourself, like an ESV EPUB. In a study Bible, tap a cross-reference letter, then any reference in the note.'],
-  ['Back to where you were','After any jump within a book, “‹ Back to …” appears at the top (below the controls when they’re showing). Tap it to go back, or swipe it away; if it tucks itself away after a few minutes, showing the controls brings it back. The verses a reference took you to stay tinted until you go back. When a reference takes you into the Bible, a line under the header says “‹ <the book you came from>”; tap it to go back.'],
-  ['Today’s goal','If you’ve set a daily reading goal, a small circle at the bottom right of the page fills as you read (with the controls hidden). Tap it to see your minutes today and your goal. When you reach the goal, the drop swells into a soft blob at the bottom of the page and stretches out to celebrate; tap the circle after that to see it again.'],
-  ['Opens where you left off','If you leave Tooz from inside a book, it opens straight back into that book next time. Leave from the library and it opens the library.'],
-  ['Exact quotes','Copied and shared quotes from the Bible now say “John 3:16–18 (KJV)”; from other books they name the part and chapter.'],
-  ['Messages at the top','Little messages like “Bookmarked” now drop in at the top of the screen in your theme’s colours (in a book, the page’s colours), and you can flick them away up or to the side.'],
-  ['Contents and notes in one place','The list icon at the top of a book opens one sheet with two tabs. Contents shows your bookmarks right where they fall between the chapters (switch between both, contents only or bookmarks only), searches the whole book, and the filter icon narrows it to one part. Notes holds this book’s highlights and notes with their own search. The separate notes and search buttons are gone, and the drop marks the chapter you’re in.'],
-  ['Type a Bible reference','In a Bible, type a reference like “jn 3:16” or “rev 22 3” in the contents search and the first result takes you straight there.'],
-  ['The drop','The accent colour is now one living drop. It rests on the tab bar under your current tab and slides to the next tab when you switch. In Pages and Scroll it is your progress in a book: with the controls up it is the scrubber’s handle, and when they hide it drips down to ride along the bottom edge. Leaving the book, it travels on to the tab you go to. Selected options in settings and in Aa flow from the old choice to the new one; theme swatches and fonts get a ring that slides across.'],
-  ['Page info no longer covers text','With the controls hidden, the page number and time left at the bottom sit below the last line instead of on top of it.'],
-  ['Where you left off, in Scroll','Whenever you leave a book in Scroll mode, even for a moment, the page shows a tear when you come back: what you’d read sits above it, marked Previously read, and the tear is in the middle of the screen so you can pick up right below it.'],
-  ['One pause for an ellipsis','Three dots in a row (..., . . . or …) are read as a single pause instead of three.'],
-  ['Delete bookmarks with a swipe','In Notes → Bookmarks, swipe a bookmark to the left and tap Delete. Undo brings it back.'],
-  ['Shorter pauses between sentences','When a natural voice reads live, the only pause between sentences is the moment it takes to move to the next one. Saved audio (Listen offline) keeps a short, even pause.'],
-  ['Supertonic voices removed','The Supertonic test voices were too slow on iPhone, so they’re gone and their download is deleted. The natural voices are the Piper voices again.'],
-  ['Listen offline','Download a book’s audio with a natural voice (Voice → Listen offline). Saved audio keeps playing with the screen locked, with controls on the lock screen, and can be saved as one MP3 per chapter to play in other apps, even with Tooz closed.'],
-  ['Smoother reading aloud','Natural voices now read one sentence at a time with even pauses: the same short pause after every sentence, a longer one between paragraphs and around headings. Long sentences break at a comma instead of mid-phrase, and the speed setting is given to the voice itself, so faster reading still sounds natural.'],
-  ['Abbreviations read letter by letter','Read aloud now spells out initials like NIV, KJV, ESV, NASB, FBI and CIA, while words like NASA and FEMA are still said as words.'],
-  ['Highlight up to a dash','Words joined by a dash, like “me—and”, are now separate words, and a highlight can stop just before the dash. Books you already have update the first time you open them; your place, highlights and bookmarks stay put.'],
-  ['Pauses at dashes and semicolons','Read aloud pauses at a dash the way it does at a comma, and at a semicolon the way it does at the end of a sentence.'],
-  ['Verse ranges','“Phil. 3:7–8” is read as “Philippians chapter 3 verses 7 through 8” again; number ranges are kept as one word again, including in Speed mode.'],
-  ['References before a dash','Read aloud now says “Isaiah chapter 26 verse 8” even when the reference is followed straight away by a dash.']
+const APP_VERSION='2026.11.30.5';
+/* Release notes, newest first. Every push to main adds (or extends) the top entry.
+   items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
+   fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
+const RELEASES=[
+  { v:'2026.11.30.5', d:'Nov 30, 2026',
+    items:[
+      { k:'new', h:'A tour of what’s new', snip:'releases',
+        t:'After an update, Tooz shows each new thing in a short animated tour like this one. Settings → Help keeps the notes for every release, and What’s new plays this tour again.' }
+    ],
+    fixes:[] },
+  { v:'2026.11.30.4', d:'Nov 30, 2026', initial:true,
+    t:'The first release: Pages, Scroll and Speed reading; a library with a starter shelf; highlights, notes and bookmarks; Bible references; themes; reading goals and stats; read aloud with natural voices; and Listen offline.' }
 ];
-function whatsNewSheet(){
-  openSheet('What’s new in Tooz', `<p class="note" style="margin-top:0">Version ${APP_VERSION}</p>
-    <div class="wn">${WHATSNEW.map(([h,t])=>`<div class="wn-i"><b>${h}</b><div class="small">${t}</div></div>`).join('')}</div>
-    <button class="btn primary block" type="button" data-act="ok">Got it</button>`, { ok:closeSheet });
+const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
+
+/* ---------- snips: small live illustrations of just the part of Tooz that changed ----------
+   Each returns markup for a .snip stage. Draw with theme colours (var(--...)) so a snip matches the reader's theme.
+   Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
+   Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
+const TOUR_SNIPS={
+  releases:()=>`<div class="snip" style="--snt:5.2s">
+    <div class="sn-card">
+      <div class="sn-row"><b>Tooz eReader</b><span class="sn-mono">${APP_VERSION}</span></div>
+      <div class="sn-row sn-btns"><span class="sn-btn">What’s new</span><span class="sn-btn sn-hit">Release notes<i class="sn-tap"></i></span></div>
+    </div>
+    <div class="sn-sheet">
+      <div class="sn-grab"></div>
+      <div class="sn-ver">${APP_VERSION}</div><div class="sn-line w80"></div><div class="sn-line w60"></div>
+      <div class="sn-ver">${RELEASES[RELEASES.length-1].v} <span>Initial release</span></div><div class="sn-line w70"></div>
+    </div>
+  </div>`
+};
+
+const relItems=r=>(r.items||[]);
+/* the tour: one card per new thing, then a card listing the fixes */
+function whatsNewTour(rels){
+  rels=(rels&&rels.length?rels:[RELEASES[0]]);
+  const items=rels.flatMap(relItems), fixes=rels.flatMap(r=>r.fixes||[]);
+  const cards=items.map(it=>`<div class="tcard2">
+      ${it.snip&&TOUR_SNIPS[it.snip]?TOUR_SNIPS[it.snip]():''}
+      <b class="t-h">${it.h}</b><div class="small t-t">${it.t}</div></div>`);
+  if(fixes.length) cards.push(`<div class="tcard2"><b class="t-h">Fixed</b><ul class="t-fix">${fixes.map(f=>`<li>${f}</li>`).join('')}</ul></div>`);
+  if(!cards.length) cards.push(`<div class="tcard2"><b class="t-h">Small improvements</b><div class="small t-t">Nothing new to see, just things running better.</div></div>`);
+  const n=cards.length;
+  openSheet('What’s new in Tooz', `<div class="tour" id="tourTrack">${cards.join('')}</div>
+    <div class="tour-foot">${n>1?`<div class="tour-dots">${cards.map((_,i)=>`<i${i?'':' class="on"'}></i>`).join('')}</div>`:'<span></span>'}
+    <button class="btn primary" type="button" data-act="next" id="tourNext">${n>1?'Next':'Got it'}</button></div>`,
+    { next:()=>{ const tr=$('#tourTrack'), i=Math.round(tr.scrollLeft/tr.clientWidth); if(i>=n-1) closeSheet(); else tr.scrollTo({left:(i+1)*tr.clientWidth, behavior:'smooth'}); } }, 'tourSheet');
+  const tr=$('#tourTrack');
+  tr.addEventListener('scroll',()=>{ const i=Math.round(tr.scrollLeft/tr.clientWidth);
+    document.querySelectorAll('.tour-dots i').forEach((d,k)=>d.classList.toggle('on',k===i));
+    $('#tourNext').textContent= i>=n-1?'Got it':'Next'; },{passive:true});
 }
-/* shown once after an update; never on the very first launch */
+/* Settings → Help → Release notes: every release as text, newest first */
+function releaseNotesSheet(){
+  openSheet('Release notes', `<div class="wn">${RELEASES.map(r=>`<div class="rel">
+      <div class="rel-h"><b>${r.v}</b><span class="small">${r.initial?'Initial release · ':''}${r.d}</span></div>
+      ${r.t?`<div class="small">${r.t}</div>`:''}
+      ${relItems(r).map(it=>`<div class="wn-i"><b>${it.h}</b><div class="small">${it.t}</div></div>`).join('')}
+      ${(r.fixes||[]).length?`<div class="wn-i"><b>Fixed</b><ul class="t-fix small">${r.fixes.map(f=>`<li>${f}</li>`).join('')}</ul></div>`:''}
+    </div>`).join('')}</div>`, {});
+}
+const whatsNewSheet=()=>whatsNewTour([RELEASES[0]]);
+/* shown once after an update; never on the very first launch. Covers every release since the last one seen. */
 function checkUpdated(hadData){
   const seen=LS.get('seenVer','');
   LS.set('seenVer',APP_VERSION);
-  if(hadData && seen!==APP_VERSION) setTimeout(()=>{ if($('#sheet').hidden && $('#v-reader').hidden) whatsNewSheet(); else toast('Tooz was updated', {label:'What’s new', fn:whatsNewSheet}, 8000); }, 900);
+  if(!hadData || seen===APP_VERSION) return;
+  const sv=verNum(seen), rels=RELEASES.filter(r=>!r.initial && verNum(r.v)>sv);
+  const show=()=>whatsNewTour(rels);
+  setTimeout(()=>{ if($('#sheet').hidden && $('#v-reader').hidden) show(); else toast('Tooz was updated', {label:'What’s new', fn:show}, 8000); }, 900);
 }
 
 /* ---------- storage used ---------- */

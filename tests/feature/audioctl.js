@@ -21,7 +21,7 @@ const fs=require('fs');
   await pg.evaluate(async()=>{ const c=await caches.open('kokoro-voices'); await c.put('https://x/af_heart.bin', new Response('x')); localStorage.setItem('rf.kokReady.webgpu','true'); localStorage.removeItem('rf.kokGone'); });
   await pg.reload(); await sleep(1800);
   ok('kokoro leftovers cleared', await pg.evaluate(async()=>!(await caches.keys()).includes('kokoro-voices') && localStorage.getItem('rf.kokReady.webgpu')==null && LS.get('kokGone',false)));
-  ok('whats new present', await pg.evaluate(()=>WHATSNEW.length>=1));
+  ok('whats new present', await pg.evaluate(()=>RELEASES.length>=1 && RELEASES[0].v===APP_VERSION));
   await pg.evaluate(async()=>{ closeSheet(); S.mode='scroll'; S.autoScroll=true; saveSettings(); await openDoc(LIB.find(x=>x.kind==='sample').id); }); await sleep(1000);
   ok('scroll: auto-scroll bar shown first', await pg.evaluate(()=>!$('#asBar').hidden && $('#ttsBar').hidden));
   await pg.evaluate(()=>$('#rTts').click()); await sleep(300);

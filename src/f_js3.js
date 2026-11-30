@@ -156,7 +156,7 @@ function renderSettings(){
     </div></div>
     <div class="group" style="margin-top:10px"><div class="set">
       <div class="hd"><b>Tooz eReader</b><span class="val" style="font-family:var(--f-mono)">Version ${APP_VERSION}</span></div>
-      <button class="btn" type="button" id="wnBtn">What’s new</button>
+      <div class="row"><button class="btn" type="button" id="wnBtn">What’s new</button><button class="btn" type="button" id="relBtn">Release notes</button></div>
     </div></div>
     <h2>Erase all data</h2>
     <div class="group"><div class="set">
@@ -172,7 +172,7 @@ function renderSettings(){
   $('#storeNote').textContent=Store.db?'':'Storage is unavailable in this view, so documents will disappear when you close the app.';
   $('#sLinkSvc').addEventListener('change',e=>{ S.linkService=e.target.value.trim(); saveSettings(); toast(S.linkService?'Reader service saved':'Reader service cleared'); });
   $('#backupBtn').onclick=backup;
-  $('#storeBooks').onclick=()=>storageSheet(); $('#wnBtn').onclick=whatsNewSheet;
+  $('#storeBooks').onclick=()=>storageSheet(); $('#wnBtn').onclick=whatsNewSheet; $('#relBtn').onclick=releaseNotesSheet;
   $('#idleSeg').onclick=e=>{ const b=e.target.closest('button[data-v]'); if(!b) return; S.idleMins=+b.dataset.v; saveSettings(); $('#idleSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); };
   bkSettingsUI();
   if($('#bkPick')) $('#bkPick').onclick=pickBackupFolder;

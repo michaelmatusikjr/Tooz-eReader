@@ -5,6 +5,15 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-11-30
 
+- **Mick — releases get a What's new tour (2026.11.30.5).** After an update, a swipeable tour shows each new feature,
+  change or new look with a **snip** (a small animated drawing of only the part that changed); bug fixes are a plain
+  list on the last card. Settings → Help keeps text-only notes for every release back to the initial release, plus a
+  replay of the latest tour. Everything up to 2026.11.30.4 is the "Initial release"; the old What's new list was
+  dropped from the app (it's in git history). Snips: Mick picked option A, live drawings in the app's own markup
+  (theme colours, offline, cheapest per release) over recorded clips (B) or a live spotlight on the real screens (C).
+- **Claude — tour covers every unseen release**, not only the newest, so skipping a few updates never hides a
+  feature; Replay shows the newest only. `WHATSNEW` replaced by `RELEASES`; snips live in `TOUR_SNIPS`.
+
 - **Mick — "Let's just do them all"; push to main.** Claude built the rest of the Nov 25 backlog (2026.11.30.2–.3):
   keyboard, Contents pills, wheels removed, in-line bookmarks, goals. Calls: Contents pills default to Contents +
   Bookmarks on (as the old "Both"), saved per phone; "Notes" shows highlights/notes grouped by chapter; the filter lists

@@ -54,7 +54,7 @@ and move items out of **Pending changes** once they're built.
 - Fonts include dyslexia-friendly Lexend and OpenDyslexic. Paragraph styles: Indented, Spaced, Spaced and indented.
 - **Light** settings (dim, warmth, night theme) are app-wide, so they live in app Settings, not Aa.
 - App Settings holds only app-wide items: Reading (idle limit, what the bottom line shows, reset), Light, Backup and
-  restore, Storage, Library, Adding books, Help (tutorial, version, What's new), Erase.
+  restore, Storage, Library, Adding books, Help (tutorial, version, What's new tour replay, Release notes), Erase.
 - Bottom bars (tab bar and in-book bar) are tall enough and fill the home-indicator area.
 - The OpenDyslexic title must not overflow the font picker.
 

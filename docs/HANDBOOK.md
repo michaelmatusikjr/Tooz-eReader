@@ -40,7 +40,7 @@ whole.**
 | Daily goal circle in the reader; goal celebration | `e_reader.js`, `f_js3.js`, `k_blob.js` | `goalRing`, `#goalRing`, `.goalpop`, `updateToday`, `todayMs`, `Drop.celebrate`, `.drop-buddy` |
 | Reopen the book you were in | `e_reader.js`, `f_js3.js` | `LS 'resume'` (set in `openDoc`, cleared in `closeReader`, read in `boot`) |
 | Toasts (top, themed, flick away) | `f_js3.js`, `a_head.html` | `toast`, `#toast`, `toastT` |
-| Version, What's new, search, export, year stats | `g_extra.js` | `APP_VERSION`, `WHATSNEW`, `searchAllBooks`, `exportBook` |
+| Version, releases, What's new tour, snips, search, export, year stats | `g_extra.js` | `APP_VERSION`, `RELEASES`, `TOUR_SNIPS`, `whatsNewTour`, `releaseNotesSheet`, `checkUpdated`, `searchAllBooks`, `exportBook` |
 | Library, filters, tags, archive | `f_js3.js` | `renderLibrary`, `openFilter`, `suggestTags`, `archiveFlow` |
 | Settings screen, backup, erase | `f_js3.js` | `renderSettings`, `buildBackup`, `eraseAll` |
 | Tutorial book, starter shelf, boot | `f_js3.js` | `SAMPLE_HTML`, `SAMPLE_V`, `SHELF` |
@@ -59,7 +59,7 @@ Storage: `localStorage` keys start with `rf.`; IndexedDB via `Store` (books in `
 
 ## Shipping checklist
 
-1. Batch the related work. Bump `APP_VERSION` (`YYYY.MM.DD.N`) and `CACHE` in `src/site/sw.js`; update `WHATSNEW`
+1. Batch the related work. Bump `APP_VERSION` (`YYYY.MM.DD.N`) and `CACHE` in `src/site/sw.js`; add a `RELEASES` entry (items + snips, fixes)
    (trim old items). Update the tutorial + `SAMPLE_V` if it explains something that changed.
 2. Build (`sh tools/build.sh`), syntax check (see CLAUDE.md), run the feature tests for the areas touched plus `smoke.js`. Add a test for
    each bug fixed.
@@ -102,3 +102,16 @@ re-read files you already have in context.
 
 Playwright against the built app on port 8750, or any port with `TOOZ_PORT=N` (`tests/README.md`). Run one with `node tests/feature/<name>.js`; each
 prints `PASS`/`FAIL`. `tests/README.md` lists which tests are out of date. Patterns: see CLAUDE.md "Tests".
+
+## What's new tour and snips
+
+- `RELEASES` (top of `g_extra.js`), newest first. `{v, d, items:[{k, h, t, snip}], fixes:[…]}`; the last entry is
+  `initial:true` (2026.11.30.4, text only). `checkUpdated` shows `whatsNewTour` for every release newer than
+  `LS seenVer` (numeric compare, `verNum`); in a book it's a toast with a What's new button instead.
+- Tour = a sheet (class `tourSheet`) with a sideways scroll-snap track of `.tcard2` cards, dots, Next/Got it. Fixes get
+  one last card. Settings → Help: **What's new** replays the newest release; **Release notes** lists all as text.
+- Snips: `TOUR_SNIPS.<key>()` returns a `.snip` stage (196px, `var(--paper)`). Kit in `a_head.html` under "snips":
+  `.sn-card`, `.sn-row`, `.sn-btn`, `.sn-hit` (pressed on the tap), `.sn-tap` (finger tap, put inside the target),
+  `.sn-sheet` (slides up), `.sn-line` (placeholder text). One cycle = `--snt`; keyframes use % of it. Reduced motion
+  shows the end state. Draw only the part that changed; theme colours only. `tests/feature/tour.js` checks every
+  named snip exists.
