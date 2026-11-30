@@ -5,6 +5,9 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-11-30
 
+- **Mick — feel check: the What's new tour "looks good"** on his iPhone (2026.11.30.5). Still open: whether it opens
+  by itself after a real update; he checks that on the next release (reminder in `HANDBOOK.md`).
+
 - **Mick — releases get a What's new tour (2026.11.30.5).** After an update, a swipeable tour shows each new feature,
   change or new look with a **snip** (a small animated drawing of only the part that changed); bug fixes are a plain
   list on the last card. Settings → Help keeps text-only notes for every release back to the initial release, plus a
