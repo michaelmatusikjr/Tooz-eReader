@@ -42,7 +42,8 @@ whole.**
 | Toasts (top, themed, flick away) | `f_js3.js`, `a_head.html` | `toast`, `#toast`, `toastT` |
 | Version, releases, What's new tour, snips, search, export, year stats | `g_extra.js` | `APP_VERSION`, `RELEASES`, `TOUR_SNIPS`, `whatsNewTour`, `releaseNotesSheet`, `checkUpdated`, `searchAllBooks`, `exportBook` |
 | Library, filters, tags, archive | `f_js3.js` | `renderLibrary`, `openFilter`, `suggestTags`, `archiveFlow` |
-| Settings screen, backup, erase | `f_js3.js` | `renderSettings`, `buildBackup`, `eraseAll` |
+| Settings screen, backup, erase | `f_js3.js` | `renderSettings`, `buildBackup`, `eraseAll`; categories: `SET_CATS`, `SET_CAT`, `catSummary`, `openSettingsCat(key)`, `closeSettingsCat` (all pages always in the DOM, `.catpage[data-cat]` hidden; ids unchanged) |
+| Suggested books, download queue, first-time Welcome | `f_js3.js` | `sugHTML`, `sugAdd`, `downloadQueue`/`DLQ` (one at a time; `meta.dl` transient), `welcomeFlow`, `#welcome`; boot: `__toozKeepSample` alone = old seeding, no Welcome; add `__toozWelcome` to get the Welcome in tests |
 | Tutorial book, starter shelf, boot | `f_js3.js` | `SAMPLE_HTML`, `SAMPLE_V`, `SHELF` |
 | The drop (accent guide), flowing `.seg` selections (a redrawn control with the same `id`/`data-set` slides from where the old one was; give new `.seg`s an id) | `k_blob.js` | `Drop`, `Drop.progress`, `#drop` |
 | Themes (his list, max 5; chrome colours derived) | `c_js1.js`, `e_reader.js` | `SHIPPED`, `S.themes`, `normThemes`, `themeById`, `resolveTheme`, `chromeTokens`, `effectiveTheme`; Settings cards/editor/night switch: `themesHTML`, `bindThemes`, `openThemeEditor`, `TH_DOTS`; CSS `.tcard`, `.tprev` |
@@ -104,10 +105,6 @@ Playwright against the built app on port 8750, or any port with `TOOZ_PORT=N` (`
 prints `PASS`/`FAIL`. `tests/README.md` lists which tests are out of date. Patterns: see CLAUDE.md "Tests".
 
 ## What's new tour and snips
-
-- **One-time reminder (delete after use):** when you ship the next release after 2026.11.30.5, tell Mick in your
-  report to check that the What's new tour opened by itself after he updated (first real test of the automatic
-  showing), and ask how it went. Then remove this line.
 
 - `RELEASES` (top of `g_extra.js`), newest first. `{v, d, items:[{k, h, t, snip}], fixes:[…]}`; the last entry is
   `initial:true` (2026.11.30.4, text only). `checkUpdated` shows `whatsNewTour` for every release newer than

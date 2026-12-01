@@ -78,6 +78,7 @@ async function epub(title, style, chapterNav, extra){
 (async()=>{
   const b=await chromium.launch({});
   const ctx=await b.newContext({viewport:{width:390,height:780}, serviceWorkers:'block', hasTouch:true, isMobile:true, deviceScaleFactor:1});
+  await ctx.addInitScript(()=>{window.__toozKeepSample=true});   // old first run: starter books seeded, no Welcome
   await ctx.route(/cdnjs/,r=>r.fulfill({path:__E.NM+'jszip/dist/jszip.min.js',contentType:'application/javascript'}));
   await ctx.route(/fonts\.(googleapis|gstatic)/,r=>r.abort());
   const pg=await ctx.newPage(); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));

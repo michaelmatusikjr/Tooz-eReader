@@ -3,6 +3,17 @@
 Newest first. One short entry per decision: date, what was decided, why, who decided (Mick or Claude). Mick's
 feel-check feedback goes here too. Older history (before Nov 22) is summarized in `HISTORY.md` and `PRODUCT.md`.
 
+## 2026-12-01
+
+- **Mick: Settings in categories, Suggested books, and a first-time Welcome (2026.12.01.1).** He chose option A of three
+  (A: tap into a page like iPhone Settings; B: categories open in place; C: set up by reading a welcome book). Settings
+  is a list of 6 rows (Reading, Look, Library and books, Backup and storage, Help, Erase), each showing its current
+  state; a tap slides the page in. The starter shelf moved to **Settings → Library and books → Suggested books** (Add =
+  download now). New installs get a 2-step Welcome (reading style with a live sample, then pick books) instead of 30
+  pending cards; picked books download one at a time in the background. Existing libraries are untouched; no more
+  auto-seeding. Claude's calls: Welcome is 2 steps not 3 (the "start" step was just a button), ✕ keeps what was
+  picked, no "replay Welcome" button (test it in a private Safari tab).
+
 ## 2026-11-30
 
 - **Mick — feel check: the What's new tour "looks good"** on his iPhone (2026.11.30.5). Still open: whether it opens

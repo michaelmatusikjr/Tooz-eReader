@@ -27,7 +27,7 @@ let fails=0; const ok=(n,c,x)=>{ console.log((c?'PASS ':'FAIL ')+n+(x!==undefine
   // chrome follows the theme: Sepia gives a warm library
   await pg.evaluate(()=>{ S.theme='sepia'; saveSettings(); applyLook(); }); await sleep(100);
   ok('sepia chrome surface is the page colour', (await css('--surface'))==='#F1E4C9');
-  await pg.evaluate(()=>{ showView('settings'); renderSettings(); }); await sleep(500);
+  await pg.evaluate(()=>{ showView('settings'); renderSettings(); openSettingsCat('look'); }); await sleep(500);
   ok('6 theme cards, no 7th', await pg.evaluate(()=>document.querySelectorAll('#themeSet .tpick').length===6 && !$('#themeSet .tadd')));
   ok('current card is ringed', await pg.evaluate(()=>$('#themeSet .tpick[aria-pressed="true"]').dataset.tpick==='sepia'));
   // delete one, then + is offered; new theme starts as a copy of the current
@@ -68,7 +68,7 @@ let fails=0; const ok=(n,c,x)=>{ console.log((c?'PASS ':'FAIL ')+n+(x!==undefine
   ok('Aa theme row follows the list (+ Phone)', await pg.evaluate(()=>document.querySelectorAll('#sheet .themes button').length===S.themes.length+1));
   ok('no night controls in Aa', await pg.evaluate(()=>!$('#sheet [data-set="nightAuto"]')));
   await pg.evaluate(()=>{ closeSheet(); });
-  await pg.evaluate(()=>{ closeReader(); showView('settings'); renderSettings(); }); await sleep(500);
+  await pg.evaluate(()=>{ closeReader(); showView('settings'); renderSettings(); openSettingsCat('look'); }); await sleep(500);
   // delete the current theme falls back to first
   const curId=await pg.evaluate(()=>S.theme);
   await pg.click(`#themeSet [data-tedit="${curId}"]`); await sleep(500);
@@ -80,11 +80,11 @@ let fails=0; const ok=(n,c,x)=>{ console.log((c?'PASS ':'FAIL ')+n+(x!==undefine
   ok('themes survive a reload', await pg.evaluate(()=>JSON.stringify(S.themes))===snap);
   ok('settings (the backup payload) carry themes', await pg.evaluate(()=>Array.isArray(JSON.parse(JSON.stringify(S)).themes) && 'themes' in DEFAULTS));
   // last theme cannot be deleted
-  await pg.evaluate(()=>{ S.themes=S.themes.slice(0,1); S.theme=S.themes[0].id; saveSettings(); showView('settings'); renderSettings(); }); await sleep(200);
+  await pg.evaluate(()=>{ S.themes=S.themes.slice(0,1); S.theme=S.themes[0].id; saveSettings(); showView('settings'); renderSettings(); openSettingsCat('look'); }); await sleep(200);
   await pg.click('#themeSet [data-tedit]'); await sleep(500);
   ok('last theme has no delete', await pg.evaluate(()=>!$('#sheet [data-act="del"]')));
   // Match phone: his own light / dark pick
-  await pg.evaluate(()=>{ S.themes=defaultThemes(false); S.theme='auto'; S.themeLight='sepia'; S.themeDark='wild'; saveSettings(); showView('settings'); renderSettings(); }); await sleep(300);
+  await pg.evaluate(()=>{ S.themes=defaultThemes(false); S.theme='auto'; S.themeLight='sepia'; S.themeDark='wild'; saveSettings(); showView('settings'); renderSettings(); openSettingsCat('look'); }); await sleep(300);
   ok('phone pickers show under Match phone', await pg.evaluate(()=>!!$('#themeSet [data-set="themeLight"]') && !!$('#themeSet [data-set="themeDark"]')));
   ok('light phone uses his light pick', await pg.evaluate(()=>effectiveTheme()==='sepia' || effectiveTheme()==='wild'));
   await pg.evaluate(()=>{ S.nightAuto=true; S.nightFrom='00:00'; S.nightTo='23:59'; S.nightTheme='black'; saveSettings(); });

@@ -1,0 +1,36 @@
+// First-time Welcome: how you read, then pick books that download in the background.
+const __E=require('../env');
+const { chromium } = require('playwright');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let bad=0; const ok=(n,c,x)=>{ console.log((c?'PASS ':'FAIL ')+n+(x!==undefined?' '+JSON.stringify(x):'')); if(!c) bad++; };
+(async()=>{
+  const b=await chromium.launch({});
+  const ctx=await b.newContext({viewport:{width:390,height:844}, serviceWorkers:'block'}); await ctx.addInitScript(()=>{window.__toozKeepSample=true; window.__toozWelcome=true; });
+  await ctx.route(/cdnjs/,r=>r.fulfill({path:__E.NM+'jszip/dist/jszip.min.js',contentType:'application/javascript'}));
+  await ctx.route(/fonts\.(googleapis|gstatic)/,r=>r.abort());
+  const pg=await ctx.newPage(); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
+  await pg.goto('http://localhost:'+(process.env.TOOZ_PORT||8750)+'/'); await sleep(1500);
+  ok('welcome shows', await pg.locator('#welcome').isVisible());
+  ok('library only has the tutorial', await pg.evaluate(()=>LIB.length===1&&LIB[0].kind==='sample'), await pg.evaluate(()=>LIB.map(m=>m.id)));
+  await pg.screenshot({path:__E.SCRATCH+'welcome_1_light.png'});
+  await pg.click('#wlMode [data-v=scroll]'); await pg.click('#wlLook [data-v=dark]'); await pg.click('#wlSize [data-v="22"]'); await sleep(400);
+  const s=await pg.evaluate(()=>({mode:S.mode, theme:S.theme, dark:resolveTheme(S.themes.find(t=>t.id===S.theme)).dark, size:S.size, fs:getComputedStyle($('#wlSample')).fontSize}));
+  ok('settings changed', s.mode==='scroll'&&s.dark&&s.size===22&&s.fs==='22px', s);
+  await pg.screenshot({path:__E.SCRATCH+'welcome_1_dark.png'});
+  await pg.click('#wlNext'); await sleep(700);
+  ok('on step 2', (await pg.locator('#wlNext').textContent())==='Start reading');
+  await pg.click('.wlbook[data-id=shelf-gatsby]'); await pg.click('.wlbook[data-id=shelf-douglass]'); await sleep(300);
+  ok('count shows 2', /2 picked/.test(await pg.locator('#wlCount').textContent()), await pg.locator('#wlSum').textContent());
+  await pg.screenshot({path:__E.SCRATCH+'welcome_2_picked.png'});
+  await pg.click('#wlNext'); await sleep(500);
+  ok('welcome gone', await pg.locator('#welcome').count()===0);
+  ok('both in library', await pg.evaluate(()=>['shelf-gatsby','shelf-douglass'].every(id=>LIB.some(m=>m.id===id))));
+  await pg.waitForFunction(()=>['shelf-gatsby','shelf-douglass'].every(id=>{ const m=LIB.find(x=>x.id===id); return m&&!m.pending; }),null,{timeout:15000}).catch(()=>{});
+  ok('both downloaded', await pg.evaluate(()=>['shelf-gatsby','shelf-douglass'].every(id=>{ const m=LIB.find(x=>x.id===id); return m&&!m.pending&&!m.dl&&m.count>1; })));
+  await pg.reload(); await sleep(1500);
+  ok('no welcome on reload', await pg.locator('#welcome').count()===0);
+  ok('no other shelf books appeared', await pg.evaluate(()=>LIB.map(m=>m.id).sort().join()), await pg.evaluate(()=>LIB.map(m=>m.id).sort()));
+  ok('only tutorial + 2', await pg.evaluate(()=>LIB.length===3));
+  ok('no page errors', errs.length===0, errs);
+  await b.close(); process.exit(bad?1:0);
+})();

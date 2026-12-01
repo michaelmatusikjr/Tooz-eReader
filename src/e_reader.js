@@ -865,7 +865,7 @@ function dashSplitText(text, meta){
 async function openDoc(id){
   const meta=LIB.find(x=>x.id===id); if(!meta){ toast('That document couldn’t be found.'); return false; }
   if(RT.back && id!==RT.inId) endReturnLink(true);   /* leaving the linked-to book ends the return link */
-  if(meta.pending){ if(!await fetchShelfBook(meta)) return false; }
+  if(meta.pending){ if(DLQ.ids.has(meta.id)) return false; if(!await fetchShelfBook(meta)) return false; }
   R.anchor=null; LS.set('tutOpen', meta.kind==='sample');
   let text=await Store.get('texts',id).catch(()=>null);
   if(!text){ text=fetchText(meta); if(!text){ toast('That document’s text is missing. Delete it and add the file again.', null, 6000); return false; } Store.put('texts',text).catch(()=>{}); }

@@ -15,7 +15,7 @@ const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(x!==undefined?' '+JSON.stri
   ok('version order works past .9', await pg.evaluate(()=>verNum('2026.12.1.10')>verNum('2026.12.1.9') && verNum('2027.1.1.1')>verNum('2026.12.31.9')));
   ok('no tour on first run', await pg.evaluate(()=>$('#sheet').hidden || !document.querySelector('#tourTrack')));
   // came from the version before tours existed -> tour with this release's cards
-  await pg.evaluate(()=>LS.set('seenVer','2026.11.30.4')); await pg.reload(); await sleep(2300);
+  await pg.evaluate(()=>LS.set('seenVer',RELEASES[1].v)); await pg.reload(); await sleep(2300);
   const t=await pg.evaluate(()=>({open:!$('#sheet').hidden, cards:document.querySelectorAll('#tourTrack .tcard2').length, snip:!!document.querySelector('#tourTrack .snip'), want:RELEASES[0].items.length+(RELEASES[0].fixes.length?1:0)}));
   ok('tour shown after update with one card per item (+fixes)', t.open && t.cards===t.want && t.snip, t);
   // a much older version: tour still only covers releases after it (initial release has no cards)

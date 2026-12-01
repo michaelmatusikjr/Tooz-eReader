@@ -87,11 +87,24 @@ function statsGrow(again, goalMet){
 }
 
 /* ---------- app settings (the Aa panel has mode, theme and text; the other reading options are here) ---------- */
+function catSummary(k){
+  if(k==='reading') return 'Idle '+(S.idleMins||5)+' min · '+['Chapter time','Book time','Location'][S.info||0];
+  if(k==='look'){ if(S.theme==='auto') return 'Match phone'; const t=S.themes.find(x=>x.id===S.theme); return t?t.label:''; }
+  if(k==='books'){ const n=LIB.filter(m=>m.kind!=='sample').length; return n+' book'+(n===1?'':'s'); }
+  if(k==='backup') return 'Last backup: '+fmtWhen(LS.get('bk.at',0));
+  if(k==='help') return 'Version '+APP_VERSION;
+  return '';
+}
+const SET_CATS=[['reading','Reading'],['look','Look'],['books','Library and books'],['backup','Backup and storage'],['help','Help'],['erase','Erase all data']];
+let SET_CAT=null;   /* the open Settings page (a key of SET_CATS), or null for the list */
 function renderSettings(){
   $('#settingsBody').innerHTML=`
-    <div class="topbar"><div><div class="eyebrow">Tooz eReader</div><h1>Settings</h1></div></div>
-    <p class="note" style="margin:-6px 0 14px">Text size and fonts are in <b>Aa</b> inside any book. Read-aloud, auto-scroll and speed-reading options are on their own controls.</p>
-    <h2>Reading</h2>
+    <div class="setlist" id="setList"><div class="catscroll"><div class="setin">
+      <div class="topbar"><div><div class="eyebrow">Tooz eReader</div><h1>Settings</h1></div></div>
+      <div class="group">${SET_CATS.map(([k,n])=>{ const s=catSummary(k); return `<button class="catrow${k==='erase'?' danger':''}" type="button" data-cat="${k}"><span class="cn">${n}</span>${s?`<span class="cs">${esc(s)}</span>`:''}<span class="cv">${ICON.fwd}</span></button>`; }).join('')}</div>
+    </div></div></div>
+    <div class="catpage" data-cat="reading" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Reading</h2></div><div class="catscroll"><div class="setin">
+    <div class="desc" style="margin:-4px 0 0">Text size and fonts are in <b>Aa</b> inside any book. Read-aloud, auto-scroll and speed-reading options are on their own controls.</div>
     <div class="group"><div class="set">
       <div class="hd"><b>Count idle time for up to</b></div>
       <div class="seg" id="idleSeg">${[3,5,10].map(v=>`<button type="button" data-v="${v}" aria-pressed="${(S.idleMins||5)===v}">${v} min</button>`).join('')}</div>
@@ -104,10 +117,37 @@ function renderSettings(){
     </div>
     <div class="set"><button class="btn" type="button" id="resetBtn">Reset reading options</button>
       <div class="desc">Puts the look, page, auto-scroll, speed and voice options back to how they started.</div></div></div>
+    </div></div></div>
+    <div class="catpage" data-cat="look" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Look</h2></div><div class="catscroll"><div class="setin">
     <h2>Themes</h2>
     <div id="themeSet">${themesHTML()}</div>
     <h2>Light</h2>
     <div id="lightSet">${lightHTML()}</div>
+    </div></div></div>
+    <div class="catpage" data-cat="books" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Library and books</h2></div><div class="catscroll"><div class="setin">
+    <h2>Suggested books</h2>
+    <div class="group" id="sugSet">${sugHTML()}</div>
+    <h2>Library</h2>
+    <div class="group"><div class="set"><div class="hd"><b>Tags</b></div></div><div class="set" id="tagSet">${(()=>{ const n=tagCounts().length; return n? `<details class="tdet" id="tagDet"${TAGS_OPEN?' open':''}><summary>${n} tag${n===1?'':'s'} <span>· tap to ${TAGS_OPEN?'hide':'show'}</span></summary>${tagsSettingsHTML()}</details>` : tagsSettingsHTML(); })()}</div></div>
+    <div class="group" style="margin-top:10px"><div class="set"><div class="hd"><b>Archived books${ARCH.list().length?' <span class="muted" style="font-weight:400">('+ARCH.list().length+')</span>':''}</b></div></div><div class="set" id="archSet">${archiveSettingsHTML()}</div></div>
+    <h2>Adding books</h2>
+    <div class="group"><div class="set"><details class="tdet"><summary>Send text from other apps</summary>
+      <div class="desc" style="color:var(--ink);margin-top:8px">Make a shortcut once, and “Send to Tooz” shows up in the iPhone share sheet.</div>
+      <ol class="steps">
+        <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name it <b>Send to Tooz</b>.</li>
+        <li>Tap the <b>ⓘ</b> button and turn on <b>Show in Share Sheet</b>. Set it to receive <b>Text</b>, <b>URLs</b> and <b>Safari web pages</b>.</li>
+        <li>Add the action <b>Copy to Clipboard</b> (it copies the Shortcut Input).</li>
+        <li>Share any text or link to <b>Send to Tooz</b>, open Tooz from your Home Screen, tap <b>Paste text</b>, then <b>Paste from clipboard</b>. A link loads the article; text is added as is.</li>
+      </ol>
+      <div class="desc">A shortcut can’t open the Home Screen app directly. It would open Safari, which keeps a separate library.</div>
+    </details></div>
+    <div class="set"><details class="tdet"><summary>Loading links</summary><div style="margin-top:8px">
+      <div class="hd"><label for="sLinkSvc">Your own reader service <span class="muted" style="font-weight:400">(optional)</span></label></div>
+      <input class="input" id="sLinkSvc" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://my-proxy.example.workers.dev/?url={url}" value="${esc(S.linkService||'')}">
+      <div class="desc">When a site won’t let apps load it, Tooz tries a reader service. Public ones are free but sometimes down. If you run your own, enter its address here with {url} where the link goes; it’s tried first.</div>
+    </div></details></div></div>
+    </div></div></div>
+    <div class="catpage" data-cat="backup" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Backup and storage</h2></div><div class="catscroll"><div class="setin">
     <h2>Backup and restore</h2>
     <div class="group"><div class="set">
       <div class="desc">Your library lives only on this device. A backup saves your books, notes, highlights, archive, reading log and settings in one file.</div>
@@ -130,26 +170,8 @@ function renderSettings(){
     <div class="group"><div class="set">
       <button class="btn" type="button" id="storeBooks">See what’s stored</button>
     </div></div>
-    <h2>Library</h2>
-    <div class="group"><div class="set"><div class="hd"><b>Tags</b></div></div><div class="set" id="tagSet">${(()=>{ const n=tagCounts().length; return n? `<details class="tdet" id="tagDet"${TAGS_OPEN?' open':''}><summary>${n} tag${n===1?'':'s'} <span>· tap to ${TAGS_OPEN?'hide':'show'}</span></summary>${tagsSettingsHTML()}</details>` : tagsSettingsHTML(); })()}</div></div>
-    <div class="group" style="margin-top:10px"><div class="set"><div class="hd"><b>Archived books${ARCH.list().length?' <span class="muted" style="font-weight:400">('+ARCH.list().length+')</span>':''}</b></div></div><div class="set" id="archSet">${archiveSettingsHTML()}</div></div>
-    <h2>Adding books</h2>
-    <div class="group"><div class="set"><details class="tdet"><summary>Send text from other apps</summary>
-      <div class="desc" style="color:var(--ink);margin-top:8px">Make a shortcut once, and “Send to Tooz” shows up in the iPhone share sheet.</div>
-      <ol class="steps">
-        <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name it <b>Send to Tooz</b>.</li>
-        <li>Tap the <b>ⓘ</b> button and turn on <b>Show in Share Sheet</b>. Set it to receive <b>Text</b>, <b>URLs</b> and <b>Safari web pages</b>.</li>
-        <li>Add the action <b>Copy to Clipboard</b> (it copies the Shortcut Input).</li>
-        <li>Share any text or link to <b>Send to Tooz</b>, open Tooz from your Home Screen, tap <b>Paste text</b>, then <b>Paste from clipboard</b>. A link loads the article; text is added as is.</li>
-      </ol>
-      <div class="desc">A shortcut can’t open the Home Screen app directly. It would open Safari, which keeps a separate library.</div>
-    </details></div>
-    <div class="set"><details class="tdet"><summary>Loading links</summary><div style="margin-top:8px">
-      <div class="hd"><label for="sLinkSvc">Your own reader service <span class="muted" style="font-weight:400">(optional)</span></label></div>
-      <input class="input" id="sLinkSvc" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://my-proxy.example.workers.dev/?url={url}" value="${esc(S.linkService||'')}">
-      <div class="desc">When a site won’t let apps load it, Tooz tries a reader service. Public ones are free but sometimes down. If you run your own, enter its address here with {url} where the link goes; it’s tried first.</div>
-    </div></details></div></div>
-    <h2>Help</h2>
+    </div></div></div>
+    <div class="catpage" data-cat="help" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Help</h2></div><div class="catscroll"><div class="setin">
     <div class="group"><div class="set">
       <div class="desc">${LIB.some(m=>m.kind==='sample')?'The tutorial is in your library. When you close it, Tooz asks whether to keep it there or tuck it away here.':'The tutorial walks you through every feature. It’s tucked away here until you want it.'}</div>
       <div class="row">${LIB.some(m=>m.kind==='sample')?'':'<button class="btn" type="button" id="tutRestore">Restore tutorial to library</button>'}<button class="btn" type="button" id="tutOpen">Open the tutorial</button></div>
@@ -158,11 +180,14 @@ function renderSettings(){
       <div class="hd"><b>Tooz eReader</b><span class="val" style="font-family:var(--f-mono)">Version ${APP_VERSION}</span></div>
       <div class="row"><button class="btn" type="button" id="wnBtn">What’s new</button><button class="btn" type="button" id="relBtn">Release notes</button></div>
     </div></div>
-    <h2>Erase all data</h2>
+    </div></div></div>
+    <div class="catpage" data-cat="erase" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Erase all data</h2></div><div class="catscroll"><div class="setin">
     <div class="group"><div class="set">
       <div class="desc">Start fresh: deletes every book, note, setting and reading log in Tooz on this device.</div>
       <button class="btn danger" type="button" id="eraseBtn">Erase everything…</button>
-    </div></div>`;
+    </div></div>
+    </div></div></div>`;
+  setCatsBind();
   const td=$('#tagDet'); if(td) td.addEventListener('toggle',()=>{ TAGS_OPEN=td.open; const sp=td.querySelector('summary span'); if(sp) sp.textContent='· tap to '+(td.open?'hide':'show'); });
   $('#tagSet').addEventListener('click',e=>{ const r=e.target.closest('[data-tren]'), d=e.target.closest('[data-tdel]'); if(r) renameTag(r.dataset.tren); else if(d) deleteTag(d.dataset.tdel); });
   $('#archSet').addEventListener('click',e=>{ const b=e.target.closest('[data-arch]'); if(b) openArchived(+b.dataset.arch); });
@@ -182,6 +207,66 @@ function renderSettings(){
   $('#resetBtn').onclick=()=>{ resetReading(); toast('Reading options reset'); };
   bindPanel($('#lightSet')); bindThemes();
   $('#infoSeg').onclick=e=>{ const b=e.target.closest('button[data-v]'); if(!b) return; S.info=+b.dataset.v; saveSettings(); $('#infoSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); if(R.meta) updateChrome(); };
+}
+
+/* Settings pages: the list slides left, the tapped page slides in from the right. Every page is always in the DOM
+   (hidden), so every control keeps its id and binding; only visibility changes. */
+const catEl=k=>document.querySelector('#settingsBody .catpage[data-cat="'+k+'"]');
+function setCatsBind(){
+  const body=$('#settingsBody'), list=$('#setList');
+  body.onclick=e=>{
+    const r=e.target.closest('.catrow'); if(r){ openSettingsCat(r.dataset.cat); return; }
+    if(e.target.closest('.catback')) closeSettingsCat();
+  };
+  if(SET_CAT && catEl(SET_CAT)){ const pg=catEl(SET_CAT); pg.hidden=false; pg.classList.add('on','nomo'); list.classList.add('under','nomo'); }
+  else SET_CAT=null;
+  const sg=$('#sugSet'); if(sg) sg.onclick=e=>{ const b=e.target.closest('[data-sug]'); if(b&&!b.disabled) sugAdd(b.dataset.sug); };
+}
+function openSettingsCat(k){
+  if($('#v-settings').hidden){ SET_CAT=k; showView('settings'); return; }
+  const pg=catEl(k), list=$('#setList'); if(!pg) return;
+  if(SET_CAT && SET_CAT!==k){ const o=catEl(SET_CAT); if(o){ o.hidden=true; o.classList.remove('on'); } }
+  SET_CAT=k; pg.hidden=false; pg.querySelector('.catscroll').scrollTop=0;
+  const nomo=reducedMotion(); pg.classList.toggle('nomo',nomo); list.classList.toggle('nomo',nomo);
+  void pg.offsetWidth; pg.classList.add('on'); list.classList.add('under');
+}
+function closeSettingsCat(){
+  const k=SET_CAT; if(!k) return; SET_CAT=null;
+  const pg=catEl(k), list=$('#setList'); if(!pg) return;
+  list.querySelector('.catscroll').scrollTop=0;
+  const nomo=reducedMotion(); pg.classList.toggle('nomo',nomo); list.classList.toggle('nomo',nomo);
+  pg.classList.remove('on'); list.classList.remove('under');
+  if(nomo) pg.hidden=true; else setTimeout(()=>{ if(SET_CAT!==k) pg.hidden=true; },280);
+}
+
+/* downloads one at a time, in the background; a failure doesn't stop the rest */
+const DLQ={ids:new Set(), chain:Promise.resolve()};
+function downloadQueue(metas){
+  for(const m of metas){
+    if(!m.pending || DLQ.ids.has(m.id)) continue;
+    DLQ.ids.add(m.id);
+    DLQ.chain=DLQ.chain.then(async()=>{
+      m.dl=1; renderLibrary(); sugRefresh();
+      try{ await fetchShelfBook(m); }catch(e){}
+      delete m.dl; DLQ.ids.delete(m.id); renderLibrary(); sugRefresh();
+    });
+  }
+  return DLQ.chain;
+}
+const SHELF_GROUPS=()=>{ const g=[]; for(const b of SHELF){ const t=b.tags[0]; let x=g.find(y=>y[0]===t); if(!x) g.push(x=[t,[]]); x[1].push(b); } return g; };
+function sugHTML(){
+  return SHELF_GROUPS().map(([t,bs])=>`<div class="set"><div class="hd"><b>${esc(t)}</b></div>${bs.map(b=>{
+    const inLib=LIB.some(m=>m.id===b.id), busy=DLQ.ids.has(b.id), sz=SHELF_SIZE[b.id];
+    return `<div class="sugrow"><div class="grow"><div class="sugt">${esc(b.title)}</div><div class="small">${esc(b.author)}${sz?' · '+sz:''}</div></div>${
+      busy?'<button class="btn sugbtn" type="button" disabled>Adding…</button>'
+      : inLib?'<span class="sugin" aria-label="In library">\u2713</span>'
+      : `<button class="btn sugbtn" type="button" data-sug="${b.id}">Add</button>`}</div>`; }).join('')}</div>`).join('');
+}
+function sugRefresh(){ const el=$('#sugSet'); if(el) el.innerHTML=sugHTML(); }
+async function sugAdd(id){
+  const b=SHELF.find(x=>x.id===id); if(!b||LIB.some(m=>m.id===id)) return;
+  const m=shelfMeta(b,0); LIB.push(m); await Store.put('meta',m).catch(()=>{});
+  renderLibrary(); downloadQueue([m]); sugRefresh();
 }
 
 /* ---------- backup / restore ---------- */
@@ -348,7 +433,7 @@ function docCard(d){
       <div class="t"><span class="tag">${KIND[d.kind]||'Text'}</span>${esc(d.title)}</div>
       <button class="icon-btn more" type="button" data-more="${d.id}" aria-label="Edit or organize ${esc(d.title)}">${ICON.more}</button>
       ${d.author?`<div class="a">${esc(d.author)}</div>`:''}
-      <div class="m">${d.pending? 'Free book · tap to download'+(sz?' ('+sz+')':'') : d.count.toLocaleString()+' words · '+(d.finished?'Finished':pct+'% · '+left+' left')}</div>
+      <div class="m">${d.pending? (d.dl?'Downloading…':'Free book · tap to download'+(sz?' ('+sz+')':'')) : d.count.toLocaleString()+' words · '+(d.finished?'Finished':pct+'% · '+left+' left')}</div>
       ${tg.length?`<div class="tg">${tg.map(t=>`<span>${esc(t)}</span>`).join('')}</div>`:''}</div>`;
 }
 /* "Jane Austen" sorts under Austen */
@@ -851,7 +936,7 @@ function tutorialPrompt(id){
   openSheet('Keep the tutorial handy?', `<p class="note" style="margin-top:0">You can tuck the tutorial away in Settings, where you can open it any time, or keep it in your library.</p>
     <button class="btn primary block" type="button" data-act="tuck">Tuck it away in Settings</button>
     <button class="btn block" type="button" data-act="keep">Keep it in my library</button>`, {
-    tuck:async()=>{ closeSheet(); await removeTutorial(id); if(!$('#v-settings').hidden) renderSettings(); toast('The tutorial is in Settings → Tutorial'); },
+    tuck:async()=>{ closeSheet(); await removeTutorial(id); if(!$('#v-settings').hidden) renderSettings(); toast('The tutorial is in Settings → Help'); },
     keep:()=>closeSheet()
   });
 }
@@ -947,23 +1032,21 @@ async function fetchShelfBook(meta){
   moveToAnchors(meta, d.words);
   Object.assign(meta,{count:d.words.length, chapters:d.chapters||[], imageCount:d.images?d.images.at.length:0, pending:null, subjects:(d.subjects||[]).slice(0,20)}); SUGG.delete(meta.id);
   if(!meta.author && d.author) meta.author=d.author;
-  touch(meta); BK.cache.delete(meta.id); renderLibrary(); $('#toast').hidden=true;
+  delete meta.dl; touch(meta); BK.cache.delete(meta.id); renderLibrary(); $('#toast').hidden=true;
   return true;
 }
 /* Free books sheet: the starter shelf, plus a search of Project Gutenberg's 75,000 books */
 let FB={q:'', results:null, busy:false, err:''};
 function openFreeBooks(){
-  const inLib=new Set(LIB.map(m=>m.id));
-  const missing=SHELF.filter(b=>!inLib.has(b.id));
   const res=FB.results;
   openSheet('Free books', `
     <div class="row" style="flex-wrap:nowrap"><input class="input" id="fbQ" type="search" enterkeyhint="search" placeholder="Search by title or author" value="${esc(FB.q)}" style="flex:1;min-width:0" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn primary" type="button" data-act="find" style="flex:none;padding-left:18px;padding-right:18px">Search</button></div>
     <p class="note" style="margin:0">Searches Project Gutenberg: over 75,000 public-domain books, free to keep.</p>
     <div id="fbRes">${FB.busy?'<p class="note">Searching…</p>':FB.err?`<p class="note">${esc(FB.err)}</p>`:res?(res.length?`<div class="list">${res.map((r,k)=>`<div class="li"><div class="grow" style="min-width:0"><b>${esc(r.title)}</b><div class="small">${esc(r.author||'Unknown author')}</div></div><button class="btn" type="button" data-act="get" data-k="${k}" style="flex:none">${LIB.some(m=>m.source==='gutenberg:'+r.id)?'Added':'Add'}</button></div>`).join('')}</div>`:'<p class="note">No books matched. Try fewer words, or just the author’s last name.</p>'):''}</div>
-    ${missing.length?`<h3 class="grp" style="margin-top:6px">Starter shelf books you removed</h3><div class="list">${missing.map(b=>`<div class="li"><div class="grow" style="min-width:0"><b>${esc(b.title)}</b><div class="small">${esc(b.author)}</div></div><button class="btn" type="button" data-act="shelf" data-id="${b.id}" style="flex:none">Add</button></div>`).join('')}</div>`:''}`, {
+    <button class="btn" type="button" data-act="sug" style="align-self:flex-start;min-height:36px;font-size:.85rem">Suggested books</button>`, {
     find:()=>searchGutenberg($('#fbQ').value),
     get:(b)=>addGutenberg(FB.results[+b.dataset.k]),
-    shelf:async(b)=>{ const s=SHELF.find(x=>x.id===b.dataset.id); if(!s||LIB.some(m=>m.id===s.id)) return; const m=shelfMeta(s,0); LIB.push(m); await Store.put('meta',m).catch(()=>{}); renderLibrary(); toast('Added “'+s.title+'”'); openFreeBooks(); }
+    sug:()=>{ closeSheet(); showView('settings'); openSettingsCat('books'); }
   });
   const q=$('#fbQ'); q.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); searchGutenberg(q.value); } });
 }
@@ -1149,6 +1232,7 @@ function toast(msg, action, ms, progress){
 })();
 const VIEWS=['library','words','stats','settings'];
 function showView(v){
+  if(v!=='settings') SET_CAT=null;
   for(const x of VIEWS) $('#v-'+x).hidden=(x!==v);
   $('#v-reader').hidden=v!=='reader'; $('#tabs').hidden=v==='reader';
   document.querySelectorAll('#tabs button').forEach(b=>{ if(b.dataset.tab===v) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
@@ -1162,10 +1246,10 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=31;
+const SAMPLE_V=32;
 const SAMPLE_HTML=`
 <h2>Welcome to Tooz eReader</h2>
-<p>This short book is a tour of Tooz. It opens by itself the first time you use the app. When you close it, Tooz asks whether to keep it in your library or tuck it away in <strong>Settings → Tutorial</strong>, where you can open it again any time.</p>
+<p>This short book is a tour of Tooz. It waits in your library. When you close it, Tooz asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
 <p>Swipe left, or tap the right edge of the page, to turn it. Tap the left edge to go back. Tap the <em>middle</em> of the page to show or hide the controls.</p>
 <p>While you read, the controls stay out of the way. The chapter name sits at the top and your page number at the bottom.</p>
 <h2>Three ways to read</h2>
@@ -1210,9 +1294,9 @@ const SAMPLE_HTML=`
 <ul><li><strong>Word-start emphasis</strong> bolds the first part of each word, which helps some readers move faster.</li><li><strong>Adaptive pacing</strong> slows Speed and Auto-scroll a little on long sentences and long words, and speeds up on easy stretches.</li><li><strong>Daily reading goal</strong> lives on the Stats tab. Pick a number of minutes and watch your streak grow. Once you’ve set one, a small circle at the bottom right of the page fills as you read, and only closes when you reach your goal; tap it for your minutes today.</li><li><strong>Your year in books</strong>, also on Stats, lists the books you finished each year, your longest streak, and a goal for how many books to finish this year.</li></ul>
 <h2>How reading time is counted</h2>
 <p>Tooz counts time while you turn pages, scroll, speed read or listen. Touching the page, highlighting, defining a word and writing a note all count as reading too.</p>
-<ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the page you were on when you closed it still counts.</li><li>If you don’t touch the screen for 5 minutes, Tooz assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in Settings.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
+<ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the page you were on when you closed it still counts.</li><li>If you don’t touch the screen for 5 minutes, Tooz assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in <strong>Settings → Reading</strong>.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
 <h2>Your library</h2>
-<p>Tap <strong>Add to library</strong> to open a file, paste a link or some text, or find free books. Twenty-eight classics and two Bibles are already waiting on your shelf; each downloads the first time you open it.</p>
+<p>Tap <strong>Add to library</strong> to open a file, paste a link or some text, or find free books. More suggested books, classics and two Bibles, are in <strong>Settings → Library and books</strong>: tap <strong>Add</strong> and the book downloads.</p>
 <p>Books you have started sit at the top under <strong>Continue reading</strong>, and each tile fills with colour from left to right as you read.</p>
 <p>The <strong>sort</strong> button beside the search bar orders the library by recently read, title or author. The <strong>filter</strong> button opens four sections: reading status, title, author and tags. Pick as many as you like: books matching any choice in a section are shown, and every section you use must match. Once you pick something, the other sections only offer choices that still have books.</p>
 <p>To find words inside your books, type three letters or more and tap <strong>Search inside books</strong>. You see every book that has them, with each passage; tap one to open the book right there.</p>
@@ -1220,14 +1304,14 @@ const SAMPLE_HTML=`
 <p>If a book is 98% read but not marked finished, Tooz asks whether you finished it when you come back to the library.</p>
 <h2>Tags</h2>
 <p>Tap the three dots on any book to change its title or author and to tag it. As you add tags, Tooz suggests some: the subjects the publisher or library gave the book, its form (poetry, sermons, letters, short stories), and topics drawn from the words in the book itself (download a free book first to see them). Your other tags are folded away underneath; tap to open them. Type a few letters to narrow the list. Filter by a tag to see those books together.</p>
-<p>To rename a tag or delete it from every book at once, go to <strong>Settings → Tags</strong>.</p>
+<p>To rename a tag or delete it from every book at once, go to <strong>Settings → Library and books</strong>.</p>
 <h2>Finishing and archiving</h2>
 <p>When you reach the end of a book and leave it, Tooz asks whether to keep it, archive it or delete it. Archiving removes the book itself but can keep your place, bookmarks, highlights and notes, along with an optional star rating and review. The date you finished is saved for you.</p>
-<p>You can also archive a book from its three dots at any time. Unless you have reached the very end, Tooz asks whether you finished it; if not, it is kept as <em>Did not finish</em>. Archived books live in <strong>Settings → Archived books</strong>, where you can read your notes, add a book back to your library with everything you kept, or delete it for good.</p>
+<p>You can also archive a book from its three dots at any time. Unless you have reached the very end, Tooz asks whether you finished it; if not, it is kept as <em>Did not finish</em>. Archived books live in <strong>Settings → Library and books</strong>, where you can read your notes, add a book back to your library with everything you kept, or delete it for good.</p>
 <p><strong>Start over from the beginning</strong>, also in the three dots, puts a book back to <em>Not started</em>.</p>
 <h2>Keeping your library safe</h2>
-<p>In Settings, <strong>Save backup</strong> keeps everything in one file, including your archive and your settings. <strong>Storage</strong> lists everything Tooz keeps on your phone, biggest first: books, saved audio and voices. Swipe one to the left to delete it (Undo brings it back). If you ever want a clean slate, <strong>Erase all data</strong> removes every book, note and setting from this device.</p>
-<p>When Tooz is updated, a short <em>What’s new</em> note appears the next time you open it. You can read it again, and see the version number, in <strong>Settings → About</strong>.</p>
+<p>In <strong>Settings → Backup and storage</strong>, <strong>Save backup</strong> keeps everything in one file, including your archive and your settings. <strong>Storage</strong> lists everything Tooz keeps on your phone, biggest first: books, saved audio and voices. Swipe one to the left to delete it (Undo brings it back). If you ever want a clean slate, <strong>Erase all data</strong> removes every book, note and setting from this device.</p>
+<p>When Tooz is updated, a short <em>What’s new</em> note appears the next time you open it. You can read it again, and see the version number, in <strong>Settings → Help</strong>.</p>
 <p>That’s the tour. Close this book with the back arrow whenever you’re ready.</p>
 <h2>Notes</h2>
 <p id="note1">1. This is the footnote. Tap “Go to this note in the book” to jump here. In a list of notes like this one, tap the number at the start of a note to go back to where it was mentioned.</p>`;
@@ -1242,6 +1326,57 @@ const sampleText=(id,d)=>({id, words:d.words, ends:d.ends, blocks:d.blocks, wf:d
 function touch(m){ m.mod=Date.now(); Store.put('meta',m).catch(()=>{}); }
 function fetchText(meta){ if(meta.kind!=='sample') return null; return sampleText(meta.id, sampleDoc()); }
 
+/* ---------- first-time Welcome: how you read, then some books (a full-screen overlay, two swipeable cards) ---------- */
+const WL_SAMPLE='It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.';
+function welcomeFlow(){
+  const old=$('#welcome'); if(old) old.remove();
+  const picked=new Set(); let finished=false;
+  const el=document.createElement('div'); el.id='welcome'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','Welcome');
+  const seg=(id,opts)=>`<div class="seg big" id="${id}">${opts.map(([v,l])=>`<button type="button" data-v="${v}">${l}</button>`).join('')}</div>`;
+  el.innerHTML=`<button class="icon-btn wlx" type="button" aria-label="Close">${ICON.close}</button>
+    <div class="wltrack" id="wlTrack">
+      <div class="wlcard"><h1>How do you like to read?</h1>
+        <div class="wlsample" id="wlSample">${esc(WL_SAMPLE)}</div>
+        <div class="wlctl">${seg('wlMode',[['pages','Pages'],['scroll','Scroll'],['speed','Speed']])}${seg('wlLook',[['auto','Match phone'],['light','Light'],['dark','Dark']])}${seg('wlSize',[[17,'<span style="font-size:.8em">A</span>'],[19,'<span>A</span>'],[22,'<span style="font-size:1.3em">A</span>']])}</div></div>
+      <div class="wlcard"><h1>Pick some books<span id="wlCount"></span></h1>
+        <div class="wlbooks">${SHELF_GROUPS().map(([t,bs])=>`<div class="wlgrp">${esc(t)}</div>${bs.map(b=>{ const sz=SHELF_SIZE[b.id]; return `<button class="wlbook" type="button" data-id="${b.id}" aria-pressed="false"><span class="grow"><span class="sugt">${esc(b.title)}</span><span class="small">${esc(b.author)}${sz?' · '+sz:''}</span></span><span class="wlck"></span></button>`; }).join('')}`).join('')}</div></div>
+    </div>
+    <div class="wlfoot"><div class="wlsum" id="wlSum"></div><div class="tour-foot"><div class="tour-dots"><i class="on"></i><i></i></div><button class="btn primary" type="button" id="wlNext">Next</button></div></div>`;
+  document.body.appendChild(el);
+  const tr=$('#wlTrack'), step=()=>Math.round(tr.scrollLeft/Math.max(1,tr.clientWidth));
+  const lookKey=()=>{ if(S.theme==='auto') return 'auto'; const t=S.themes.find(x=>x.id===S.theme); return t&&resolveTheme(t).dark?'dark':'light'; };
+  const sync=()=>{
+    const pr=(id,fn)=>$('#'+id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',fn(b.dataset.v)));
+    pr('wlMode',v=>S.mode===v); pr('wlLook',v=>lookKey()===v); pr('wlSize',v=>S.size===+v);
+    const T=resolveTheme(S.themes.find(x=>x.id===effectiveTheme())||S.themes[0]); const sm=$('#wlSample');
+    sm.style.cssText=`font-family:${fontCSS()};font-size:${S.size}px;line-height:${S.lineH||1.55};background:${T.bg};color:${T.ink};border-color:${T.line}`;
+    const n=picked.size; $('#wlCount').textContent=n?' · '+n+' picked':'';
+    let mb=0; for(const id of picked){ const m=parseFloat(SHELF_SIZE[id]); if(m) mb+=m; }
+    $('#wlSum').textContent=n?n+' book'+(n===1?'':'s')+(mb?' · '+mb.toFixed(1)+' MB':''):'';
+    const i=step(); $('#wlNext').textContent=i>=1?'Start reading':'Next'; el.querySelectorAll('.tour-dots i').forEach((d,k)=>d.classList.toggle('on',k===i));
+  };
+  $('#wlMode').onclick=e=>{ const b=e.target.closest('button[data-v]'); if(!b) return; S.mode=b.dataset.v; saveSettings(); sync(); };
+  $('#wlLook').onclick=e=>{ const b=e.target.closest('button[data-v]'); if(!b) return; const v=b.dataset.v;
+    if(v==='auto') S.theme='auto';
+    else { const ts=S.themes.map(t=>[t,resolveTheme(t)]); const want=v==='dark';
+      const pick=(want?ts.find(([t])=>t.id==='dark'):ts.find(([t])=>t.id==='paper'||t.id==='white'))||ts.find(([t,r])=>r.dark===want)||ts[0]; S.theme=pick[0].id; }
+    saveSettings(); applyLook(); sync(); };
+  $('#wlSize').onclick=e=>{ const b=e.target.closest('button[data-v]'); if(!b) return; S.size=+b.dataset.v; saveSettings(); sync(); };
+  el.querySelector('.wlbooks').onclick=e=>{ const b=e.target.closest('.wlbook'); if(!b) return; const on=b.getAttribute('aria-pressed')!=='true'; b.setAttribute('aria-pressed',on); if(on) picked.add(b.dataset.id); else picked.delete(b.dataset.id);
+    const ck=b.querySelector('.wlck'); if(on&&!reducedMotion()) ck.animate([{transform:'scale(1)'},{transform:'scale(1.15)'},{transform:'scale(1)'}],{duration:160,easing:'ease-out'}); sync(); };
+  const finish=async()=>{
+    if(finished) return; finished=true;
+    el.classList.add('out'); setTimeout(()=>el.remove(), reducedMotion()?0:200);
+    const metas=[]; let n=0;
+    for(const b of SHELF){ if(!picked.has(b.id)||LIB.some(m=>m.id===b.id)) continue; const m=shelfMeta(b,n++); LIB.push(m); metas.push(m); await Store.put('meta',m).catch(()=>{}); }
+    renderLibrary(); if(metas.length) downloadQueue(metas);
+  };
+  $('#wlNext').onclick=()=>{ if(step()>=1) finish(); else tr.scrollTo({left:tr.clientWidth, behavior:reducedMotion()?'auto':'smooth'}); };
+  el.querySelector('.wlx').onclick=finish;
+  tr.addEventListener('scroll',()=>{ clearTimeout(tr._t); tr._t=setTimeout(sync,40); });
+  sync();
+}
+
 /* ---------- boot ---------- */
 async function boot(){
   applyLook(); setWpm(S.wpm); asUI();
@@ -1254,18 +1389,25 @@ async function boot(){
   for(const m of LIB){ if(applySavedPos(m)) Store.put('meta',m).catch(()=>{}); }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{}); }catch(e){}
   try{ if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){}
+  for(const m of LIB) delete m.dl;
   let firstRun=null;
   if(!LS.get('seeded',false) && !LIB.length){ try{ const sm=await addDocPlain(sampleDoc()); sm.sv=SAMPLE_V; touch(sm); LS.set('seeded',true); firstRun=sm.id; }catch(e){} }
-  await seedShelf(); migrateTags();
+  /* tests that keep the tutorial book get the old behaviour (every starter book added as a card, no Welcome) unless they ask for the Welcome */
+  const oldWay=!!window.__toozKeepSample && !window.__toozWelcome;
+  const welcome=!!firstRun && !oldWay;
+  if(oldWay) await seedShelf();
+  else if(welcome) LS.set('shelf',SHELF.map(b=>b.id));   /* never auto-added later; they live under Settings → Library and books */
+  migrateTags();
   renderLibrary(); renderWords();
   initBackups();
   const onHash=()=>{ if(location.hash==='#paste'){ try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){} openPaste(true); } };
   onHash(); window.addEventListener('hashchange', onHash);
   if(document.fonts) document.fonts.ready.then(()=>{ if(R.mode==='speed'&&!$('#v-reader').hidden) showChunk(R.pos); });
   showView('library'); updateToday();
-  /* the first time Tooz opens, the tutorial opens with it */
+  /* the first time Tooz opens, the Welcome opens with it */
   checkUpdated(hadData && !firstRun);
-  if(firstRun && !keepTutorial()) openDoc(firstRun);
+  if(welcome) welcomeFlow();
+  else if(firstRun && !keepTutorial()) openDoc(firstRun);
   /* open straight into the book you were reading (if you left Tooz from inside it); the library is one tap back */
   else if(!firstRun && LS.get('resume',null)){ const m=LIB.find(x=>x.id===LS.get('resume',null) && !x.pending); if(m){ await openDoc(m.id); return; } LS.set('resume',null); }
   else if(LS.get('tutOpen',false) && !keepTutorial()){ LS.set('tutOpen',false); const sm=LIB.find(m=>m.kind==='sample'); if(sm) setTimeout(()=>tutorialPrompt(sm.id), 700); }

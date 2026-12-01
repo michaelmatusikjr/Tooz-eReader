@@ -1,9 +1,19 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.11.30.5';
+const APP_VERSION='2026.12.01.1';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.01.1', d:'Dec 1, 2026',
+    items:[
+      { k:'change', h:'Settings, sorted', snip:'setcats',
+        t:'Settings is now a short list. Tap a category to open it; each row shows what it’s set to now.' },
+      { k:'new', h:'Suggested books', snip:'sugbooks',
+        t:'The starter books now live in Settings → Library and books. Tap Add and the book downloads right away.' },
+      { k:'new', h:'A welcome for new readers',
+        t:'Someone opening Tooz for the first time picks how they like to read and which books they want, and those books download for them.' }
+    ],
+    fixes:[] },
   { v:'2026.11.30.5', d:'Nov 30, 2026',
     items:[
       { k:'new', h:'A tour of what’s new', snip:'releases',
@@ -20,6 +30,22 @@ const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  setcats:()=>`<div class="snip" style="--snt:4.6s">
+    <div class="sn-card">
+      <div class="sn-row"><b>Reading</b><span class="sn-mono">›</span></div>
+      <div class="sn-row sn-hit"><b>Look</b><span class="sn-mono">›</span><i class="sn-tap"></i></div>
+      <div class="sn-row"><b>Library and books</b><span class="sn-mono">›</span></div>
+      <div class="sn-row"><b>Backup and storage</b><span class="sn-mono">›</span></div>
+    </div>
+    <div class="sn-sheet"><div class="sn-grab"></div><div class="sn-ver">Look</div><div class="sn-line w80"></div><div class="sn-line w60"></div><div class="sn-line w70"></div></div>
+  </div>`,
+  sugbooks:()=>`<div class="snip" style="--snt:4.6s">
+    <div class="sn-card">
+      <div class="sn-row"><b>Pride and Prejudice</b><span class="sn-mono">✓</span></div>
+      <div class="sn-row sn-btns"><b>Moby-Dick</b><span class="sn-btn sn-hit">Add<i class="sn-tap"></i></span></div>
+      <div class="sn-row"><b>Treasure Island</b><span class="sn-btn">Add</span></div>
+    </div>
+  </div>`,
   releases:()=>`<div class="snip" style="--snt:5.2s">
     <div class="sn-card">
       <div class="sn-row"><b>Tooz eReader</b><span class="sn-mono">${APP_VERSION}</span></div>

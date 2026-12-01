@@ -14,7 +14,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   const pg=await ctx.newPage(); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
   await pg.goto('http://localhost:'+(process.env.TOOZ_PORT||8750)+'/'); await sleep(1500);
   console.log('library', await pg.evaluate(()=>[LIB.length, LIB.filter(m=>m.pending).length, document.querySelectorAll('#docList .doc').length]));
-  await pg.click('#libSort [data-s=tags]'); await sleep(200);
+  await pg.click('#libSort [data-s=tags]',{timeout:1500}).catch(()=>{}); await sleep(200);   // (old sort control, gone)
   console.log('groups', await pg.evaluate(()=>[...document.querySelectorAll('#docList .grp')].map(g=>g.textContent)));
   await pg.screenshot({path:__E.SCRATCH+'shelf_lib.png'});
   // open a bundled shelf book
@@ -31,11 +31,15 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await pg.evaluate(async()=>{ await Store.del('meta','shelf-gatsby'); LIB=LIB.filter(x=>x.id!=='shelf-gatsby'); renderLibrary(); });
   await pg.reload(); await sleep(1200);
   console.log('deleted stays deleted', await pg.evaluate(()=>LIB.some(m=>m.id==='shelf-gatsby')));
-  await pg.click('#addBtn'); await sleep(500); await pg.click('#sheet [data-act=free]'); await sleep(500);
-  console.log('free sheet', await pg.evaluate(()=>[$('#sheet h2').textContent, $('#sheet').textContent.includes('The Great Gatsby')]));
+  await pg.click('#addBtn'); await sleep(500); await pg.click('#sheet [data-act=free]'); await sleep(600);
+  console.log('free sheet', await pg.evaluate(()=>[$('#sheet h2').textContent, $('#sheet [data-act=sug]')!==null]));
   await pg.screenshot({path:__E.SCRATCH+'shelf_free.png'});
-  await pg.click('#sheet [data-act=shelf]'); await sleep(500);
+  // removed starter books are no longer listed here: a link goes to Settings → Library and books → Suggested books
+  console.log('no starter block', !(await pg.evaluate(()=>$('#sheet').textContent)).includes('Starter shelf books you removed'));
+  await pg.click('#sheet [data-act=sug]'); await sleep(700);
+  await pg.click('[data-sug=shelf-gatsby]'); await sleep(500);
   console.log('re-added', await pg.evaluate(()=>LIB.some(m=>m.id==='shelf-gatsby')));
+  await pg.click('#tabs [data-tab=library]'); await sleep(300); await pg.click('#addBtn'); await sleep(600); await pg.click('#sheet [data-act=free]'); await sleep(600);
   await pg.fill('#fbQ','austen'); await pg.press('#fbQ','Enter'); await sleep(1500);
   console.log('FB', await pg.evaluate(()=>JSON.stringify(FB)), proxied);
   console.log('results', await pg.evaluate(()=>[...document.querySelectorAll('#fbRes .li b')].map(x=>x.textContent).concat([...document.querySelectorAll('#fbRes .small')].map(x=>x.textContent))));

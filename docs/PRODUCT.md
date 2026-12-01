@@ -78,8 +78,11 @@ and move items out of **Pending changes** once they're built.
   section, AND across; other sections narrow to matches). Search suggests titles/authors/tags. Active filters show as
   colour-coded pills grouped by type. "Continue reading" shows only with no filters. Filters clear when the app
   closes; sort is remembered.
-- Starter shelf of public-domain books (Christian classics, literary classics, the Bible), tagged "Christian Classics"
-  or "Literary Classics" plus one or two more tags each.
+- Suggested books (the old starter shelf): public-domain books (Christian classics, literary classics, the Bible), tagged
+  "Christian Classics" or "Literary Classics" plus one or two more tags each. They live in Settings → Library and books
+  (Add downloads at once). A new install's 2-step Welcome picks reading style, look, text size and which of these to
+  download; nothing is auto-added any more (Dec 1, 2026).
+- Settings is a list of categories you tap into (Reading, Look, Library and books, Backup and storage, Help, Erase).
 - Finished = reaching 100%. A book at 98%+ that isn't marked finished prompts "Have you finished this book?" on
   returning to the library; after "No", it stays quiet until he reads more. Archiving asks "Did you finish it?"
   unless at 100%.

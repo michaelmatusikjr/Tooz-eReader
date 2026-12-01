@@ -18,6 +18,7 @@ async function run(reduce){
   ok(Math.abs(d.cx-t.cx)<2 && d.op>.9 && Math.abs(d.h-3)<.6, tag+'drop rests under the Library tab ('+Math.round(d.cx)+' vs '+Math.round(t.cx)+', opacity '+d.op+')');
   /* flows to Settings */
   await pg.click('#tabs button[data-tab="settings"]'); await sleep(900);
+  await pg.evaluate(()=>openSettingsCat('reading')); await sleep(1600);   // the controls live on a category page now
   d=await dropBox(); t=await tabBox('settings');
   ok(Math.abs(d.cx-t.cx)<2 && d.op>.9, tag+'drop moved under the Settings tab');
   /* no animation left running at rest (costs nothing) */
