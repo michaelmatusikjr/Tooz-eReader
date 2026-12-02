@@ -16,7 +16,7 @@ let fails=0; const ok=(n,c,x)=>{ console.log((c?'PASS ':'FAIL ')+n+(x!==undefine
     await pg.evaluate(async m=>{ S.mode=m; await openDoc('shelf-gatsby'); R.meta.bookmarks=[]; await goTo(400,true); }, mode); await sleep(900);
     await pg.evaluate(()=>setChrome(true)); await sleep(300);
     ok(mode+': the button is a plain add (plus, never filled)', await pg.evaluate(()=>!$('#rMark').classList.contains('on') && !!$('#rMark svg path:nth-of-type(2)')));
-    await pg.click('#rMark'); await sleep(500); await pg.click('#rMark'); await sleep(900);
+    for(let k=0;k<2;k++){ await pg.click('#rMark'); await sleep(500); await pg.click('[data-act="bmplace"]'); await sleep(600); } await sleep(300);
     const n=await pg.evaluate(()=>({bm:R.meta.bookmarks.length, ibm:document.querySelectorAll('.ibm').length, same:R.meta.bookmarks[0].i===R.meta.bookmarks[1].i}));
     ok(mode+': two bookmarks sit side by side in the text', n.bm===2 && n.ibm===2 && n.same, n);
     ok(mode+': the button is still not filled', await pg.evaluate(()=>!$('#rMark').classList.contains('on')));
@@ -37,7 +37,7 @@ let fails=0; const ok=(n,c,x)=>{ console.log((c?'PASS ':'FAIL ')+n+(x!==undefine
     await pg.mouse.up(); await sleep(1200);
     const after=await pg.evaluate(k=>({i:R.meta.bookmarks.find(b=>b.c==='#112233')?.i, n:document.querySelectorAll('.ibm').length, dom:(()=>{ const m=[...document.querySelectorAll('.ibm')].find(m=>R.meta.bookmarks[+m.dataset.k].c==='#112233'); let n=m.nextElementSibling; while(n&&n.matches('.ibm')) n=n.nextElementSibling; return idxOf(n); })()}), mv.k);
     ok(mode+': dragged bookmark moved on by words, text and data agree', after.i>mv.k0 && after.i<=mv.want && after.n===2 && after.dom===after.i, [after,mv.want,mv.k0]);
-    ok(mode+': never inside a word', await pg.evaluate(()=>[...document.querySelectorAll('.ibm')].every(m=>m.parentElement.tagName==='P'||m.parentElement.tagName.startsWith('H')||m.parentElement.tagName==='LI')));
+    ok(mode+': never inside a word', await pg.evaluate(()=>[...document.querySelectorAll('.ibm')].every(m=>{ const p=m.parentElement.matches('.bmg')?m.parentElement.parentElement:m.parentElement; return !m.closest('w,wd') && (p.tagName==='P'||p.tagName.startsWith('H')||p.tagName==='LI'); })));
     // remove from the editor
     await pg.evaluate(()=>{ const m=document.querySelector('.ibm'); bmEdit(R.meta,R.meta.bookmarks[+m.dataset.k]); }); await sleep(400);
     await pg.click('#sheet [data-act=bmrm]'); await sleep(900);

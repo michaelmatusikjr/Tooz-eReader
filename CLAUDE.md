@@ -1,6 +1,6 @@
 # Tooz eReader — notes for Claude
 
-Tooz eReader (formerly ReadFast) is Mick's iPhone eReader: a home-screen web app (PWA). Three reading modes (Pages,
+eReader (called Tooz eReader until Dec 2, 2026, and ReadFast before that; the repo and internals keep the Tooz name) is Mick's iPhone eReader: a home-screen web app (PWA). Three reading modes (Pages,
 Scroll, Speed), a library with a public-domain starter shelf, highlights/notes/bookmarks, read aloud with on-device
 voices, and "Listen offline". Everything is stored on the phone; there is no server.
 
@@ -53,7 +53,7 @@ subagents" in the handbook); you are responsible for the result either way.
    and every notable call you make. Update `docs/HANDBOOK.md` when you learn where something lives or how it works,
    so the next session doesn't have to re-read source to find out.
 9. **Report in plain words.** He's new to GitHub terms. Say what changed on his phone, the version, exactly how to
-   try it ("open Tooz, close it fully and reopen"), and what you couldn't test (anything needing a real
+   try it ("open eReader, close it fully and reopen"), and what you couldn't test (anything needing a real
    iPhone: sound, lock screen, Safari quirks).
 10. **Be efficient and cheap without drifting.** Search before opening; read only what you need; don't re-read big
     files the handbook already summarizes. Batch related small fixes into one push instead of many tiny

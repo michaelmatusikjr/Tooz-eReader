@@ -1,9 +1,9 @@
 /* ---------- Listen offline: download a book's read-aloud audio (Nov 2026) ----------
-   While the book is open, Tooz makes the audio with the chosen natural voice, a sentence at a time, and saves it as MP3
+   While the book is open, eReader makes the audio with the chosen natural voice, a sentence at a time, and saves it as MP3
    parts of up to 10 minutes (never crossing a chapter start) in the phone's private storage: audiobooks/<book id>/.
    manifest.json records, for every sentence, its words and where it starts in its part, so saved audio highlights the
    words like live reading. Saved audio plays from one file per part, which keeps going with the screen locked.
-   Parts can be shared as one MP3 per chapter (Save to Files, other audio apps) to listen with Tooz closed.
+   Parts can be shared as one MP3 per chapter (Save to Files, other audio apps) to listen with eReader closed.
    The encoder and file writes run in mp3-worker.js. */
 const AB={mf:null, mfFor:null, job:null, wake:null, w:null, id:0, cb:new Map()};
 const AB_PART_MAX=600;   /* seconds of audio per saved part */
@@ -164,7 +164,7 @@ async function abUI(){
     const left= speed>0? estSecs(at)/speed : 0;
     h=`<div>Making this book’s audio with <b>${esc(abVoiceName(voice))}</b>… ${pct}%${ch?' · '+esc(ch.t):''}</div>
       <div class="goalbar" style="margin:8px 0"><i style="width:${pct}%"></i></div>
-      <div class="small muted">${speed? `This phone makes speech ${speed.toFixed(1)}× faster than it plays${left? ' · about '+fmtHM(left)+' to go':''}.` : 'Starting…'} Keep Tooz open; the screen stays on by itself. You can listen while it works.</div>
+      <div class="small muted">${speed? `This phone makes speech ${speed.toFixed(1)}× faster than it plays${left? ' · about '+fmtHM(left)+' to go':''}.` : 'Starting…'} Keep eReader open; the screen stays on by itself. You can listen while it works.</div>
       ${btn('abpause','Pause')}`;
   } else if(mf && mf.voice!==voice){
     h=`<div>This book’s audio is saved with <b>${esc(abVoiceName(mf.voice))}</b> (${fmtHM(doneSecs)}). It plays when that voice is chosen.</div>
@@ -181,7 +181,7 @@ async function abUI(){
   } else {
     const secs=wordsLeft(0)/155*60;
     h=`<div>Save this book’s audio on this phone so it plays with the screen locked, and so you can save it as audio files to play in other apps.</div>
-      <div class="small muted" style="margin-top:6px">With <b>${esc(abVoiceName(voice))}</b>: about ${fmtHM(secs)} of listening, about ${Math.round(secs/3600*mbPerHour+1)} MB. The phone makes the audio while Tooz is open (the screen stays on by itself); it picks up where it left off if you leave.</div>
+      <div class="small muted" style="margin-top:6px">With <b>${esc(abVoiceName(voice))}</b>: about ${fmtHM(secs)} of listening, about ${Math.round(secs/3600*mbPerHour+1)} MB. The phone makes the audio while eReader is open (the screen stays on by itself); it picks up where it left off if you leave.</div>
       ${btn('abstart','Download this book’s audio','primary')}`;
   }
   el.innerHTML=h;
@@ -215,7 +215,7 @@ async function abShareSheet(){
   if(!list.length){ toast('Nothing saved yet'); return; }
   const files=new Array(list.length).fill(null);
   const row=(g,k)=>`<div class="hlrow"><div class="grow"><div class="t">${esc(g.title)}</div><div class="where">${fmtHM(g.dur)} · ${fmtBytes(g.size)}</div></div><button class="btn" type="button" data-act="one" data-k="${k}">Save</button></div>`;
-  openSheet('Save as audio files', `<p class="note" style="margin-top:0">One MP3 file per chapter. Choose <b>Save to Files</b> in the share menu, then play them in the Files app or any audio app — even with Tooz closed.</p>
+  openSheet('Save as audio files', `<p class="note" style="margin-top:0">One MP3 file per chapter. Choose <b>Save to Files</b> in the share menu, then play them in the Files app or any audio app — even with eReader closed.</p>
     <button class="btn primary block" type="button" data-act="all">Save all ${list.length} file${list.length===1?'':'s'} (${fmtBytes(list.reduce((a,g)=>a+g.size,0))})</button>
     <div id="abPrep" class="small muted" style="margin:8px 0"></div>${list.map(row).join('')}`, {
     all:async(b)=>{

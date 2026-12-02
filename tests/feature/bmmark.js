@@ -40,11 +40,9 @@ const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(x!==undefined?' '+JSON.stri
   /* survives reload */
   await sleep(500); await pg.reload(); await sleep(2000);
   ok('survives reload', await pg.evaluate(()=>{ const m=LIB.find(x=>x.kind==='sample').bookmarks[0]; return m.ch==='★' && m.c==='#3478F6' && m.name==='First'; }));
-  /* the Bookmarked toast offers Mark */
+  /* the reader's bookmark button opens the same sheet first (Dec 2: the "Bookmarked / Mark" toast was replaced) */
   await pg.evaluate(async()=>{ const d=LIB.find(x=>x.kind==='sample'); await openDoc(d.id); await goTo(200,true); }); await sleep(800);
-  await pg.evaluate(()=>$('#rMark').click()); await sleep(400);
-  ok('toast action is Mark', await pg.evaluate(()=>$('#toastAct').textContent==='Mark'));
-  await pg.evaluate(()=>$('#toastAct').click()); await sleep(600);
-  ok('Mark opens the same sheet', await pg.evaluate(()=>!!$('#bmCh') && !$('#sheet').hidden));
+  await pg.evaluate(()=>$('#rMark').click()); await sleep(600);
+  ok('add opens the same sheet, with Place the bookmark', await pg.evaluate(()=>!!$('#bmCh') && !$('#sheet').hidden && !!document.querySelector('#sheet [data-act="bmplace"]')));
   ok('no page errors', !errs.length, errs); await b.close();
 })();

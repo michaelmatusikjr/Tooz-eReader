@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
 </style>
-<title>Tooz eReader</title>
+<title>eReader</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Tooz">
+<meta name="apple-mobile-web-app-title" content="eReader">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#E9EDF2" id="themeColor">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -144,7 +144,7 @@ button.hlrow.ftrow{width:100%;background:none;border:0;border-bottom:1px solid v
 .tour-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .tour-dots{display:flex;gap:6px}.tour-dots i{width:7px;height:7px;border-radius:4px;background:var(--line);transition:width .25s,background .25s}
 .tour-dots i.on{width:20px;background:var(--accent)}
-/* snips: tiny live drawings of the part of Tooz that changed (TOUR_SNIPS in g_extra.js). One cycle = --snt. */
+/* snips: tiny live drawings of the part of eReader that changed (TOUR_SNIPS in g_extra.js). One cycle = --snt. */
 .snip{position:relative;height:196px;border-radius:16px;background:var(--paper);overflow:hidden;padding:16px;box-sizing:border-box;font-size:13px;color:var(--ink);pointer-events:none;-webkit-user-select:none;user-select:none}
 .sn-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:9px}
 .sn-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -159,6 +159,15 @@ button.hlrow.ftrow{width:100%;background:none;border:0;border-bottom:1px solid v
 .sn-line{height:6px;border-radius:3px;background:var(--line);margin:4px 0}.sn-line.w80{width:80%}.sn-line.w70{width:70%}.sn-line.w60{width:60%}
 @keyframes sn-tap{0%,22%{opacity:0;transform:scale(.4)}26%{opacity:.35;transform:scale(1)}34%,100%{opacity:0;transform:scale(1.5)}}
 @keyframes sn-press{0%,24%{background:var(--surface)}27%,34%{background:var(--accent-soft)}40%,100%{background:var(--surface)}}
+.sn-bmrow{display:flex;align-items:center;gap:10px}.sn-bmrow svg{width:30px;height:30px;color:var(--accent)}.sn-bmrow svg path{fill:var(--accent)}
+.sn-dot{width:16px;height:16px;border-radius:50%;background:var(--accent);opacity:.35}.sn-dot.on{opacity:1;box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--accent)}
+.sn-place{justify-content:center;background:var(--accent);color:var(--accent-ink);border-color:var(--accent);text-align:center}
+.sn-text{display:flex;flex-direction:column;gap:20px;padding-top:30px}.sn-text .sn-line{height:8px;margin:0}
+.sn-drag{position:absolute;left:0;top:0;animation:sn-drag var(--snt) infinite ease-in-out}
+.sn-drag svg{position:absolute;left:-11px;top:-34px;width:22px;height:22px;color:var(--accent);filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+.sn-drag .sn-car{position:absolute;left:-1.5px;top:-8px;width:3px;height:16px;border-radius:2px;background:var(--accent)}
+.sn-drag .sn-thumb{position:absolute;left:-19px;top:22px;width:38px;height:44px;border-radius:19px;background:var(--ink);opacity:.18}
+@keyframes sn-drag{0%,12%{transform:translate(40px,50px)}40%{transform:translate(150px,50px)}62%,74%{transform:translate(90px,106px)}100%{transform:translate(40px,50px)}}
 @keyframes sn-sheet{0%,30%{transform:translateY(105%)}42%,84%{transform:translateY(0)}94%,100%{transform:translateY(105%)}}
 @media (prefers-reduced-motion:reduce){.snip *{animation:none!important}.sn-sheet{transform:translateY(0)}}
 .linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer}
@@ -195,7 +204,7 @@ details.yr{margin-top:10px}
 @font-face{font-family:'OpenDyslexic';src:url('fonts/OpenDyslexic-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
 @font-face{font-family:'OpenDyslexic';src:url('fonts/OpenDyslexic-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
 @font-face{font-family:'OpenDyslexic';src:url('fonts/OpenDyslexic-Bold-Italic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
- /* on touch screens Tooz does its own selection in a book, so the phone's Copy / Look Up menu stays out of the way */
+ /* on touch screens eReader does its own selection in a book, so the phone's Copy / Look Up menu stays out of the way */
 @media (hover:none),(pointer:coarse){ #pagesView,#scFlow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none} }
 .book w.tsel,.book wd.tsel{--hc:color-mix(in srgb,var(--accent) 32%,transparent)}
 .tsdrag #selBar{opacity:0;pointer-events:none}
@@ -509,9 +518,19 @@ input[type=range]{width:100%;accent-color:var(--accent);height:30px;margin:0}
 .bmprev svg{width:84px;height:84px}
 input.bmch{text-align:center;font-size:1.4rem;font-weight:800;max-width:120px;align-self:center}
 .bmdots{justify-content:center;gap:12px}
-.ibm{display:inline-block;width:1.05em;height:1.05em;margin:0 .2em;vertical-align:-.16em;color:var(--accent);cursor:grab;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .15s,filter .15s}
+.ibm{position:relative;display:inline-block;width:1.05em;height:1.05em;margin:0 .2em;vertical-align:-.16em;color:var(--accent);cursor:grab;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .15s,filter .15s}
 .ibm svg{width:100%;height:100%;display:block;pointer-events:none}
-.ibm.lift{transform:scale(1.5) translateY(-.15em);filter:drop-shadow(0 3px 4px rgba(0,0,0,.35));position:relative;z-index:3}
+.bmg{white-space:nowrap}
+/* grab area: a little bigger than the bookmark, in em so it grows with the text; stays inside the gaps beside it */
+.ibm::before{content:'';position:absolute;inset:min(-.3em,-6px) min(-.28em,-5px)}
+/* while dragging: the bookmark floats above the thumb (.bmfloat); in the text, a thin accent line marks where it lands */
+.ibm.landing{width:.14em;margin:0 .23em 0 .21em;border-radius:.07em;background:var(--accent);height:1.2em;vertical-align:-.22em}
+.ibm.landing svg,.ibm.landing::before{display:none}
+.bmfloat{position:fixed;left:0;top:0;z-index:60;width:1.7em;height:1.7em;color:var(--accent);pointer-events:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}
+.bmfloat svg{width:100%;height:100%;display:block}
+.ibm.fresh{animation:bmFresh .9s ease-out 2}
+@keyframes bmFresh{0%,100%{transform:none}30%{transform:scale(1.6) translateY(-.12em)}60%{transform:scale(.95)}}
+@media (prefers-reduced-motion:reduce){.ibm.fresh{animation:none;outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}}
 body.bmdrag{touch-action:none}
 .swatch.custom{position:relative;display:inline-block;overflow:hidden;background:conic-gradient(#E0303F,#E39B12,#139E9A,#3478F6,#8E5BE8,#E0479E,#E0303F)}
 .swatch.custom.on{background:var(--cur,#3478F6);box-shadow:0 0 0 2px var(--ink)}
@@ -700,7 +719,7 @@ body:has(#v-reader:not([hidden])) #toast button{color:var(--page-link)}
 input[type=color]{width:44px;height:44px;border:0;padding:0;background:none;border-radius:50%;cursor:pointer}
 .dim{opacity:.45;pointer-events:none}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
-/* phones: Tooz does its own selection in a book, so the phone's selection and menu stay off */
+/* phones: eReader does its own selection in a book, so the phone's selection and menu stay off */
 @media (hover:none),(pointer:coarse){ #pagesView,#pagesView *,#scFlow,#scFlow *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important} }
 </style>
 </head>

@@ -1,9 +1,21 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.01.1';
+const APP_VERSION='2026.12.02.1';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.02.1', d:'Dec 2, 2026',
+    items:[
+      { k:'change', h:'Make the bookmark, then place it', snip:'bmplace',
+        t:'The bookmark button now starts with the bookmark’s colour and character. Tap Place the bookmark and it lands at the top of the page, ready to drag where you want it.' },
+      { k:'change', h:'See where a bookmark lands', snip:'bmdrag',
+        t:'Hold a bookmark and it lifts above your thumb; a thin line in the text shows where it will land. It’s also easier to pick up, at any text size.' },
+      { k:'change', h:'Simply eReader',
+        t:'The app is now called eReader. A Home Screen icon you already have keeps its old name until you add it again.' },
+      { k:'change', h:'No more backup reminders',
+        t:'Backup reminders no longer pop up. Save a backup any time in Settings → Backup and storage.' }
+    ],
+    fixes:['A new bookmark no longer slips to the end of the line above.'] },
   { v:'2026.12.01.1', d:'Dec 1, 2026',
     items:[
       { k:'change', h:'Settings, sorted', snip:'setcats',
@@ -11,13 +23,13 @@ const RELEASES=[
       { k:'new', h:'Suggested books', snip:'sugbooks',
         t:'The starter books now live in Settings → Library and books. Tap Add and the book downloads right away.' },
       { k:'new', h:'A welcome for new readers',
-        t:'Someone opening Tooz for the first time picks how they like to read and which books they want, and those books download for them.' }
+        t:'Someone opening eReader for the first time picks how they like to read and which books they want, and those books download for them.' }
     ],
     fixes:[] },
   { v:'2026.11.30.5', d:'Nov 30, 2026',
     items:[
       { k:'new', h:'A tour of what’s new', snip:'releases',
-        t:'After an update, Tooz shows each new thing in a short animated tour like this one. Settings → Help keeps the notes for every release, and What’s new plays this tour again.' }
+        t:'After an update, eReader shows each new thing in a short animated tour like this one. Settings → Help keeps the notes for every release, and What’s new plays this tour again.' }
     ],
     fixes:[] },
   { v:'2026.11.30.4', d:'Nov 30, 2026', initial:true,
@@ -25,11 +37,22 @@ const RELEASES=[
 ];
 const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
 
-/* ---------- snips: small live illustrations of just the part of Tooz that changed ----------
+/* ---------- snips: small live illustrations of just the part of eReader that changed ----------
    Each returns markup for a .snip stage. Draw with theme colours (var(--...)) so a snip matches the reader's theme.
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  bmplace:()=>`<div class="snip" style="--snt:4.6s">
+    <div class="sn-card">
+      <div class="sn-bmrow">${ICON.mark}<span class="sn-dot on"></span><span class="sn-dot"></span><span class="sn-dot"></span><span class="sn-dot"></span></div>
+      <div class="sn-row"><div class="sn-line w60"></div></div>
+      <span class="sn-btn sn-place">Place the bookmark<i class="sn-tap"></i></span>
+    </div>
+  </div>`,
+  bmdrag:()=>`<div class="snip" style="--snt:4.8s">
+    <div class="sn-text"><div class="sn-line w80"></div><div class="sn-line w70"></div><div class="sn-line w80"></div><div class="sn-line w60"></div></div>
+    <div class="sn-drag">${ICON.mark}<i class="sn-car"></i><i class="sn-thumb"></i></div>
+  </div>`,
   setcats:()=>`<div class="snip" style="--snt:4.6s">
     <div class="sn-card">
       <div class="sn-row"><b>Reading</b><span class="sn-mono">›</span></div>
@@ -48,7 +71,7 @@ const TOUR_SNIPS={
   </div>`,
   releases:()=>`<div class="snip" style="--snt:5.2s">
     <div class="sn-card">
-      <div class="sn-row"><b>Tooz eReader</b><span class="sn-mono">${APP_VERSION}</span></div>
+      <div class="sn-row"><b>eReader</b><span class="sn-mono">${APP_VERSION}</span></div>
       <div class="sn-row sn-btns"><span class="sn-btn">What’s new</span><span class="sn-btn sn-hit">Release notes<i class="sn-tap"></i></span></div>
     </div>
     <div class="sn-sheet">
@@ -70,7 +93,7 @@ function whatsNewTour(rels){
   if(fixes.length) cards.push(`<div class="tcard2"><b class="t-h">Fixed</b><ul class="t-fix">${fixes.map(f=>`<li>${f}</li>`).join('')}</ul></div>`);
   if(!cards.length) cards.push(`<div class="tcard2"><b class="t-h">Small improvements</b><div class="small t-t">Nothing new to see, just things running better.</div></div>`);
   const n=cards.length;
-  openSheet('What’s new in Tooz', `<div class="tour" id="tourTrack">${cards.join('')}</div>
+  openSheet('What’s new in eReader', `<div class="tour" id="tourTrack">${cards.join('')}</div>
     <div class="tour-foot">${n>1?`<div class="tour-dots">${cards.map((_,i)=>`<i${i?'':' class="on"'}></i>`).join('')}</div>`:'<span></span>'}
     <button class="btn primary" type="button" data-act="next" id="tourNext">${n>1?'Next':'Got it'}</button></div>`,
     { next:()=>{ const tr=$('#tourTrack'), i=Math.round(tr.scrollLeft/tr.clientWidth); if(i>=n-1) closeSheet(); else tr.scrollTo({left:(i+1)*tr.clientWidth, behavior:'smooth'}); } }, 'tourSheet');
@@ -96,7 +119,7 @@ function checkUpdated(hadData){
   if(!hadData || seen===APP_VERSION) return;
   const sv=verNum(seen), rels=RELEASES.filter(r=>!r.initial && verNum(r.v)>sv);
   const show=()=>whatsNewTour(rels);
-  setTimeout(()=>{ if($('#sheet').hidden && $('#v-reader').hidden) show(); else toast('Tooz was updated', {label:'What’s new', fn:show}, 8000); }, 900);
+  setTimeout(()=>{ if($('#sheet').hidden && $('#v-reader').hidden) show(); else toast('eReader was updated', {label:'What’s new', fn:show}, 8000); }, 900);
 }
 
 /* ---------- storage used ---------- */
@@ -120,8 +143,8 @@ async function bookBytes(id){
 async function storageSummary(el, short){
   if(!el) return;
   try{
-    if(navigator.storage&&navigator.storage.estimate){ const e=await navigator.storage.estimate(); el.innerHTML= short? `<b>${fmtBytes(e.usage||0)}</b> on this phone` : `Tooz is using <b>${fmtBytes(e.usage||0)}</b> on this device${e.quota?' (space allowed: about '+fmtBytes(e.quota)+')':''}.`; }
-    else el.textContent='This browser doesn’t report how much space Tooz uses.';
+    if(navigator.storage&&navigator.storage.estimate){ const e=await navigator.storage.estimate(); el.innerHTML= short? `<b>${fmtBytes(e.usage||0)}</b> on this phone` : `eReader is using <b>${fmtBytes(e.usage||0)}</b> on this device${e.quota?' (space allowed: about '+fmtBytes(e.quota)+')':''}.`; }
+    else el.textContent='This browser doesn’t report how much space eReader uses.';
   }catch(err){ el.textContent='Couldn’t read storage use.'; }
 }
 /* Storage: one list of everything kept on the phone, biggest first. Swipe a row left to delete it; the delete itself
@@ -285,7 +308,7 @@ async function exportBook(src, fmt){
   const where=it=>{ const p=pct(it.i); return [p!=null?p+'%':'', it.at?fmtDay(it.at):''].filter(Boolean).join(' · '); };
   let out, type, ext;
   if(fmt==='txt'){
-    const L=[src.title, src.author?'by '+src.author:'', 'Exported from Tooz eReader on '+day+' · '+sum, ''];
+    const L=[src.title, src.author?'by '+src.author:'', 'Exported from eReader on '+day+' · '+sum, ''];
     for(const g of groups){ if(g.c) L.push('', '== '+g.c+' ==', '');
       for(const it of g.L){
         if(it.kind==='b') L.push('[Bookmark] '+(it.name||'Bookmark')+(it.q?' — '+it.q+'…':''));
@@ -302,7 +325,7 @@ h2{font:600 15px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.0
 .h{border-left:4px solid #f2d26b;padding:2px 0 2px 14px;margin:0 0 18px;break-inside:avoid}.c2{border-color:#9fd39a}.c3{border-color:#9cc3ef}.c4{border-color:#f1a7c0}
 blockquote{margin:0}.n{margin:6px 0 0;font-family:system-ui,sans-serif;font-size:15px}.w{display:block;color:#888;font:12px system-ui,sans-serif;margin-top:4px}.bm{font-family:system-ui,sans-serif;font-size:15px;margin:0 0 16px}
 @media (prefers-color-scheme:dark){body{background:#151515;color:#ddd}.by{color:#aaa}h2{color:#d8b77d;border-color:#333}}
-</style></head><body><h1>${esc(src.title)}</h1>${src.author?`<p class="by">${esc(src.author)}</p>`:''}<p class="meta">Exported from Tooz eReader on ${day} · ${sum}</p>${body||'<p>Nothing saved yet.</p>'}</body></html>`;
+</style></head><body><h1>${esc(src.title)}</h1>${src.author?`<p class="by">${esc(src.author)}</p>`:''}<p class="meta">Exported from eReader on ${day} · ${sum}</p>${body||'<p>Nothing saved yet.</p>'}</body></html>`;
     type='text/html'; ext='html';
   }
   const name=(src.title||'Book').replace(/[^\w\s-]/g,'').replace(/\s+/g,' ').trim().slice(0,50)+' - highlights.'+ext;
@@ -345,7 +368,7 @@ function yearHTML(st, met){
       <div class="chips" id="yearChips" style="margin-top:10px">${[0,6,12,24,36,52].map(v=>`<button class="chip" type="button" data-ygoal="${v}" aria-pressed="${goal===v}">${v?v+' books':'Off'}</button>`).join('')}<input class="chip chipnum" id="yearCustom" type="number" inputmode="numeric" min="1" max="9999" placeholder="books" aria-label="Custom number of books"${[0,6,12,24,36,52].includes(goal)?'':' value="'+goal+'" aria-pressed="true"'}></div>
       <div class="tiles" style="margin-top:12px"><div class="tile"><div class="v">${best}</div><div class="k">Longest streak (days)</div></div><div class="tile"><div class="v">${list.length}</div><div class="k">Books finished, all time</div></div></div>
       ${years.length?years.map(y=>{ const L=byYear.get(y); return `<details class="tdet yr"${y===yr?' open':''}><summary>${y} <span>· ${L.length} book${L.length===1?'':'s'}</span></summary><div class="list">${L.map(r=>`<div class="li" style="cursor:default"><span class="grow" style="min-width:0"><b>${esc(r.title)}</b><span class="small" style="display:block">${r.author?esc(r.author)+' · ':''}${fmtDay(r.at)}${r.rating?' · <span style="color:var(--accent)">'+starsTxt(r.rating)+'</span>':''}</span></span></div>`).join('')}</div></details>`; }).join(''):'<p class="note">Books you finish, in your library or archive, are listed here by year.</p>'}
-      ${undated?`<p class="note">Not counted by year: ${undated} book${undated===1?'':'s'} marked finished before Tooz recorded finish dates.</p>`:''}
+      ${undated?`<p class="note">Not counted by year: ${undated} book${undated===1?'':'s'} marked finished before eReader recorded finish dates.</p>`:''}
     </div>`;
 }
 

@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
 </style>
-<title>Tooz eReader</title>
+<title>eReader</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Tooz">
+<meta name="apple-mobile-web-app-title" content="eReader">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#E9EDF2" id="themeColor">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -144,7 +144,7 @@ button.hlrow.ftrow{width:100%;background:none;border:0;border-bottom:1px solid v
 .tour-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .tour-dots{display:flex;gap:6px}.tour-dots i{width:7px;height:7px;border-radius:4px;background:var(--line);transition:width .25s,background .25s}
 .tour-dots i.on{width:20px;background:var(--accent)}
-/* snips: tiny live drawings of the part of Tooz that changed (TOUR_SNIPS in g_extra.js). One cycle = --snt. */
+/* snips: tiny live drawings of the part of eReader that changed (TOUR_SNIPS in g_extra.js). One cycle = --snt. */
 .snip{position:relative;height:196px;border-radius:16px;background:var(--paper);overflow:hidden;padding:16px;box-sizing:border-box;font-size:13px;color:var(--ink);pointer-events:none;-webkit-user-select:none;user-select:none}
 .sn-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:9px}
 .sn-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -159,6 +159,15 @@ button.hlrow.ftrow{width:100%;background:none;border:0;border-bottom:1px solid v
 .sn-line{height:6px;border-radius:3px;background:var(--line);margin:4px 0}.sn-line.w80{width:80%}.sn-line.w70{width:70%}.sn-line.w60{width:60%}
 @keyframes sn-tap{0%,22%{opacity:0;transform:scale(.4)}26%{opacity:.35;transform:scale(1)}34%,100%{opacity:0;transform:scale(1.5)}}
 @keyframes sn-press{0%,24%{background:var(--surface)}27%,34%{background:var(--accent-soft)}40%,100%{background:var(--surface)}}
+.sn-bmrow{display:flex;align-items:center;gap:10px}.sn-bmrow svg{width:30px;height:30px;color:var(--accent)}.sn-bmrow svg path{fill:var(--accent)}
+.sn-dot{width:16px;height:16px;border-radius:50%;background:var(--accent);opacity:.35}.sn-dot.on{opacity:1;box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--accent)}
+.sn-place{justify-content:center;background:var(--accent);color:var(--accent-ink);border-color:var(--accent);text-align:center}
+.sn-text{display:flex;flex-direction:column;gap:20px;padding-top:30px}.sn-text .sn-line{height:8px;margin:0}
+.sn-drag{position:absolute;left:0;top:0;animation:sn-drag var(--snt) infinite ease-in-out}
+.sn-drag svg{position:absolute;left:-11px;top:-34px;width:22px;height:22px;color:var(--accent);filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+.sn-drag .sn-car{position:absolute;left:-1.5px;top:-8px;width:3px;height:16px;border-radius:2px;background:var(--accent)}
+.sn-drag .sn-thumb{position:absolute;left:-19px;top:22px;width:38px;height:44px;border-radius:19px;background:var(--ink);opacity:.18}
+@keyframes sn-drag{0%,12%{transform:translate(40px,50px)}40%{transform:translate(150px,50px)}62%,74%{transform:translate(90px,106px)}100%{transform:translate(40px,50px)}}
 @keyframes sn-sheet{0%,30%{transform:translateY(105%)}42%,84%{transform:translateY(0)}94%,100%{transform:translateY(105%)}}
 @media (prefers-reduced-motion:reduce){.snip *{animation:none!important}.sn-sheet{transform:translateY(0)}}
 .linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer}
@@ -195,7 +204,7 @@ details.yr{margin-top:10px}
 @font-face{font-family:'OpenDyslexic';src:url('fonts/OpenDyslexic-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
 @font-face{font-family:'OpenDyslexic';src:url('fonts/OpenDyslexic-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
 @font-face{font-family:'OpenDyslexic';src:url('fonts/OpenDyslexic-Bold-Italic.woff2') format('woff2');font-weight:700;font-style:italic;font-display:swap}
- /* on touch screens Tooz does its own selection in a book, so the phone's Copy / Look Up menu stays out of the way */
+ /* on touch screens eReader does its own selection in a book, so the phone's Copy / Look Up menu stays out of the way */
 @media (hover:none),(pointer:coarse){ #pagesView,#scFlow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none} }
 .book w.tsel,.book wd.tsel{--hc:color-mix(in srgb,var(--accent) 32%,transparent)}
 .tsdrag #selBar{opacity:0;pointer-events:none}
@@ -509,9 +518,19 @@ input[type=range]{width:100%;accent-color:var(--accent);height:30px;margin:0}
 .bmprev svg{width:84px;height:84px}
 input.bmch{text-align:center;font-size:1.4rem;font-weight:800;max-width:120px;align-self:center}
 .bmdots{justify-content:center;gap:12px}
-.ibm{display:inline-block;width:1.05em;height:1.05em;margin:0 .2em;vertical-align:-.16em;color:var(--accent);cursor:grab;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .15s,filter .15s}
+.ibm{position:relative;display:inline-block;width:1.05em;height:1.05em;margin:0 .2em;vertical-align:-.16em;color:var(--accent);cursor:grab;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .15s,filter .15s}
 .ibm svg{width:100%;height:100%;display:block;pointer-events:none}
-.ibm.lift{transform:scale(1.5) translateY(-.15em);filter:drop-shadow(0 3px 4px rgba(0,0,0,.35));position:relative;z-index:3}
+.bmg{white-space:nowrap}
+/* grab area: a little bigger than the bookmark, in em so it grows with the text; stays inside the gaps beside it */
+.ibm::before{content:'';position:absolute;inset:min(-.3em,-6px) min(-.28em,-5px)}
+/* while dragging: the bookmark floats above the thumb (.bmfloat); in the text, a thin accent line marks where it lands */
+.ibm.landing{width:.14em;margin:0 .23em 0 .21em;border-radius:.07em;background:var(--accent);height:1.2em;vertical-align:-.22em}
+.ibm.landing svg,.ibm.landing::before{display:none}
+.bmfloat{position:fixed;left:0;top:0;z-index:60;width:1.7em;height:1.7em;color:var(--accent);pointer-events:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}
+.bmfloat svg{width:100%;height:100%;display:block}
+.ibm.fresh{animation:bmFresh .9s ease-out 2}
+@keyframes bmFresh{0%,100%{transform:none}30%{transform:scale(1.6) translateY(-.12em)}60%{transform:scale(.95)}}
+@media (prefers-reduced-motion:reduce){.ibm.fresh{animation:none;outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}}
 body.bmdrag{touch-action:none}
 .swatch.custom{position:relative;display:inline-block;overflow:hidden;background:conic-gradient(#E0303F,#E39B12,#139E9A,#3478F6,#8E5BE8,#E0479E,#E0303F)}
 .swatch.custom.on{background:var(--cur,#3478F6);box-shadow:0 0 0 2px var(--ink)}
@@ -700,7 +719,7 @@ body:has(#v-reader:not([hidden])) #toast button{color:var(--page-link)}
 input[type=color]{width:44px;height:44px;border:0;padding:0;background:none;border-radius:50%;cursor:pointer}
 .dim{opacity:.45;pointer-events:none}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
-/* phones: Tooz does its own selection in a book, so the phone's selection and menu stay off */
+/* phones: eReader does its own selection in a book, so the phone's selection and menu stay off */
 @media (hover:none),(pointer:coarse){ #pagesView,#pagesView *,#scFlow,#scFlow *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important} }
 </style>
 </head>
@@ -710,7 +729,7 @@ input[type=color]{width:44px;height:44px;border:0;padding:0;background:none;bord
   <section id="v-library" class="view" aria-label="Library">
     <div class="wrap">
       <div class="topbar">
-        <div><div class="eyebrow">Your library</div><h1>Tooz eReader</h1></div>
+        <div><div class="eyebrow">Your library</div><h1>eReader</h1></div>
       </div>
       <button class="btn primary block" id="addBtn" type="button"></button>
       <div id="libTools">
@@ -823,7 +842,7 @@ input[type=color]{width:44px;height:44px;border:0;padding:0;background:none;bord
       </div>
       <input type="range" id="rScrub" min="0" max="1" value="0" step="1" aria-label="Position in book">
       <div class="rfoot-row">
-        <button class="icon-btn" id="rMark" type="button" aria-label="Bookmark this page"></button>
+        <button class="icon-btn" id="rMark" type="button" aria-label="Add a bookmark"></button>
         <button class="info" id="rInfo" type="button" aria-label="Reading progress. Tap to change what is shown."></button>
         <button class="icon-btn" id="rAs" type="button" aria-label="Auto-scroll" hidden></button>
         <button class="icon-btn" id="rTts" type="button" aria-label="Read aloud"></button>
@@ -981,7 +1000,7 @@ const DEFAULTS = {
   turn:'slide', tapZones:'edges', twoCol:true, focus:true,
   autoScroll:false, scrollWpm:220, asRamp:true, asPauses:true,
   wpm:350, multi:false, charBudget:14, ramp:true, rampSecs:6, commaPause:1.6, sentPause:2.3, paraPause:3.0, longWord:true, autoRewind:3, speedSize:44, focusColor:'#E0303F', context:true,
-  speedFont:'same', adaptive:false, ttsRate:1, ttsVoice:'', ttsEngine:'natural', pipVoice:'en_US-lessac-medium', ttsWpm:0, info:0, measuredWpm:0, goalLegacy:-1, goalMins:0, linkService:'', bkRemind:7, idleMins:5, yearGoal:0
+  speedFont:'same', adaptive:false, ttsRate:1, ttsVoice:'', ttsEngine:'natural', pipVoice:'en_US-lessac-medium', ttsWpm:0, info:0, measuredWpm:0, goalLegacy:-1, goalMins:0, linkService:'', idleMins:5, yearGoal:0
 };
 const S = (()=>{
   const saved=LS.get('settings',{})||{};
@@ -2269,7 +2288,7 @@ function blockHTML(blk,s,e,cont){
   let h='<'+tag+(cls?' class="'+cls+'"':'')+'>';
   const wf=R.wf, W=R.words, ws=S.wordStart && t!=='pre';
   for(let k=s;k<e;k++){
-    const bl=R.bmAt&&R.bmAt.get(k); if(bl) for(const b of bl) h+=bmMark(b);
+    const bl=R.bmAt&&R.bmAt.get(k); if(bl){ h+='<span class="bmg">'; for(const b of bl) h+=bmMark(b); }   /* .bmg never wraps: Safari would otherwise break a line between a bookmark and its word */
     const f=wf?(wf[k]|0):0; let c='';
     if(f){ if(f&F_I)c+=' i'; if(f&F_B)c+=' b'; if(f&F_C)c+=' c'; if(f&F_U)c+=' u'; if(f&F_N)c+=' n'; else { if(f&F_P)c+=' p'; if(f&F_S)c+=' s'; } }
     if(R.back && R.back.has(k) && !(f&F_N)) c+=' nb';
@@ -2279,7 +2298,7 @@ function blockHTML(blk,s,e,cont){
     /* a dash at the end of a word sits just outside the word, so a highlight can stop before it */
     const dm=(f&(F_C|F_N|F_P|F_S))?null:/^(.*[^—–\-\s])((?:[—–]|-{2,})["”’)\]]*)$/.exec(W[k]);
     const core=dm?dm[1]:W[k];
-    h+=(c?'<w class="'+c.slice(1)+'">':'<w>')+(ws&&!(f&(F_C|F_N|F_P|F_S))?wsHTML(core):esc(core))+(dm?'':sp)+'</w>'+(dm?'<wd'+(c?' class="'+c.slice(1)+'"':'')+'>'+esc(dm[2])+sp+'</wd>':'');
+    h+=(c?'<w class="'+c.slice(1)+'">':'<w>')+(ws&&!(f&(F_C|F_N|F_P|F_S))?wsHTML(core):esc(core))+(dm?'':sp)+'</w>'+(dm?'<wd'+(c?' class="'+c.slice(1)+'"':'')+'>'+esc(dm[2])+sp+'</wd>':'')+(bl?'</span>':'');
   }
   return h+'</'+tag+'>';
 }
@@ -2877,24 +2896,37 @@ function bmMap(){ const m=new Map(); if(R.meta) (R.meta.bookmarks||[]).forEach((
 function bmMark(b){ return `<bm class="ibm" data-k="${R.meta.bookmarks.indexOf(b)}" role="button" aria-label="Bookmark">${bmIcon(b)}</bm>\u2060`; }   /* the word joiner keeps it on the same line as the word after it */
 /* after bookmarks are added, moved, changed or removed: draw the text again around them */
 function bmChanged(){ if(!R.meta) return; bmSort(R.meta.bookmarks); touch(R.meta); updateChrome(); if(R.mode && R.mode!=='speed' && !$('#v-reader').hidden){ holdPlace(); relayoutSoon(); } }
-const BD={m:null,b:null,drag:false,timer:0,x:0,y:0,p:0};
+const BD={m:null,b:null,drag:false,timer:0,x:0,y:0,p:0,f:null,go:false};
+/* while dragging, the bookmark floats a thumb's width above the finger and lands under the float, shown in the text
+   as a thin accent line (.ibm.landing), so the finger never hides where it's going */
+const BM_LIFT=52;
+function bmFloat(x,y){ const f=BD.f; if(!f) return; f.style.transform=`translate(${x-f.offsetWidth/2}px,${y-BM_LIFT-BD.fs*.75-f.offsetHeight}px)`; }   /* sits just above the landing line, so the line itself stays visible */
 function bmDragMove(e){
-  const m=BD.m; m.style.pointerEvents='none'; const el=document.elementFromPoint(e.clientX,e.clientY); m.style.pointerEvents='';
+  bmFloat(e.clientX,e.clientY);
+  if(!BD.go){ if(Math.hypot(e.clientX-BD.x,e.clientY-BD.y)<7) return; BD.go=true; }
+  const x=e.clientX, y=e.clientY-BM_LIFT;
+  const m=BD.m; m.style.pointerEvents='none'; const el=document.elementFromPoint(x,y); m.style.pointerEvents='';
   const hit=el&&el.closest&&el.closest('w,wd'); if(!hit) return;
   const w=hit.tagName==='WD'? hit.previousElementSibling : hit; if(!w||w.tagName!=='W') return;
   const i=idxOf(w); if(i==null) return;
-  const rs=[...w.getClientRects()], r=rs.find(q=>e.clientY>=q.top-2&&e.clientY<=q.bottom+2)||rs[0]; if(!r) return;
-  let p= e.clientX<r.left+r.width/2? i : i+1;
+  const rs=[...w.getClientRects()], r=rs.find(q=>y>=q.top-2&&y<=q.bottom+2)||rs[0]; if(!r) return;
+  let p= x<r.left+r.width/2? i : i+1;
   if(p>=R.n) p=R.n-1; else if(p===i+1){ while(p<R.n-1 && glued(p)) p++; if(glued(p)) p=tokStart(p); } else p=tokStart(p);
   const tw=wordEl(p); if(!tw||!tw.parentNode) return;
-  let n=m.nextSibling; while(n && n.nodeType===1 && n.matches('bm')) n=n.nextSibling;   /* already among the bookmarks before that word? */
+  let n=m.nextSibling; while(n && (n.nodeType===1 ? n.matches('bm') : n.nodeValue==='⁠')) n=n.nextSibling;   /* already among the bookmarks before that word? */
   if(n!==tw) tw.parentNode.insertBefore(m,tw);
   BD.p=p;
 }
+function bmLift(m,b){
+  BD.drag=true; BD.go=false; m.classList.add('landing'); document.body.classList.add('bmdrag'); try{ navigator.vibrate&&navigator.vibrate(8); }catch(_){}
+  const f=document.createElement('div'); f.className='bmfloat'; f.innerHTML=bmIcon(b); BD.fs=parseFloat(getComputedStyle(m).fontSize)||18; f.style.fontSize=BD.fs+'px'; document.body.appendChild(f); BD.f=f;
+  const r=m.getBoundingClientRect(); bmFloat(BD.x,BD.y);
+  if(f.animate && !reducedMotion()){ const end=f.style.transform; f.animate([{transform:`translate(${r.left+r.width/2-f.offsetWidth/2}px,${r.top+r.height/2-f.offsetHeight/2}px) scale(.7)`},{transform:end}],{duration:180,easing:'cubic-bezier(.2,.8,.3,1.2)'}); }
+}
 function bmDragEnd(){
-  clearTimeout(BD.timer); const m=BD.m, b=BD.b, was=BD.drag; BD.m=null; BD.drag=false; if(!m) return;
-  m.classList.remove('lift'); document.body.classList.remove('bmdrag');
-  if(was){ b.i=BD.p; b.o=Date.now(); bmChanged(); }
+  clearTimeout(BD.timer); const m=BD.m, b=BD.b, was=BD.drag; BD.m=null; BD.drag=false; if(BD.f){ BD.f.remove(); BD.f=null; } if(!m) return;
+  m.classList.remove('landing'); document.body.classList.remove('bmdrag');
+  if(was){ if(BD.p!==b.i){ b.i=BD.p; b.o=Date.now(); } bmChanged(); }
   else if(b) bmEdit(R.meta,b);
 }
 for(const host of [pgView, scView]){
@@ -2902,7 +2934,7 @@ for(const host of [pgView, scView]){
     const m=e.target.closest&&e.target.closest('.ibm'); if(!m) return; e.stopPropagation();
     const b=R.meta.bookmarks[+m.dataset.k]; if(!b) return;
     BD.m=m; BD.b=b; BD.drag=false; BD.x=e.clientX; BD.y=e.clientY; BD.p=b.i;
-    BD.timer=setTimeout(()=>{ if(!BD.m) return; BD.drag=true; m.classList.add('lift'); document.body.classList.add('bmdrag'); try{ navigator.vibrate&&navigator.vibrate(8); }catch(_){} },380);
+    BD.timer=setTimeout(()=>{ if(!BD.m) return; bmLift(m,b); },380);
   },true);
   host.addEventListener('pointermove',e=>{ if(!BD.m) return;
     if(BD.drag){ e.preventDefault(); bmDragMove(e); }
@@ -2934,27 +2966,39 @@ function bmIcon(b){
   return `<svg class="bmi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}${txt}</svg>`;
 }
 /* the little sheet for a bookmark's character and colour; changes apply and save as you make them */
-function bmEdit(meta,b,back){
+function bmEdit(meta,b,back,place){   /* place: a new bookmark not yet in the book; the sheet ends with Place the bookmark */
   const dots=COLORS.map(([n,h])=>`<button class="swatch" type="button" data-act="bmc" data-c="${h}" aria-label="${n}" aria-pressed="${b.c===h}" style="background:${h}"></button>`).join('')
     +`<button class="swatch none" type="button" data-act="bmc" data-c="" aria-label="No color" aria-pressed="${!b.c}"></button>`
     +`<label class="swatch custom${b.c&&!COLORS.some(c=>c[1]===b.c)?' on':''}" aria-label="Custom color"><input type="color" id="bmColor" value="${b.c||'#3478f6'}"></label>`;
-  openSheet('Bookmark', `<div class="bmprev" id="bmPrev">${bmIcon(b)}</div><input class="input bmch" id="bmCh" type="text" value="${esc(b.ch||'')}" placeholder="+" aria-label="One character" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="chips bmdots" id="bmDots">${dots}</div><button type="button" class="btn danger block" data-act="bmrm">Remove bookmark</button>`, {
+  openSheet('Bookmark', `<div class="bmprev" id="bmPrev">${bmIcon(b)}</div><input class="input bmch" id="bmCh" type="text" value="${esc(b.ch||'')}" placeholder="+" aria-label="One character" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="chips bmdots" id="bmDots">${dots}</div>${place?'<button type="button" class="btn primary block" data-act="bmplace">Place the bookmark</button>':'<button type="button" class="btn danger block" data-act="bmrm">Remove bookmark</button>'}`, {
+    bmplace:()=>{ closeSheet(); place(); },
     bmrm:()=>{ const bm=meta.bookmarks, k=bm.indexOf(b); if(k<0) return; bm.splice(k,1); closeSheet(); if(R.meta===meta) bmChanged(); else touch(meta); toast('Bookmark removed',{label:'Undo',fn:()=>{ bm.push(b); if(R.meta===meta) bmChanged(); else touch(meta); }}); },
     bmc:(x)=>{ if(x.dataset.c) b.c=x.dataset.c; else delete b.c; $('#bmDots').querySelectorAll('.swatch').forEach(y=>y.setAttribute('aria-pressed',y===x)); $('#bmDots .custom').classList.remove('on'); save(); },
     __back:back
   }, 'short');
-  const inp=$('#bmCh'), save=()=>{ $('#bmPrev').innerHTML=bmIcon(b); if(R.meta===meta) bmChanged(); else touch(meta); if(!$('#v-words').hidden) renderNotes(); };
+  const inp=$('#bmCh'), save=()=>{ $('#bmPrev').innerHTML=bmIcon(b); if(place) return; if(R.meta===meta) bmChanged(); else touch(meta); if(!$('#v-words').hidden) renderNotes(); };
   inp.addEventListener('input',e=>{ if(e.isComposing) return; const g=graphemes(inp.value); if(g.length>1) inp.value=g[g.length-1]; if(inp.value) b.ch=inp.value; else delete b.ch; save(); });
   const col=$('#bmColor'); col.addEventListener('input',()=>{ b.c=col.value.toUpperCase(); $('#bmDots').querySelectorAll('.swatch').forEach(y=>y.setAttribute('aria-pressed','false')); $('#bmDots .custom').classList.add('on'); $('#bmDots .custom').style.setProperty('--cur',b.c); save(); });
   inp.addEventListener('focus',()=>setTimeout(()=>{ try{ inp.select(); }catch(_){} },0));
-  setTimeout(()=>inp.focus(),60);
+  if(!place) setTimeout(()=>inp.focus(),60);
 }
+/* adding a bookmark: choose its look first, then it's placed at the top of what's showing, then drag it where it goes */
 $('#rMark').onclick=()=>{
-  const bm=R.meta.bookmarks||(R.meta.bookmarks=[]);
-  const i=tokStart(R.mode==='pages'? pgFirstWord(P.page) : R.pos), ch=currentChapter(i); const nb={i, name:ch?ch.t:'', at:Date.now(), o:Date.now()}; bm.push(nb); const m=R.meta;
-  toast('Bookmarked', {label:'Mark', fn:()=>bmEdit(m,nb)}); bmChanged();
-  const ic=$('#rMark svg'); if(ic && ic.animate && !reducedMotion()) ic.animate([{transform:'translateY(-6px)'},{transform:'translateY(1.5px)',offset:.65},{transform:'translateY(0)'}],{duration:260,easing:'ease-out'});
+  const m=R.meta, nb={name:'', at:Date.now(), o:Date.now()};
+  bmEdit(m, nb, null, ()=>{
+    if(R.meta!==m) return;
+    const bm=m.bookmarks||(m.bookmarks=[]); nb.i=tokStart(R.mode==='pages'? pgFirstWord(P.page) : R.pos); nb.o=Date.now();
+    const ch=currentChapter(nb.i); nb.name=ch?ch.t:''; bm.push(nb); bmChanged();
+    const ic=$('#rMark svg'); if(ic && ic.animate && !reducedMotion()) ic.animate([{transform:'translateY(-6px)'},{transform:'translateY(1.5px)',offset:.65},{transform:'translateY(0)'}],{duration:260,easing:'ease-out'});
+    setTimeout(()=>{ bmShow(nb); toast('Drag the bookmark where you want it'); },420);
+  });
 };
+/* point the eye at a bookmark that just arrived */
+function bmShow(b){
+  const k=R.meta&&R.meta.bookmarks.indexOf(b); if(k==null||k<0) return;
+  const el=document.querySelector(`#v-reader .ibm[data-k="${k}"]`); if(!el) return;
+  el.classList.remove('fresh'); void el.offsetWidth; el.classList.add('fresh');
+}
 
 /* ---------- open / close a book ---------- */
 const loadedFonts=new Set();
@@ -3140,7 +3184,7 @@ document.addEventListener('keydown',e=>{
 
 /* ---------- text selection: highlight, note, copy, define ---------- */
 let SEL=null, selT=null;
-/* on phones, any native selection inside the book is dropped at once; Tooz's own selection is used instead */
+/* on phones, any native selection inside the book is dropped at once; eReader's own selection is used instead */
 function dropNativeSel(){ try{ const s=getSelection(); const h=hostEl(); if(s&&s.rangeCount&&!s.isCollapsed&&h&&h.contains(s.getRangeAt(0).commonAncestorContainer)){ s.removeAllRanges(); return true; } }catch(e){} return false; }
 document.addEventListener('selectionchange',()=>{ if(coarse()){ dropNativeSel(); return; } clearTimeout(selT); selT=setTimeout(selCheck,220); });
 for(const el of [pgView, scView]) el.addEventListener('selectstart',e=>{ if(coarse()) e.preventDefault(); });
@@ -3313,7 +3357,7 @@ function quoteImage(s,e, style){
   x.fillStyle=st.ink; x.font=`${size}px ${serif}`; for(const l of lines){ x.fillText(l,120,y); y+=lh; }
   x.fillStyle=st.mute; x.font=`italic 34px ${serif}`; y+=30;
   if(by.length){ const t='— '+by.join(', '); const bl=wrap(t,34); x.font=`italic 34px ${serif}`; for(const l of bl.slice(0,2)){ x.fillText(l,120,y); y+=46; } }
-  x.fillStyle=st.mute; x.globalAlpha=.55; x.font='22px -apple-system, system-ui, sans-serif'; x.fillText('Tooz eReader', 120, 1020); x.globalAlpha=1;
+  x.fillStyle=st.mute; x.globalAlpha=.55; x.font='22px -apple-system, system-ui, sans-serif'; x.fillText('eReader', 120, 1020); x.globalAlpha=1;
   const url=c.toDataURL('image/png');
   openSheet('Share as image', `<img class="qcard-prev" src="${url}" alt="Quote card">
     <div class="seg" style="margin-bottom:12px">${[['light','Light'],['sepia','Sepia'],['dark','Dark']].map(([k,l])=>`<button type="button" data-act="sty" data-s="${k}" aria-pressed="${k===style}">${l}</button>`).join('')}</div>
@@ -3351,7 +3395,7 @@ function openHlMenu(h, focusNote){
 
 /* ---------- a Bible's own preference switches ----------
    The Crossway ESV has a Preferences page ([Red] [Black], cross-references [Yes] [No]…) worked by its own scripts,
-   which Tooz never runs. Tooz recognises those links and applies them itself, for that book: words of Christ in red,
+   which eReader never runs. eReader recognises those links and applies them itself, for that book: words of Christ in red,
    cross-reference letters, footnote markers and verse numbers shown or hidden. Pop-ups are always on. */
 const BP_KEY={redletter:'woc', crossrefs:'xr', footnotes:'fn', versenums:'vn', usenavigation:'nav'}, MK_BIT={woc:1, xr:2, fn:4, vn:8};
 function loadMarks(text){
@@ -3361,7 +3405,7 @@ function loadMarks(text){
   else oldPrefs();
   applyBookPrefs();
 }
-/* a Bible added before Tooz knew its Preferences page: find the switches by their wording, undo their mistaken note
+/* a Bible added before eReader knew its Preferences page: find the switches by their wording, undo their mistaken note
    links, and mark cross-reference letters, footnote markers and verse numbers from what was kept (red letters need
    the book added again) */
 const PREF_LINE=[[/^Words of Christ:/i,'redletter',{red:'show',black:'hide'}],[/^Display cross-references:/i,'crossrefs'],[/^Display footnote references:/i,'footnotes'],[/^Display verse numbers:/i,'versenums'],[/^Use pop-up navigation:/i,'usenavigation',{yes:'use',no:'skip'}]];
@@ -3743,7 +3787,7 @@ function flashFound(i,len){
 const TTS={on:false, utt:null, cur:-1, voices:[], seq:0, mode:false, pick:null};
 function voiceTier(v){ const u=(v.voiceURI+' '+v.name).toLowerCase(); if(/premium|enhanced|neural|natural/.test(u)) return 0; if(/eloquence|speech\.synthesis\.voice|bells|bubbles|zarvox|whisper|trinoids|organ|cellos|bahh|boing|jester|superstar|wobble|albert|bad news|good news/.test(u)) return 2; return 1; }
 function voiceLabel(v){ let n=v.name.replace(/\s*\((Enhanced|Premium)\)/i,''); const u=(v.voiceURI+' '+v.name).toLowerCase(); const q=/premium/.test(u)?'Premium':/enhanced/.test(u)?'Enhanced':''; const reg=(v.lang||'').split(/[-_]/)[1]; return n+(q?' · '+q:'')+(reg?' ('+reg.toUpperCase()+')':'')+(v.localService===false?' · online':''); }
-function voicePreview(){ try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance('This is how your books will sound when Tooz reads them aloud.'); const v=TTS.voices.find(x=>x.voiceURI===S.ttsVoice); if(v){ u.voice=v; u.lang=v.lang; } u.rate=S.ttsRate||1; speechSynthesis.speak(u); }catch(e){ toast('Read aloud isn’t available here.'); } }
+function voicePreview(){ try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance('This is how your books will sound when eReader reads them aloud.'); const v=TTS.voices.find(x=>x.voiceURI===S.ttsVoice); if(v){ u.voice=v; u.lang=v.lang; } u.rate=S.ttsRate||1; speechSynthesis.speak(u); }catch(e){ toast('Read aloud isn’t available here.'); } }
 function ttsVoices(){ try{ TTS.voices=speechSynthesis.getVoices()||[]; }catch(e){ TTS.voices=[]; } return TTS.voices; }
 if('speechSynthesis' in window){ ttsVoices(); try{ speechSynthesis.addEventListener('voiceschanged',ttsVoices); }catch(e){} }
 function ttsStart(){
@@ -4492,7 +4536,7 @@ async function natPreview(){
   if(!natReady() && !(await natEnsure())) return;
   const out=$('#kokSpeed'); if(out) out.textContent='Making a sample…';
   try{
-    const r=await natGen('This is how your books will sound when Tooz reads them aloud.');
+    const r=await natGen('This is how your books will sound when eReader reads them aloud.');
     const url=r.url, a=natAudio(); a.onended=()=>URL.revokeObjectURL(url); a.src=url; a.defaultPlaybackRate=a.playbackRate=1; a.play().catch(()=>{});
     const dur=r.raw, x=dur/(r.ms/1000);
     const el=$('#kokSpeed'); if(el) el.textContent=`Made ${dur.toFixed(1)} seconds of speech in ${(r.ms/1000).toFixed(1)} seconds — ${x>=1.3?'fast enough for smooth reading.':x>=0.9?'just about fast enough; expect an occasional short pause.':'slower than real time on this phone, so there will be pauses between sentences.'}`;
@@ -4543,11 +4587,11 @@ async function natStateUI(){
 }
 
 /* ---------- Listen offline: download a book's read-aloud audio (Nov 2026) ----------
-   While the book is open, Tooz makes the audio with the chosen natural voice, a sentence at a time, and saves it as MP3
+   While the book is open, eReader makes the audio with the chosen natural voice, a sentence at a time, and saves it as MP3
    parts of up to 10 minutes (never crossing a chapter start) in the phone's private storage: audiobooks/<book id>/.
    manifest.json records, for every sentence, its words and where it starts in its part, so saved audio highlights the
    words like live reading. Saved audio plays from one file per part, which keeps going with the screen locked.
-   Parts can be shared as one MP3 per chapter (Save to Files, other audio apps) to listen with Tooz closed.
+   Parts can be shared as one MP3 per chapter (Save to Files, other audio apps) to listen with eReader closed.
    The encoder and file writes run in mp3-worker.js. */
 const AB={mf:null, mfFor:null, job:null, wake:null, w:null, id:0, cb:new Map()};
 const AB_PART_MAX=600;   /* seconds of audio per saved part */
@@ -4708,7 +4752,7 @@ async function abUI(){
     const left= speed>0? estSecs(at)/speed : 0;
     h=`<div>Making this book’s audio with <b>${esc(abVoiceName(voice))}</b>… ${pct}%${ch?' · '+esc(ch.t):''}</div>
       <div class="goalbar" style="margin:8px 0"><i style="width:${pct}%"></i></div>
-      <div class="small muted">${speed? `This phone makes speech ${speed.toFixed(1)}× faster than it plays${left? ' · about '+fmtHM(left)+' to go':''}.` : 'Starting…'} Keep Tooz open; the screen stays on by itself. You can listen while it works.</div>
+      <div class="small muted">${speed? `This phone makes speech ${speed.toFixed(1)}× faster than it plays${left? ' · about '+fmtHM(left)+' to go':''}.` : 'Starting…'} Keep eReader open; the screen stays on by itself. You can listen while it works.</div>
       ${btn('abpause','Pause')}`;
   } else if(mf && mf.voice!==voice){
     h=`<div>This book’s audio is saved with <b>${esc(abVoiceName(mf.voice))}</b> (${fmtHM(doneSecs)}). It plays when that voice is chosen.</div>
@@ -4725,7 +4769,7 @@ async function abUI(){
   } else {
     const secs=wordsLeft(0)/155*60;
     h=`<div>Save this book’s audio on this phone so it plays with the screen locked, and so you can save it as audio files to play in other apps.</div>
-      <div class="small muted" style="margin-top:6px">With <b>${esc(abVoiceName(voice))}</b>: about ${fmtHM(secs)} of listening, about ${Math.round(secs/3600*mbPerHour+1)} MB. The phone makes the audio while Tooz is open (the screen stays on by itself); it picks up where it left off if you leave.</div>
+      <div class="small muted" style="margin-top:6px">With <b>${esc(abVoiceName(voice))}</b>: about ${fmtHM(secs)} of listening, about ${Math.round(secs/3600*mbPerHour+1)} MB. The phone makes the audio while eReader is open (the screen stays on by itself); it picks up where it left off if you leave.</div>
       ${btn('abstart','Download this book’s audio','primary')}`;
   }
   el.innerHTML=h;
@@ -4759,7 +4803,7 @@ async function abShareSheet(){
   if(!list.length){ toast('Nothing saved yet'); return; }
   const files=new Array(list.length).fill(null);
   const row=(g,k)=>`<div class="hlrow"><div class="grow"><div class="t">${esc(g.title)}</div><div class="where">${fmtHM(g.dur)} · ${fmtBytes(g.size)}</div></div><button class="btn" type="button" data-act="one" data-k="${k}">Save</button></div>`;
-  openSheet('Save as audio files', `<p class="note" style="margin-top:0">One MP3 file per chapter. Choose <b>Save to Files</b> in the share menu, then play them in the Files app or any audio app — even with Tooz closed.</p>
+  openSheet('Save as audio files', `<p class="note" style="margin-top:0">One MP3 file per chapter. Choose <b>Save to Files</b> in the share menu, then play them in the Files app or any audio app — even with eReader closed.</p>
     <button class="btn primary block" type="button" data-act="all">Save all ${list.length} file${list.length===1?'':'s'} (${fmtBytes(list.reduce((a,g)=>a+g.size,0))})</button>
     <div id="abPrep" class="small muted" style="margin:8px 0"></div>${list.map(row).join('')}`, {
     all:async(b)=>{
@@ -4785,11 +4829,23 @@ async function shareFiles(fs){
 }
 
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.01.1';
+const APP_VERSION='2026.12.02.1';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.02.1', d:'Dec 2, 2026',
+    items:[
+      { k:'change', h:'Make the bookmark, then place it', snip:'bmplace',
+        t:'The bookmark button now starts with the bookmark’s colour and character. Tap Place the bookmark and it lands at the top of the page, ready to drag where you want it.' },
+      { k:'change', h:'See where a bookmark lands', snip:'bmdrag',
+        t:'Hold a bookmark and it lifts above your thumb; a thin line in the text shows where it will land. It’s also easier to pick up, at any text size.' },
+      { k:'change', h:'Simply eReader',
+        t:'The app is now called eReader. A Home Screen icon you already have keeps its old name until you add it again.' },
+      { k:'change', h:'No more backup reminders',
+        t:'Backup reminders no longer pop up. Save a backup any time in Settings → Backup and storage.' }
+    ],
+    fixes:['A new bookmark no longer slips to the end of the line above.'] },
   { v:'2026.12.01.1', d:'Dec 1, 2026',
     items:[
       { k:'change', h:'Settings, sorted', snip:'setcats',
@@ -4797,13 +4853,13 @@ const RELEASES=[
       { k:'new', h:'Suggested books', snip:'sugbooks',
         t:'The starter books now live in Settings → Library and books. Tap Add and the book downloads right away.' },
       { k:'new', h:'A welcome for new readers',
-        t:'Someone opening Tooz for the first time picks how they like to read and which books they want, and those books download for them.' }
+        t:'Someone opening eReader for the first time picks how they like to read and which books they want, and those books download for them.' }
     ],
     fixes:[] },
   { v:'2026.11.30.5', d:'Nov 30, 2026',
     items:[
       { k:'new', h:'A tour of what’s new', snip:'releases',
-        t:'After an update, Tooz shows each new thing in a short animated tour like this one. Settings → Help keeps the notes for every release, and What’s new plays this tour again.' }
+        t:'After an update, eReader shows each new thing in a short animated tour like this one. Settings → Help keeps the notes for every release, and What’s new plays this tour again.' }
     ],
     fixes:[] },
   { v:'2026.11.30.4', d:'Nov 30, 2026', initial:true,
@@ -4811,11 +4867,22 @@ const RELEASES=[
 ];
 const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
 
-/* ---------- snips: small live illustrations of just the part of Tooz that changed ----------
+/* ---------- snips: small live illustrations of just the part of eReader that changed ----------
    Each returns markup for a .snip stage. Draw with theme colours (var(--...)) so a snip matches the reader's theme.
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  bmplace:()=>`<div class="snip" style="--snt:4.6s">
+    <div class="sn-card">
+      <div class="sn-bmrow">${ICON.mark}<span class="sn-dot on"></span><span class="sn-dot"></span><span class="sn-dot"></span><span class="sn-dot"></span></div>
+      <div class="sn-row"><div class="sn-line w60"></div></div>
+      <span class="sn-btn sn-place">Place the bookmark<i class="sn-tap"></i></span>
+    </div>
+  </div>`,
+  bmdrag:()=>`<div class="snip" style="--snt:4.8s">
+    <div class="sn-text"><div class="sn-line w80"></div><div class="sn-line w70"></div><div class="sn-line w80"></div><div class="sn-line w60"></div></div>
+    <div class="sn-drag">${ICON.mark}<i class="sn-car"></i><i class="sn-thumb"></i></div>
+  </div>`,
   setcats:()=>`<div class="snip" style="--snt:4.6s">
     <div class="sn-card">
       <div class="sn-row"><b>Reading</b><span class="sn-mono">›</span></div>
@@ -4834,7 +4901,7 @@ const TOUR_SNIPS={
   </div>`,
   releases:()=>`<div class="snip" style="--snt:5.2s">
     <div class="sn-card">
-      <div class="sn-row"><b>Tooz eReader</b><span class="sn-mono">${APP_VERSION}</span></div>
+      <div class="sn-row"><b>eReader</b><span class="sn-mono">${APP_VERSION}</span></div>
       <div class="sn-row sn-btns"><span class="sn-btn">What’s new</span><span class="sn-btn sn-hit">Release notes<i class="sn-tap"></i></span></div>
     </div>
     <div class="sn-sheet">
@@ -4856,7 +4923,7 @@ function whatsNewTour(rels){
   if(fixes.length) cards.push(`<div class="tcard2"><b class="t-h">Fixed</b><ul class="t-fix">${fixes.map(f=>`<li>${f}</li>`).join('')}</ul></div>`);
   if(!cards.length) cards.push(`<div class="tcard2"><b class="t-h">Small improvements</b><div class="small t-t">Nothing new to see, just things running better.</div></div>`);
   const n=cards.length;
-  openSheet('What’s new in Tooz', `<div class="tour" id="tourTrack">${cards.join('')}</div>
+  openSheet('What’s new in eReader', `<div class="tour" id="tourTrack">${cards.join('')}</div>
     <div class="tour-foot">${n>1?`<div class="tour-dots">${cards.map((_,i)=>`<i${i?'':' class="on"'}></i>`).join('')}</div>`:'<span></span>'}
     <button class="btn primary" type="button" data-act="next" id="tourNext">${n>1?'Next':'Got it'}</button></div>`,
     { next:()=>{ const tr=$('#tourTrack'), i=Math.round(tr.scrollLeft/tr.clientWidth); if(i>=n-1) closeSheet(); else tr.scrollTo({left:(i+1)*tr.clientWidth, behavior:'smooth'}); } }, 'tourSheet');
@@ -4882,7 +4949,7 @@ function checkUpdated(hadData){
   if(!hadData || seen===APP_VERSION) return;
   const sv=verNum(seen), rels=RELEASES.filter(r=>!r.initial && verNum(r.v)>sv);
   const show=()=>whatsNewTour(rels);
-  setTimeout(()=>{ if($('#sheet').hidden && $('#v-reader').hidden) show(); else toast('Tooz was updated', {label:'What’s new', fn:show}, 8000); }, 900);
+  setTimeout(()=>{ if($('#sheet').hidden && $('#v-reader').hidden) show(); else toast('eReader was updated', {label:'What’s new', fn:show}, 8000); }, 900);
 }
 
 /* ---------- storage used ---------- */
@@ -4906,8 +4973,8 @@ async function bookBytes(id){
 async function storageSummary(el, short){
   if(!el) return;
   try{
-    if(navigator.storage&&navigator.storage.estimate){ const e=await navigator.storage.estimate(); el.innerHTML= short? `<b>${fmtBytes(e.usage||0)}</b> on this phone` : `Tooz is using <b>${fmtBytes(e.usage||0)}</b> on this device${e.quota?' (space allowed: about '+fmtBytes(e.quota)+')':''}.`; }
-    else el.textContent='This browser doesn’t report how much space Tooz uses.';
+    if(navigator.storage&&navigator.storage.estimate){ const e=await navigator.storage.estimate(); el.innerHTML= short? `<b>${fmtBytes(e.usage||0)}</b> on this phone` : `eReader is using <b>${fmtBytes(e.usage||0)}</b> on this device${e.quota?' (space allowed: about '+fmtBytes(e.quota)+')':''}.`; }
+    else el.textContent='This browser doesn’t report how much space eReader uses.';
   }catch(err){ el.textContent='Couldn’t read storage use.'; }
 }
 /* Storage: one list of everything kept on the phone, biggest first. Swipe a row left to delete it; the delete itself
@@ -5071,7 +5138,7 @@ async function exportBook(src, fmt){
   const where=it=>{ const p=pct(it.i); return [p!=null?p+'%':'', it.at?fmtDay(it.at):''].filter(Boolean).join(' · '); };
   let out, type, ext;
   if(fmt==='txt'){
-    const L=[src.title, src.author?'by '+src.author:'', 'Exported from Tooz eReader on '+day+' · '+sum, ''];
+    const L=[src.title, src.author?'by '+src.author:'', 'Exported from eReader on '+day+' · '+sum, ''];
     for(const g of groups){ if(g.c) L.push('', '== '+g.c+' ==', '');
       for(const it of g.L){
         if(it.kind==='b') L.push('[Bookmark] '+(it.name||'Bookmark')+(it.q?' — '+it.q+'…':''));
@@ -5088,7 +5155,7 @@ h2{font:600 15px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.0
 .h{border-left:4px solid #f2d26b;padding:2px 0 2px 14px;margin:0 0 18px;break-inside:avoid}.c2{border-color:#9fd39a}.c3{border-color:#9cc3ef}.c4{border-color:#f1a7c0}
 blockquote{margin:0}.n{margin:6px 0 0;font-family:system-ui,sans-serif;font-size:15px}.w{display:block;color:#888;font:12px system-ui,sans-serif;margin-top:4px}.bm{font-family:system-ui,sans-serif;font-size:15px;margin:0 0 16px}
 @media (prefers-color-scheme:dark){body{background:#151515;color:#ddd}.by{color:#aaa}h2{color:#d8b77d;border-color:#333}}
-</style></head><body><h1>${esc(src.title)}</h1>${src.author?`<p class="by">${esc(src.author)}</p>`:''}<p class="meta">Exported from Tooz eReader on ${day} · ${sum}</p>${body||'<p>Nothing saved yet.</p>'}</body></html>`;
+</style></head><body><h1>${esc(src.title)}</h1>${src.author?`<p class="by">${esc(src.author)}</p>`:''}<p class="meta">Exported from eReader on ${day} · ${sum}</p>${body||'<p>Nothing saved yet.</p>'}</body></html>`;
     type='text/html'; ext='html';
   }
   const name=(src.title||'Book').replace(/[^\w\s-]/g,'').replace(/\s+/g,' ').trim().slice(0,50)+' - highlights.'+ext;
@@ -5131,7 +5198,7 @@ function yearHTML(st, met){
       <div class="chips" id="yearChips" style="margin-top:10px">${[0,6,12,24,36,52].map(v=>`<button class="chip" type="button" data-ygoal="${v}" aria-pressed="${goal===v}">${v?v+' books':'Off'}</button>`).join('')}<input class="chip chipnum" id="yearCustom" type="number" inputmode="numeric" min="1" max="9999" placeholder="books" aria-label="Custom number of books"${[0,6,12,24,36,52].includes(goal)?'':' value="'+goal+'" aria-pressed="true"'}></div>
       <div class="tiles" style="margin-top:12px"><div class="tile"><div class="v">${best}</div><div class="k">Longest streak (days)</div></div><div class="tile"><div class="v">${list.length}</div><div class="k">Books finished, all time</div></div></div>
       ${years.length?years.map(y=>{ const L=byYear.get(y); return `<details class="tdet yr"${y===yr?' open':''}><summary>${y} <span>· ${L.length} book${L.length===1?'':'s'}</span></summary><div class="list">${L.map(r=>`<div class="li" style="cursor:default"><span class="grow" style="min-width:0"><b>${esc(r.title)}</b><span class="small" style="display:block">${r.author?esc(r.author)+' · ':''}${fmtDay(r.at)}${r.rating?' · <span style="color:var(--accent)">'+starsTxt(r.rating)+'</span>':''}</span></span></div>`).join('')}</div></details>`; }).join(''):'<p class="note">Books you finish, in your library or archive, are listed here by year.</p>'}
-      ${undated?`<p class="note">Not counted by year: ${undated} book${undated===1?'':'s'} marked finished before Tooz recorded finish dates.</p>`:''}
+      ${undated?`<p class="note">Not counted by year: ${undated} book${undated===1?'':'s'} marked finished before eReader recorded finish dates.</p>`:''}
     </div>`;
 }
 
@@ -5309,7 +5376,7 @@ let SET_CAT=null;   /* the open Settings page (a key of SET_CATS), or null for t
 function renderSettings(){
   $('#settingsBody').innerHTML=`
     <div class="setlist" id="setList"><div class="catscroll"><div class="setin">
-      <div class="topbar"><div><div class="eyebrow">Tooz eReader</div><h1>Settings</h1></div></div>
+      <div class="topbar"><div><div class="eyebrow">eReader</div><h1>Settings</h1></div></div>
       <div class="group">${SET_CATS.map(([k,n])=>{ const s=catSummary(k); return `<button class="catrow${k==='erase'?' danger':''}" type="button" data-cat="${k}"><span class="cn">${n}</span>${s?`<span class="cs">${esc(s)}</span>`:''}<span class="cv">${ICON.fwd}</span></button>`; }).join('')}</div>
     </div></div></div>
     <div class="catpage" data-cat="reading" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Reading</h2></div><div class="catscroll"><div class="setin">
@@ -5317,7 +5384,7 @@ function renderSettings(){
     <div class="group"><div class="set">
       <div class="hd"><b>Count idle time for up to</b></div>
       <div class="seg" id="idleSeg">${[3,5,10].map(v=>`<button type="button" data-v="${v}" aria-pressed="${(S.idleMins||5)===v}">${v} min</button>`).join('')}</div>
-      <div class="desc">For your reading stats. If you don’t touch the screen for longer, Tooz counts only the time that text usually takes you.</div>
+      <div class="desc">For your reading stats. If you don’t touch the screen for longer, eReader counts only the time that text usually takes you.</div>
     </div>
     <div class="set">
       <div class="hd"><b>Bottom line shows</b></div>
@@ -5341,19 +5408,19 @@ function renderSettings(){
     <div class="group" style="margin-top:10px"><div class="set"><div class="hd"><b>Archived books${ARCH.list().length?' <span class="muted" style="font-weight:400">('+ARCH.list().length+')</span>':''}</b></div></div><div class="set" id="archSet">${archiveSettingsHTML()}</div></div>
     <h2>Adding books</h2>
     <div class="group"><div class="set"><details class="tdet"><summary>Send text from other apps</summary>
-      <div class="desc" style="color:var(--ink);margin-top:8px">Make a shortcut once, and “Send to Tooz” shows up in the iPhone share sheet.</div>
+      <div class="desc" style="color:var(--ink);margin-top:8px">Make a shortcut once, and “Send to eReader” shows up in the iPhone share sheet.</div>
       <ol class="steps">
-        <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name it <b>Send to Tooz</b>.</li>
+        <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name it <b>Send to eReader</b>.</li>
         <li>Tap the <b>ⓘ</b> button and turn on <b>Show in Share Sheet</b>. Set it to receive <b>Text</b>, <b>URLs</b> and <b>Safari web pages</b>.</li>
         <li>Add the action <b>Copy to Clipboard</b> (it copies the Shortcut Input).</li>
-        <li>Share any text or link to <b>Send to Tooz</b>, open Tooz from your Home Screen, tap <b>Paste text</b>, then <b>Paste from clipboard</b>. A link loads the article; text is added as is.</li>
+        <li>Share any text or link to <b>Send to eReader</b>, open eReader from your Home Screen, tap <b>Paste text</b>, then <b>Paste from clipboard</b>. A link loads the article; text is added as is.</li>
       </ol>
       <div class="desc">A shortcut can’t open the Home Screen app directly. It would open Safari, which keeps a separate library.</div>
     </details></div>
     <div class="set"><details class="tdet"><summary>Loading links</summary><div style="margin-top:8px">
       <div class="hd"><label for="sLinkSvc">Your own reader service <span class="muted" style="font-weight:400">(optional)</span></label></div>
       <input class="input" id="sLinkSvc" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://my-proxy.example.workers.dev/?url={url}" value="${esc(S.linkService||'')}">
-      <div class="desc">When a site won’t let apps load it, Tooz tries a reader service. Public ones are free but sometimes down. If you run your own, enter its address here with {url} where the link goes; it’s tried first.</div>
+      <div class="desc">When a site won’t let apps load it, eReader tries a reader service. Public ones are free but sometimes down. If you run your own, enter its address here with {url} where the link goes; it’s tried first.</div>
     </div></details></div></div>
     </div></div></div>
     <div class="catpage" data-cat="backup" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Backup and storage</h2></div><div class="catscroll"><div class="setin">
@@ -5364,17 +5431,13 @@ function renderSettings(){
       <div class="desc" id="bkLast"></div>
       <div class="desc" id="storeNote"></div>
     </div>
-    <div class="set"><details class="tdet"><summary>${canPickFolder()?'Automatic backups':'Backup reminders'}</summary>
-    ${canPickFolder()?`<div class="set">
+    ${canPickFolder()?`<div class="set"><details class="tdet"><summary>Automatic backups</summary>
+    <div class="set">
       <div class="hd"><b>Backup folder</b></div>
       <div class="desc" id="bkFolder"></div>
       <div class="row"><button class="btn" type="button" id="bkPick">Choose folder</button><button class="btn" type="button" id="bkOff" hidden>Stop automatic backups</button></div>
-      <div class="desc">Tooz saves <b>tooz-backup.json</b> to this folder by itself: when you close or switch away from the app, and every few minutes while something has changed. It also keeps one dated copy per day for the last week.</div>
-    </div>`:`<div class="set">
-      <div class="hd"><b>Backup reminder</b></div>
-      <div class="seg" id="bkRemind">${[['0','Off'],['1','Daily'],['7','Weekly']].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${String(S.bkRemind)===v}">${l}</button>`).join('')}</div>
-      <div class="desc">On iPhone, Apple doesn’t let web apps pick a folder or save files without a tap, so automatic backups aren’t possible here. Instead, Tooz reminds you when your library has changed and it’s been a while. When you tap <b>Save backup</b>, choose <b>Save to Files</b>; iPhone opens the folder you used last time.</div>
-    </div>`}</details></div></div>
+      <div class="desc">eReader saves <b>tooz-backup.json</b> to this folder by itself: when you close or switch away from the app, and every few minutes while something has changed. It also keeps one dated copy per day for the last week.</div>
+    </div></details></div>`:''}</div>
     <h2>Storage</h2>
     <div class="group"><div class="set">
       <button class="btn" type="button" id="storeBooks">See what’s stored</button>
@@ -5382,17 +5445,17 @@ function renderSettings(){
     </div></div></div>
     <div class="catpage" data-cat="help" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Help</h2></div><div class="catscroll"><div class="setin">
     <div class="group"><div class="set">
-      <div class="desc">${LIB.some(m=>m.kind==='sample')?'The tutorial is in your library. When you close it, Tooz asks whether to keep it there or tuck it away here.':'The tutorial walks you through every feature. It’s tucked away here until you want it.'}</div>
+      <div class="desc">${LIB.some(m=>m.kind==='sample')?'The tutorial is in your library. When you close it, eReader asks whether to keep it there or tuck it away here.':'The tutorial walks you through every feature. It’s tucked away here until you want it.'}</div>
       <div class="row">${LIB.some(m=>m.kind==='sample')?'':'<button class="btn" type="button" id="tutRestore">Restore tutorial to library</button>'}<button class="btn" type="button" id="tutOpen">Open the tutorial</button></div>
     </div></div>
     <div class="group" style="margin-top:10px"><div class="set">
-      <div class="hd"><b>Tooz eReader</b><span class="val" style="font-family:var(--f-mono)">Version ${APP_VERSION}</span></div>
+      <div class="hd"><b>eReader</b><span class="val" style="font-family:var(--f-mono)">Version ${APP_VERSION}</span></div>
       <div class="row"><button class="btn" type="button" id="wnBtn">What’s new</button><button class="btn" type="button" id="relBtn">Release notes</button></div>
     </div></div>
     </div></div></div>
     <div class="catpage" data-cat="erase" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Erase all data</h2></div><div class="catscroll"><div class="setin">
     <div class="group"><div class="set">
-      <div class="desc">Start fresh: deletes every book, note, setting and reading log in Tooz on this device.</div>
+      <div class="desc">Start fresh: deletes every book, note, setting and reading log in eReader on this device.</div>
       <button class="btn danger" type="button" id="eraseBtn">Erase everything…</button>
     </div></div>
     </div></div></div>`;
@@ -5411,7 +5474,6 @@ function renderSettings(){
   bkSettingsUI();
   if($('#bkPick')) $('#bkPick').onclick=pickBackupFolder;
   if($('#bkOff')) $('#bkOff').onclick=async()=>{ BK.dir=null; await kvSet('backupDir',null); bkSettingsUI(); toast('Automatic backups turned off'); };
-  if($('#bkRemind')) $('#bkRemind').onclick=e=>{ const b=e.target.closest('button[data-v]'); if(!b) return; S.bkRemind=+b.dataset.v; saveSettings(); $('#bkRemind').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); };
   $('#restoreBtn').onclick=()=>{ $('#restoreIn').value=''; $('#restoreIn').click(); };
   $('#resetBtn').onclick=()=>{ resetReading(); toast('Reading options reset'); };
   bindPanel($('#lightSet')); bindThemes();
@@ -5541,7 +5603,7 @@ $('#restoreIn').addEventListener('change',async e=>{
         if(withSettings){ for(const k in b.settings){ if(k in DEFAULTS && typeof b.settings[k]===typeof DEFAULTS[k]) S[k]=b.settings[k]; } normThemes(); saveSettings(); applyLook();
           const pf=b.prefs||{}; for(const k of ['libSort','qstyle','notesSeg']) if(pf[k]!=null) LS.set(k,pf[k]); }
         renderLibrary(); renderWords(); if(!$('#v-settings').hidden) renderSettings(); toast('Backup restored');
-      }catch(err){ console.error(err); toast('The backup couldn’t be fully restored'+(err&&err.name==='QuotaExceededError'?' because the phone’s storage for Tooz is full':'')+'.', null, 8000); try{ LIB=await Store.all('meta'); renderLibrary(); }catch(_){} }
+      }catch(err){ console.error(err); toast('The backup couldn’t be fully restored'+(err&&err.name==='QuotaExceededError'?' because the phone’s storage for eReader is full':'')+'.', null, 8000); try{ LIB=await Store.all('meta'); renderLibrary(); }catch(_){} }
     }});
 });
 
@@ -5582,7 +5644,7 @@ async function folderPermission(ask){
 async function folderBackup(manual){
   if(!BK.dir || BK.busy) return false;
   if(!manual && !bkChanged()) return true;
-  if(!await folderPermission(manual)){ if(manual) toast('Tooz needs permission to save in “'+BK.dir.name+'”.'); else askFolderAgain(); return false; }
+  if(!await folderPermission(manual)){ if(manual) toast('eReader needs permission to save in “'+BK.dir.name+'”.'); else askFolderAgain(); return false; }
   BK.busy=true;
   try{
     if(manual) progress('Saving the backup…', null);
@@ -5601,23 +5663,16 @@ async function folderBackup(manual){
 }
 function askFolderAgain(){
   if(BK.asked || document.hidden) return; BK.asked=true;
-  toast('Allow Tooz to keep saving backups to “'+BK.dir.name+'”?', {label:'Allow', fn:()=>folderBackup(true)}, 12000);
-}
-function remindBackup(){
-  if(BK.dir || BK.reminded || !S.bkRemind || !LIB.some(m=>m.kind!=='sample'&&!m.pending) || !bkChanged()) return;
-  const at=LS.get('bk.at',0); if(at && Date.now()-at < S.bkRemind*864e5) return;
-  BK.reminded=true;
-  setTimeout(()=>{ if($('#v-library').hidden && $('#v-words').hidden) { BK.reminded=false; return; } toast(at?'It’s been a while since your last backup':'Your library hasn’t been backed up yet', {label:'Save backup', fn:backup}, 12000); }, 1500);
+  toast('Allow eReader to keep saving backups to “'+BK.dir.name+'”?', {label:'Allow', fn:()=>folderBackup(true)}, 12000);
 }
 async function initBackups(){
   if(canPickFolder()){
     const h=await kvGet('backupDir'); if(h && h.kind==='directory'){ BK.dir=h; if(!await folderPermission(false)) askFolderAgain(); }
   }
   const auto=()=>{ if(BK.dir) folderBackup(false); };
-  document.addEventListener('visibilitychange',()=>{ if(document.hidden) auto(); else remindBackup(); });
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) auto(); });
   window.addEventListener('pagehide',auto);
   BK.timer=setInterval(()=>{ if(!document.hidden) auto(); }, 3*60*1000);
-  remindBackup();
 }
 
 
@@ -6157,7 +6212,7 @@ async function restoreTutorial(open){
 
 /* ---------- erase everything ---------- */
 function eraseAllSheet(){
-  openSheet('Erase everything?', `<p class="note" style="margin-top:0">This deletes every book, highlight, note, bookmark, saved word, archived book, reading log and setting in Tooz on this device. It can’t be undone.</p><p class="note">If you might want any of it later, save a backup first.</p>
+  openSheet('Erase everything?', `<p class="note" style="margin-top:0">This deletes every book, highlight, note, bookmark, saved word, archived book, reading log and setting in eReader on this device. It can’t be undone.</p><p class="note">If you might want any of it later, save a backup first.</p>
     <button class="btn block" type="button" data-act="bk">Save a backup first</button>
     <button class="btn primary block" style="background:var(--danger);border-color:var(--danger)" type="button" data-act="go">Erase everything</button>`, {
     bk:()=>{ closeSheet(); backup(); },
@@ -6455,10 +6510,10 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=32;
+const SAMPLE_V=33;
 const SAMPLE_HTML=`
-<h2>Welcome to Tooz eReader</h2>
-<p>This short book is a tour of Tooz. It waits in your library. When you close it, Tooz asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
+<h2>Welcome to eReader</h2>
+<p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
 <p>Swipe left, or tap the right edge of the page, to turn it. Tap the left edge to go back. Tap the <em>middle</em> of the page to show or hide the controls.</p>
 <p>While you read, the controls stay out of the way. The chapter name sits at the top and your page number at the bottom.</p>
 <h2>Three ways to read</h2>
@@ -6492,35 +6547,35 @@ const SAMPLE_HTML=`
 <hr>
 <p>A row of stars like the one above marks a break in the story. Books you import keep their breaks, headings, <em>italics</em>, quotations and lists.</p>
 <h2>Getting around</h2>
-<p>The list icon at the top opens three on/off pills: <strong>Contents</strong>, <strong>Bookmarks</strong> and <strong>Notes</strong> (this book’s highlights and notes). Turn on any of them; bookmarks sit in their places between the chapters. The search under them looks through the whole book, and the filter icon that appears once you type narrows the list to the chapters that contain it. In very long books, like the Bible, the contents show the books first; tap one to see its chapters. In a Bible you can also type a reference like “jn 3:16” in the contents search. The bookmark button at the bottom adds a bookmark in the text, right where you are; tap it twice and two bookmarks sit side by side. Press and hold a bookmark in the text to drag it somewhere else (it jumps from word to word), or tap it to change its colour and the character inside it. The bar above lets you drag to anywhere in the book.</p>
+<p>The list icon at the top opens three on/off pills: <strong>Contents</strong>, <strong>Bookmarks</strong> and <strong>Notes</strong> (this book’s highlights and notes). Turn on any of them; bookmarks sit in their places between the chapters. The search under them looks through the whole book, and the filter icon that appears once you type narrows the list to the chapters that contain it. In very long books, like the Bible, the contents show the books first; tap one to see its chapters. In a Bible you can also type a reference like “jn 3:16” in the contents search. The bookmark button at the bottom makes a new bookmark: pick its colour and the character inside it, then tap <strong>Place the bookmark</strong>. It appears at the top of the page; press and hold it to drag it where you want it. While you drag, it floats above your thumb and a thin line in the text shows where it will land. Tap a bookmark in the text to change its look again. The bar above lets you drag to anywhere in the book.</p>
 <p>After any jump, a <strong>Back to where you were</strong> button appears, so a quick look ahead never costs you your place. Wherever you land, nothing moves until you press play.</p>
 <h2>Read aloud</h2>
 <p>Tap the speaker at the bottom to open the audio controls. Nothing plays yet: tap a word to choose where to start, then press <strong>play</strong>. Each word is marked as it is spoken and the page turns by itself. Tap another word while it plays to jump there. The arrows go back or forward a sentence, and the slider sets the speed. The controls stay on screen until you tap the speaker again to close them.</p>
 <p>Read aloud skips footnote numbers and the notes themselves, pauses a little longer before a new heading, and reads Bible references in full: Rom. 8:28 is read as “Romans chapter 8 verse 28”, and 1 Cor. 10:31 as “First Corinthians chapter 10 verse 31”. Abbreviations like e.g. and Dr. are read as words. While it reads in Scroll, the page moves so the spoken word stays near the middle of the screen.</p>
 <p>Tap the <strong>voice</strong> button on the audio controls to choose a voice. There are two kinds. <strong>Natural</strong> voices sound like a person reading and run on your phone; each one downloads once (about 60 MB) and then works offline. <strong>Lessac</strong> is a good place to start; tap <strong>Hear this voice</strong> to try others. <strong>iPhone</strong> voices start instantly but sound more robotic. To free up space, Settings → Storage has <strong>Remove all downloaded voices</strong>.</p>
-<p>To listen with the screen locked, open the voice settings and tap <strong>Download this book’s audio</strong> under <strong>Listen offline</strong>. Tooz makes the audio while the app is open and saves it on your phone, then plays it from the saved copy with the screen locked, with play, pause and skip on the lock screen. <strong>Save as audio files</strong> exports one MP3 per chapter, so you can play the book in the Files app or another audio app even with Tooz closed.</p>
+<p>To listen with the screen locked, open the voice settings and tap <strong>Download this book’s audio</strong> under <strong>Listen offline</strong>. eReader makes the audio while the app is open and saves it on your phone, then plays it from the saved copy with the screen locked, with play, pause and skip on the lock screen. <strong>Save as audio files</strong> exports one MP3 per chapter, so you can play the book in the Files app or another audio app even with eReader closed.</p>
 <h2>Helpful extras</h2>
 <ul><li><strong>Word-start emphasis</strong> bolds the first part of each word, which helps some readers move faster.</li><li><strong>Adaptive pacing</strong> slows Speed and Auto-scroll a little on long sentences and long words, and speeds up on easy stretches.</li><li><strong>Daily reading goal</strong> lives on the Stats tab. Pick a number of minutes and watch your streak grow. Once you’ve set one, a small circle at the bottom right of the page fills as you read, and only closes when you reach your goal; tap it for your minutes today.</li><li><strong>Your year in books</strong>, also on Stats, lists the books you finished each year, your longest streak, and a goal for how many books to finish this year.</li></ul>
 <h2>How reading time is counted</h2>
-<p>Tooz counts time while you turn pages, scroll, speed read or listen. Touching the page, highlighting, defining a word and writing a note all count as reading too.</p>
-<ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the page you were on when you closed it still counts.</li><li>If you don’t touch the screen for 5 minutes, Tooz assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in <strong>Settings → Reading</strong>.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
+<p>eReader counts time while you turn pages, scroll, speed read or listen. Touching the page, highlighting, defining a word and writing a note all count as reading too.</p>
+<ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the page you were on when you closed it still counts.</li><li>If you don’t touch the screen for 5 minutes, eReader assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in <strong>Settings → Reading</strong>.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
 <h2>Your library</h2>
 <p>Tap <strong>Add to library</strong> to open a file, paste a link or some text, or find free books. More suggested books, classics and two Bibles, are in <strong>Settings → Library and books</strong>: tap <strong>Add</strong> and the book downloads.</p>
 <p>Books you have started sit at the top under <strong>Continue reading</strong>, and each tile fills with colour from left to right as you read.</p>
 <p>The <strong>sort</strong> button beside the search bar orders the library by recently read, title or author. The <strong>filter</strong> button opens four sections: reading status, title, author and tags. Pick as many as you like: books matching any choice in a section are shown, and every section you use must match. Once you pick something, the other sections only offer choices that still have books.</p>
 <p>To find words inside your books, type three letters or more and tap <strong>Search inside books</strong>. You see every book that has them, with each passage; tap one to open the book right there.</p>
 <p>Start typing in the search bar and matching titles, authors and tags appear underneath; tap one to filter by it. Each filter shows as a coloured pill under the search bar; tap its ✕ to remove it. Filters clear when you close the app.</p>
-<p>If a book is 98% read but not marked finished, Tooz asks whether you finished it when you come back to the library.</p>
+<p>If a book is 98% read but not marked finished, eReader asks whether you finished it when you come back to the library.</p>
 <h2>Tags</h2>
-<p>Tap the three dots on any book to change its title or author and to tag it. As you add tags, Tooz suggests some: the subjects the publisher or library gave the book, its form (poetry, sermons, letters, short stories), and topics drawn from the words in the book itself (download a free book first to see them). Your other tags are folded away underneath; tap to open them. Type a few letters to narrow the list. Filter by a tag to see those books together.</p>
+<p>Tap the three dots on any book to change its title or author and to tag it. As you add tags, eReader suggests some: the subjects the publisher or library gave the book, its form (poetry, sermons, letters, short stories), and topics drawn from the words in the book itself (download a free book first to see them). Your other tags are folded away underneath; tap to open them. Type a few letters to narrow the list. Filter by a tag to see those books together.</p>
 <p>To rename a tag or delete it from every book at once, go to <strong>Settings → Library and books</strong>.</p>
 <h2>Finishing and archiving</h2>
-<p>When you reach the end of a book and leave it, Tooz asks whether to keep it, archive it or delete it. Archiving removes the book itself but can keep your place, bookmarks, highlights and notes, along with an optional star rating and review. The date you finished is saved for you.</p>
-<p>You can also archive a book from its three dots at any time. Unless you have reached the very end, Tooz asks whether you finished it; if not, it is kept as <em>Did not finish</em>. Archived books live in <strong>Settings → Library and books</strong>, where you can read your notes, add a book back to your library with everything you kept, or delete it for good.</p>
+<p>When you reach the end of a book and leave it, eReader asks whether to keep it, archive it or delete it. Archiving removes the book itself but can keep your place, bookmarks, highlights and notes, along with an optional star rating and review. The date you finished is saved for you.</p>
+<p>You can also archive a book from its three dots at any time. Unless you have reached the very end, eReader asks whether you finished it; if not, it is kept as <em>Did not finish</em>. Archived books live in <strong>Settings → Library and books</strong>, where you can read your notes, add a book back to your library with everything you kept, or delete it for good.</p>
 <p><strong>Start over from the beginning</strong>, also in the three dots, puts a book back to <em>Not started</em>.</p>
 <h2>Keeping your library safe</h2>
-<p>In <strong>Settings → Backup and storage</strong>, <strong>Save backup</strong> keeps everything in one file, including your archive and your settings. <strong>Storage</strong> lists everything Tooz keeps on your phone, biggest first: books, saved audio and voices. Swipe one to the left to delete it (Undo brings it back). If you ever want a clean slate, <strong>Erase all data</strong> removes every book, note and setting from this device.</p>
-<p>When Tooz is updated, a short <em>What’s new</em> note appears the next time you open it. You can read it again, and see the version number, in <strong>Settings → Help</strong>.</p>
+<p>In <strong>Settings → Backup and storage</strong>, <strong>Save backup</strong> keeps everything in one file, including your archive and your settings. <strong>Storage</strong> lists everything eReader keeps on your phone, biggest first: books, saved audio and voices. Swipe one to the left to delete it (Undo brings it back). If you ever want a clean slate, <strong>Erase all data</strong> removes every book, note and setting from this device.</p>
+<p>When eReader is updated, a short <em>What’s new</em> note appears the next time you open it. You can read it again, and see the version number, in <strong>Settings → Help</strong>.</p>
 <p>That’s the tour. Close this book with the back arrow whenever you’re ready.</p>
 <h2>Notes</h2>
 <p id="note1">1. This is the footnote. Tap “Go to this note in the book” to jump here. In a list of notes like this one, tap the number at the start of a note to go back to where it was mentioned.</p>`;
@@ -6528,7 +6583,7 @@ function sampleDoc(){
   const d=new DOMParser().parseFromString(SAMPLE_HTML,'text/html'); const ctx=newCtx(true); walkHTML(d.body,ctx,'');
   const notes=resolveNotes(ctx, f=>ctx.anchors[f]);
   const chapters=ctx.blocks.filter(b=>/^h[1-3]$/.test(b.t)).map(b=>({t:ctx.words.slice(b.s,b.e).join(' '), i:b.s, d:0}));
-  return {title:'Welcome to Tooz eReader (sample)', kind:'sample', words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, notes, breaks:ctx.breaks, chapters};
+  return {title:'Welcome to eReader (sample)', kind:'sample', words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, notes, breaks:ctx.breaks, chapters};
 }
 const sampleText=(id,d)=>({id, words:d.words, ends:d.ends, blocks:d.blocks, wf:d.wf, notes:d.notes, breaks:d.breaks, images:null});
 
@@ -6613,11 +6668,11 @@ async function boot(){
   onHash(); window.addEventListener('hashchange', onHash);
   if(document.fonts) document.fonts.ready.then(()=>{ if(R.mode==='speed'&&!$('#v-reader').hidden) showChunk(R.pos); });
   showView('library'); updateToday();
-  /* the first time Tooz opens, the Welcome opens with it */
+  /* the first time eReader opens, the Welcome opens with it */
   checkUpdated(hadData && !firstRun);
   if(welcome) welcomeFlow();
   else if(firstRun && !keepTutorial()) openDoc(firstRun);
-  /* open straight into the book you were reading (if you left Tooz from inside it); the library is one tap back */
+  /* open straight into the book you were reading (if you left eReader from inside it); the library is one tap back */
   else if(!firstRun && LS.get('resume',null)){ const m=LIB.find(x=>x.id===LS.get('resume',null) && !x.pending); if(m){ await openDoc(m.id); return; } LS.set('resume',null); }
   else if(LS.get('tutOpen',false) && !keepTutorial()){ LS.set('tutOpen',false); const sm=LIB.find(m=>m.kind==='sample'); if(sm) setTimeout(()=>tutorialPrompt(sm.id), 700); }
 }

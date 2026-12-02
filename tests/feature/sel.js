@@ -31,7 +31,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await pg.touchscreen.tap(15, 400); await sleep(500);
   console.log('tap left edge ->', await pg.evaluate(()=>[P.k,P.page,R.pos]));
   // bookmark toggle
-  await pg.evaluate(()=>setChrome(true)); await pg.click('#rMark'); await sleep(200);
+  await pg.evaluate(()=>setChrome(true)); await pg.click('#rMark'); await sleep(500); await pg.click('[data-act="bmplace"]'); await sleep(300);
   console.log('bookmark', await pg.evaluate(()=>[R.meta.bookmarks.length, document.querySelectorAll('.ibm').length]));
   // scrub jump + back pill
   await pg.evaluate(()=>{ const s=$('#rScrub'); s.value=String(R.n-5); s.dispatchEvent(new Event('change')); }); await sleep(600);

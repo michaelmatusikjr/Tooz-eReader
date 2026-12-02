@@ -100,7 +100,7 @@ let SET_CAT=null;   /* the open Settings page (a key of SET_CATS), or null for t
 function renderSettings(){
   $('#settingsBody').innerHTML=`
     <div class="setlist" id="setList"><div class="catscroll"><div class="setin">
-      <div class="topbar"><div><div class="eyebrow">Tooz eReader</div><h1>Settings</h1></div></div>
+      <div class="topbar"><div><div class="eyebrow">eReader</div><h1>Settings</h1></div></div>
       <div class="group">${SET_CATS.map(([k,n])=>{ const s=catSummary(k); return `<button class="catrow${k==='erase'?' danger':''}" type="button" data-cat="${k}"><span class="cn">${n}</span>${s?`<span class="cs">${esc(s)}</span>`:''}<span class="cv">${ICON.fwd}</span></button>`; }).join('')}</div>
     </div></div></div>
     <div class="catpage" data-cat="reading" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Reading</h2></div><div class="catscroll"><div class="setin">
@@ -108,7 +108,7 @@ function renderSettings(){
     <div class="group"><div class="set">
       <div class="hd"><b>Count idle time for up to</b></div>
       <div class="seg" id="idleSeg">${[3,5,10].map(v=>`<button type="button" data-v="${v}" aria-pressed="${(S.idleMins||5)===v}">${v} min</button>`).join('')}</div>
-      <div class="desc">For your reading stats. If you don’t touch the screen for longer, Tooz counts only the time that text usually takes you.</div>
+      <div class="desc">For your reading stats. If you don’t touch the screen for longer, eReader counts only the time that text usually takes you.</div>
     </div>
     <div class="set">
       <div class="hd"><b>Bottom line shows</b></div>
@@ -132,19 +132,19 @@ function renderSettings(){
     <div class="group" style="margin-top:10px"><div class="set"><div class="hd"><b>Archived books${ARCH.list().length?' <span class="muted" style="font-weight:400">('+ARCH.list().length+')</span>':''}</b></div></div><div class="set" id="archSet">${archiveSettingsHTML()}</div></div>
     <h2>Adding books</h2>
     <div class="group"><div class="set"><details class="tdet"><summary>Send text from other apps</summary>
-      <div class="desc" style="color:var(--ink);margin-top:8px">Make a shortcut once, and “Send to Tooz” shows up in the iPhone share sheet.</div>
+      <div class="desc" style="color:var(--ink);margin-top:8px">Make a shortcut once, and “Send to eReader” shows up in the iPhone share sheet.</div>
       <ol class="steps">
-        <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name it <b>Send to Tooz</b>.</li>
+        <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name it <b>Send to eReader</b>.</li>
         <li>Tap the <b>ⓘ</b> button and turn on <b>Show in Share Sheet</b>. Set it to receive <b>Text</b>, <b>URLs</b> and <b>Safari web pages</b>.</li>
         <li>Add the action <b>Copy to Clipboard</b> (it copies the Shortcut Input).</li>
-        <li>Share any text or link to <b>Send to Tooz</b>, open Tooz from your Home Screen, tap <b>Paste text</b>, then <b>Paste from clipboard</b>. A link loads the article; text is added as is.</li>
+        <li>Share any text or link to <b>Send to eReader</b>, open eReader from your Home Screen, tap <b>Paste text</b>, then <b>Paste from clipboard</b>. A link loads the article; text is added as is.</li>
       </ol>
       <div class="desc">A shortcut can’t open the Home Screen app directly. It would open Safari, which keeps a separate library.</div>
     </details></div>
     <div class="set"><details class="tdet"><summary>Loading links</summary><div style="margin-top:8px">
       <div class="hd"><label for="sLinkSvc">Your own reader service <span class="muted" style="font-weight:400">(optional)</span></label></div>
       <input class="input" id="sLinkSvc" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://my-proxy.example.workers.dev/?url={url}" value="${esc(S.linkService||'')}">
-      <div class="desc">When a site won’t let apps load it, Tooz tries a reader service. Public ones are free but sometimes down. If you run your own, enter its address here with {url} where the link goes; it’s tried first.</div>
+      <div class="desc">When a site won’t let apps load it, eReader tries a reader service. Public ones are free but sometimes down. If you run your own, enter its address here with {url} where the link goes; it’s tried first.</div>
     </div></details></div></div>
     </div></div></div>
     <div class="catpage" data-cat="backup" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Backup and storage</h2></div><div class="catscroll"><div class="setin">
@@ -155,17 +155,13 @@ function renderSettings(){
       <div class="desc" id="bkLast"></div>
       <div class="desc" id="storeNote"></div>
     </div>
-    <div class="set"><details class="tdet"><summary>${canPickFolder()?'Automatic backups':'Backup reminders'}</summary>
-    ${canPickFolder()?`<div class="set">
+    ${canPickFolder()?`<div class="set"><details class="tdet"><summary>Automatic backups</summary>
+    <div class="set">
       <div class="hd"><b>Backup folder</b></div>
       <div class="desc" id="bkFolder"></div>
       <div class="row"><button class="btn" type="button" id="bkPick">Choose folder</button><button class="btn" type="button" id="bkOff" hidden>Stop automatic backups</button></div>
-      <div class="desc">Tooz saves <b>tooz-backup.json</b> to this folder by itself: when you close or switch away from the app, and every few minutes while something has changed. It also keeps one dated copy per day for the last week.</div>
-    </div>`:`<div class="set">
-      <div class="hd"><b>Backup reminder</b></div>
-      <div class="seg" id="bkRemind">${[['0','Off'],['1','Daily'],['7','Weekly']].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${String(S.bkRemind)===v}">${l}</button>`).join('')}</div>
-      <div class="desc">On iPhone, Apple doesn’t let web apps pick a folder or save files without a tap, so automatic backups aren’t possible here. Instead, Tooz reminds you when your library has changed and it’s been a while. When you tap <b>Save backup</b>, choose <b>Save to Files</b>; iPhone opens the folder you used last time.</div>
-    </div>`}</details></div></div>
+      <div class="desc">eReader saves <b>tooz-backup.json</b> to this folder by itself: when you close or switch away from the app, and every few minutes while something has changed. It also keeps one dated copy per day for the last week.</div>
+    </div></details></div>`:''}</div>
     <h2>Storage</h2>
     <div class="group"><div class="set">
       <button class="btn" type="button" id="storeBooks">See what’s stored</button>
@@ -173,17 +169,17 @@ function renderSettings(){
     </div></div></div>
     <div class="catpage" data-cat="help" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Help</h2></div><div class="catscroll"><div class="setin">
     <div class="group"><div class="set">
-      <div class="desc">${LIB.some(m=>m.kind==='sample')?'The tutorial is in your library. When you close it, Tooz asks whether to keep it there or tuck it away here.':'The tutorial walks you through every feature. It’s tucked away here until you want it.'}</div>
+      <div class="desc">${LIB.some(m=>m.kind==='sample')?'The tutorial is in your library. When you close it, eReader asks whether to keep it there or tuck it away here.':'The tutorial walks you through every feature. It’s tucked away here until you want it.'}</div>
       <div class="row">${LIB.some(m=>m.kind==='sample')?'':'<button class="btn" type="button" id="tutRestore">Restore tutorial to library</button>'}<button class="btn" type="button" id="tutOpen">Open the tutorial</button></div>
     </div></div>
     <div class="group" style="margin-top:10px"><div class="set">
-      <div class="hd"><b>Tooz eReader</b><span class="val" style="font-family:var(--f-mono)">Version ${APP_VERSION}</span></div>
+      <div class="hd"><b>eReader</b><span class="val" style="font-family:var(--f-mono)">Version ${APP_VERSION}</span></div>
       <div class="row"><button class="btn" type="button" id="wnBtn">What’s new</button><button class="btn" type="button" id="relBtn">Release notes</button></div>
     </div></div>
     </div></div></div>
     <div class="catpage" data-cat="erase" hidden><div class="cathead"><button class="catback" type="button" aria-label="Back to Settings">${ICON.back}<span>Settings</span></button><h2>Erase all data</h2></div><div class="catscroll"><div class="setin">
     <div class="group"><div class="set">
-      <div class="desc">Start fresh: deletes every book, note, setting and reading log in Tooz on this device.</div>
+      <div class="desc">Start fresh: deletes every book, note, setting and reading log in eReader on this device.</div>
       <button class="btn danger" type="button" id="eraseBtn">Erase everything…</button>
     </div></div>
     </div></div></div>`;
@@ -202,7 +198,6 @@ function renderSettings(){
   bkSettingsUI();
   if($('#bkPick')) $('#bkPick').onclick=pickBackupFolder;
   if($('#bkOff')) $('#bkOff').onclick=async()=>{ BK.dir=null; await kvSet('backupDir',null); bkSettingsUI(); toast('Automatic backups turned off'); };
-  if($('#bkRemind')) $('#bkRemind').onclick=e=>{ const b=e.target.closest('button[data-v]'); if(!b) return; S.bkRemind=+b.dataset.v; saveSettings(); $('#bkRemind').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); };
   $('#restoreBtn').onclick=()=>{ $('#restoreIn').value=''; $('#restoreIn').click(); };
   $('#resetBtn').onclick=()=>{ resetReading(); toast('Reading options reset'); };
   bindPanel($('#lightSet')); bindThemes();
@@ -332,7 +327,7 @@ $('#restoreIn').addEventListener('change',async e=>{
         if(withSettings){ for(const k in b.settings){ if(k in DEFAULTS && typeof b.settings[k]===typeof DEFAULTS[k]) S[k]=b.settings[k]; } normThemes(); saveSettings(); applyLook();
           const pf=b.prefs||{}; for(const k of ['libSort','qstyle','notesSeg']) if(pf[k]!=null) LS.set(k,pf[k]); }
         renderLibrary(); renderWords(); if(!$('#v-settings').hidden) renderSettings(); toast('Backup restored');
-      }catch(err){ console.error(err); toast('The backup couldn’t be fully restored'+(err&&err.name==='QuotaExceededError'?' because the phone’s storage for Tooz is full':'')+'.', null, 8000); try{ LIB=await Store.all('meta'); renderLibrary(); }catch(_){} }
+      }catch(err){ console.error(err); toast('The backup couldn’t be fully restored'+(err&&err.name==='QuotaExceededError'?' because the phone’s storage for eReader is full':'')+'.', null, 8000); try{ LIB=await Store.all('meta'); renderLibrary(); }catch(_){} }
     }});
 });
 
@@ -373,7 +368,7 @@ async function folderPermission(ask){
 async function folderBackup(manual){
   if(!BK.dir || BK.busy) return false;
   if(!manual && !bkChanged()) return true;
-  if(!await folderPermission(manual)){ if(manual) toast('Tooz needs permission to save in “'+BK.dir.name+'”.'); else askFolderAgain(); return false; }
+  if(!await folderPermission(manual)){ if(manual) toast('eReader needs permission to save in “'+BK.dir.name+'”.'); else askFolderAgain(); return false; }
   BK.busy=true;
   try{
     if(manual) progress('Saving the backup…', null);
@@ -392,23 +387,16 @@ async function folderBackup(manual){
 }
 function askFolderAgain(){
   if(BK.asked || document.hidden) return; BK.asked=true;
-  toast('Allow Tooz to keep saving backups to “'+BK.dir.name+'”?', {label:'Allow', fn:()=>folderBackup(true)}, 12000);
-}
-function remindBackup(){
-  if(BK.dir || BK.reminded || !S.bkRemind || !LIB.some(m=>m.kind!=='sample'&&!m.pending) || !bkChanged()) return;
-  const at=LS.get('bk.at',0); if(at && Date.now()-at < S.bkRemind*864e5) return;
-  BK.reminded=true;
-  setTimeout(()=>{ if($('#v-library').hidden && $('#v-words').hidden) { BK.reminded=false; return; } toast(at?'It’s been a while since your last backup':'Your library hasn’t been backed up yet', {label:'Save backup', fn:backup}, 12000); }, 1500);
+  toast('Allow eReader to keep saving backups to “'+BK.dir.name+'”?', {label:'Allow', fn:()=>folderBackup(true)}, 12000);
 }
 async function initBackups(){
   if(canPickFolder()){
     const h=await kvGet('backupDir'); if(h && h.kind==='directory'){ BK.dir=h; if(!await folderPermission(false)) askFolderAgain(); }
   }
   const auto=()=>{ if(BK.dir) folderBackup(false); };
-  document.addEventListener('visibilitychange',()=>{ if(document.hidden) auto(); else remindBackup(); });
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) auto(); });
   window.addEventListener('pagehide',auto);
   BK.timer=setInterval(()=>{ if(!document.hidden) auto(); }, 3*60*1000);
-  remindBackup();
 }
 
 
@@ -948,7 +936,7 @@ async function restoreTutorial(open){
 
 /* ---------- erase everything ---------- */
 function eraseAllSheet(){
-  openSheet('Erase everything?', `<p class="note" style="margin-top:0">This deletes every book, highlight, note, bookmark, saved word, archived book, reading log and setting in Tooz on this device. It can’t be undone.</p><p class="note">If you might want any of it later, save a backup first.</p>
+  openSheet('Erase everything?', `<p class="note" style="margin-top:0">This deletes every book, highlight, note, bookmark, saved word, archived book, reading log and setting in eReader on this device. It can’t be undone.</p><p class="note">If you might want any of it later, save a backup first.</p>
     <button class="btn block" type="button" data-act="bk">Save a backup first</button>
     <button class="btn primary block" style="background:var(--danger);border-color:var(--danger)" type="button" data-act="go">Erase everything</button>`, {
     bk:()=>{ closeSheet(); backup(); },
@@ -1246,10 +1234,10 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=32;
+const SAMPLE_V=33;
 const SAMPLE_HTML=`
-<h2>Welcome to Tooz eReader</h2>
-<p>This short book is a tour of Tooz. It waits in your library. When you close it, Tooz asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
+<h2>Welcome to eReader</h2>
+<p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
 <p>Swipe left, or tap the right edge of the page, to turn it. Tap the left edge to go back. Tap the <em>middle</em> of the page to show or hide the controls.</p>
 <p>While you read, the controls stay out of the way. The chapter name sits at the top and your page number at the bottom.</p>
 <h2>Three ways to read</h2>
@@ -1283,35 +1271,35 @@ const SAMPLE_HTML=`
 <hr>
 <p>A row of stars like the one above marks a break in the story. Books you import keep their breaks, headings, <em>italics</em>, quotations and lists.</p>
 <h2>Getting around</h2>
-<p>The list icon at the top opens three on/off pills: <strong>Contents</strong>, <strong>Bookmarks</strong> and <strong>Notes</strong> (this book’s highlights and notes). Turn on any of them; bookmarks sit in their places between the chapters. The search under them looks through the whole book, and the filter icon that appears once you type narrows the list to the chapters that contain it. In very long books, like the Bible, the contents show the books first; tap one to see its chapters. In a Bible you can also type a reference like “jn 3:16” in the contents search. The bookmark button at the bottom adds a bookmark in the text, right where you are; tap it twice and two bookmarks sit side by side. Press and hold a bookmark in the text to drag it somewhere else (it jumps from word to word), or tap it to change its colour and the character inside it. The bar above lets you drag to anywhere in the book.</p>
+<p>The list icon at the top opens three on/off pills: <strong>Contents</strong>, <strong>Bookmarks</strong> and <strong>Notes</strong> (this book’s highlights and notes). Turn on any of them; bookmarks sit in their places between the chapters. The search under them looks through the whole book, and the filter icon that appears once you type narrows the list to the chapters that contain it. In very long books, like the Bible, the contents show the books first; tap one to see its chapters. In a Bible you can also type a reference like “jn 3:16” in the contents search. The bookmark button at the bottom makes a new bookmark: pick its colour and the character inside it, then tap <strong>Place the bookmark</strong>. It appears at the top of the page; press and hold it to drag it where you want it. While you drag, it floats above your thumb and a thin line in the text shows where it will land. Tap a bookmark in the text to change its look again. The bar above lets you drag to anywhere in the book.</p>
 <p>After any jump, a <strong>Back to where you were</strong> button appears, so a quick look ahead never costs you your place. Wherever you land, nothing moves until you press play.</p>
 <h2>Read aloud</h2>
 <p>Tap the speaker at the bottom to open the audio controls. Nothing plays yet: tap a word to choose where to start, then press <strong>play</strong>. Each word is marked as it is spoken and the page turns by itself. Tap another word while it plays to jump there. The arrows go back or forward a sentence, and the slider sets the speed. The controls stay on screen until you tap the speaker again to close them.</p>
 <p>Read aloud skips footnote numbers and the notes themselves, pauses a little longer before a new heading, and reads Bible references in full: Rom. 8:28 is read as “Romans chapter 8 verse 28”, and 1 Cor. 10:31 as “First Corinthians chapter 10 verse 31”. Abbreviations like e.g. and Dr. are read as words. While it reads in Scroll, the page moves so the spoken word stays near the middle of the screen.</p>
 <p>Tap the <strong>voice</strong> button on the audio controls to choose a voice. There are two kinds. <strong>Natural</strong> voices sound like a person reading and run on your phone; each one downloads once (about 60 MB) and then works offline. <strong>Lessac</strong> is a good place to start; tap <strong>Hear this voice</strong> to try others. <strong>iPhone</strong> voices start instantly but sound more robotic. To free up space, Settings → Storage has <strong>Remove all downloaded voices</strong>.</p>
-<p>To listen with the screen locked, open the voice settings and tap <strong>Download this book’s audio</strong> under <strong>Listen offline</strong>. Tooz makes the audio while the app is open and saves it on your phone, then plays it from the saved copy with the screen locked, with play, pause and skip on the lock screen. <strong>Save as audio files</strong> exports one MP3 per chapter, so you can play the book in the Files app or another audio app even with Tooz closed.</p>
+<p>To listen with the screen locked, open the voice settings and tap <strong>Download this book’s audio</strong> under <strong>Listen offline</strong>. eReader makes the audio while the app is open and saves it on your phone, then plays it from the saved copy with the screen locked, with play, pause and skip on the lock screen. <strong>Save as audio files</strong> exports one MP3 per chapter, so you can play the book in the Files app or another audio app even with eReader closed.</p>
 <h2>Helpful extras</h2>
 <ul><li><strong>Word-start emphasis</strong> bolds the first part of each word, which helps some readers move faster.</li><li><strong>Adaptive pacing</strong> slows Speed and Auto-scroll a little on long sentences and long words, and speeds up on easy stretches.</li><li><strong>Daily reading goal</strong> lives on the Stats tab. Pick a number of minutes and watch your streak grow. Once you’ve set one, a small circle at the bottom right of the page fills as you read, and only closes when you reach your goal; tap it for your minutes today.</li><li><strong>Your year in books</strong>, also on Stats, lists the books you finished each year, your longest streak, and a goal for how many books to finish this year.</li></ul>
 <h2>How reading time is counted</h2>
-<p>Tooz counts time while you turn pages, scroll, speed read or listen. Touching the page, highlighting, defining a word and writing a note all count as reading too.</p>
-<ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the page you were on when you closed it still counts.</li><li>If you don’t touch the screen for 5 minutes, Tooz assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in <strong>Settings → Reading</strong>.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
+<p>eReader counts time while you turn pages, scroll, speed read or listen. Touching the page, highlighting, defining a word and writing a note all count as reading too.</p>
+<ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the page you were on when you closed it still counts.</li><li>If you don’t touch the screen for 5 minutes, eReader assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in <strong>Settings → Reading</strong>.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
 <h2>Your library</h2>
 <p>Tap <strong>Add to library</strong> to open a file, paste a link or some text, or find free books. More suggested books, classics and two Bibles, are in <strong>Settings → Library and books</strong>: tap <strong>Add</strong> and the book downloads.</p>
 <p>Books you have started sit at the top under <strong>Continue reading</strong>, and each tile fills with colour from left to right as you read.</p>
 <p>The <strong>sort</strong> button beside the search bar orders the library by recently read, title or author. The <strong>filter</strong> button opens four sections: reading status, title, author and tags. Pick as many as you like: books matching any choice in a section are shown, and every section you use must match. Once you pick something, the other sections only offer choices that still have books.</p>
 <p>To find words inside your books, type three letters or more and tap <strong>Search inside books</strong>. You see every book that has them, with each passage; tap one to open the book right there.</p>
 <p>Start typing in the search bar and matching titles, authors and tags appear underneath; tap one to filter by it. Each filter shows as a coloured pill under the search bar; tap its ✕ to remove it. Filters clear when you close the app.</p>
-<p>If a book is 98% read but not marked finished, Tooz asks whether you finished it when you come back to the library.</p>
+<p>If a book is 98% read but not marked finished, eReader asks whether you finished it when you come back to the library.</p>
 <h2>Tags</h2>
-<p>Tap the three dots on any book to change its title or author and to tag it. As you add tags, Tooz suggests some: the subjects the publisher or library gave the book, its form (poetry, sermons, letters, short stories), and topics drawn from the words in the book itself (download a free book first to see them). Your other tags are folded away underneath; tap to open them. Type a few letters to narrow the list. Filter by a tag to see those books together.</p>
+<p>Tap the three dots on any book to change its title or author and to tag it. As you add tags, eReader suggests some: the subjects the publisher or library gave the book, its form (poetry, sermons, letters, short stories), and topics drawn from the words in the book itself (download a free book first to see them). Your other tags are folded away underneath; tap to open them. Type a few letters to narrow the list. Filter by a tag to see those books together.</p>
 <p>To rename a tag or delete it from every book at once, go to <strong>Settings → Library and books</strong>.</p>
 <h2>Finishing and archiving</h2>
-<p>When you reach the end of a book and leave it, Tooz asks whether to keep it, archive it or delete it. Archiving removes the book itself but can keep your place, bookmarks, highlights and notes, along with an optional star rating and review. The date you finished is saved for you.</p>
-<p>You can also archive a book from its three dots at any time. Unless you have reached the very end, Tooz asks whether you finished it; if not, it is kept as <em>Did not finish</em>. Archived books live in <strong>Settings → Library and books</strong>, where you can read your notes, add a book back to your library with everything you kept, or delete it for good.</p>
+<p>When you reach the end of a book and leave it, eReader asks whether to keep it, archive it or delete it. Archiving removes the book itself but can keep your place, bookmarks, highlights and notes, along with an optional star rating and review. The date you finished is saved for you.</p>
+<p>You can also archive a book from its three dots at any time. Unless you have reached the very end, eReader asks whether you finished it; if not, it is kept as <em>Did not finish</em>. Archived books live in <strong>Settings → Library and books</strong>, where you can read your notes, add a book back to your library with everything you kept, or delete it for good.</p>
 <p><strong>Start over from the beginning</strong>, also in the three dots, puts a book back to <em>Not started</em>.</p>
 <h2>Keeping your library safe</h2>
-<p>In <strong>Settings → Backup and storage</strong>, <strong>Save backup</strong> keeps everything in one file, including your archive and your settings. <strong>Storage</strong> lists everything Tooz keeps on your phone, biggest first: books, saved audio and voices. Swipe one to the left to delete it (Undo brings it back). If you ever want a clean slate, <strong>Erase all data</strong> removes every book, note and setting from this device.</p>
-<p>When Tooz is updated, a short <em>What’s new</em> note appears the next time you open it. You can read it again, and see the version number, in <strong>Settings → Help</strong>.</p>
+<p>In <strong>Settings → Backup and storage</strong>, <strong>Save backup</strong> keeps everything in one file, including your archive and your settings. <strong>Storage</strong> lists everything eReader keeps on your phone, biggest first: books, saved audio and voices. Swipe one to the left to delete it (Undo brings it back). If you ever want a clean slate, <strong>Erase all data</strong> removes every book, note and setting from this device.</p>
+<p>When eReader is updated, a short <em>What’s new</em> note appears the next time you open it. You can read it again, and see the version number, in <strong>Settings → Help</strong>.</p>
 <p>That’s the tour. Close this book with the back arrow whenever you’re ready.</p>
 <h2>Notes</h2>
 <p id="note1">1. This is the footnote. Tap “Go to this note in the book” to jump here. In a list of notes like this one, tap the number at the start of a note to go back to where it was mentioned.</p>`;
@@ -1319,7 +1307,7 @@ function sampleDoc(){
   const d=new DOMParser().parseFromString(SAMPLE_HTML,'text/html'); const ctx=newCtx(true); walkHTML(d.body,ctx,'');
   const notes=resolveNotes(ctx, f=>ctx.anchors[f]);
   const chapters=ctx.blocks.filter(b=>/^h[1-3]$/.test(b.t)).map(b=>({t:ctx.words.slice(b.s,b.e).join(' '), i:b.s, d:0}));
-  return {title:'Welcome to Tooz eReader (sample)', kind:'sample', words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, notes, breaks:ctx.breaks, chapters};
+  return {title:'Welcome to eReader (sample)', kind:'sample', words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, notes, breaks:ctx.breaks, chapters};
 }
 const sampleText=(id,d)=>({id, words:d.words, ends:d.ends, blocks:d.blocks, wf:d.wf, notes:d.notes, breaks:d.breaks, images:null});
 
@@ -1404,11 +1392,11 @@ async function boot(){
   onHash(); window.addEventListener('hashchange', onHash);
   if(document.fonts) document.fonts.ready.then(()=>{ if(R.mode==='speed'&&!$('#v-reader').hidden) showChunk(R.pos); });
   showView('library'); updateToday();
-  /* the first time Tooz opens, the Welcome opens with it */
+  /* the first time eReader opens, the Welcome opens with it */
   checkUpdated(hadData && !firstRun);
   if(welcome) welcomeFlow();
   else if(firstRun && !keepTutorial()) openDoc(firstRun);
-  /* open straight into the book you were reading (if you left Tooz from inside it); the library is one tap back */
+  /* open straight into the book you were reading (if you left eReader from inside it); the library is one tap back */
   else if(!firstRun && LS.get('resume',null)){ const m=LIB.find(x=>x.id===LS.get('resume',null) && !x.pending); if(m){ await openDoc(m.id); return; } LS.set('resume',null); }
   else if(LS.get('tutOpen',false) && !keepTutorial()){ LS.set('tutOpen',false); const sm=LIB.find(m=>m.kind==='sample'); if(sm) setTimeout(()=>tutorialPrompt(sm.id), 700); }
 }

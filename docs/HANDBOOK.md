@@ -20,7 +20,7 @@ whole.**
 | Scroll mode, auto-scroll, tear | `e_reader.js` | `SC`, `scShow`, `scEnsure` (never trims/prepends above the screen mid-swipe: iOS ignores the scroll correction), `asStart`, `asStop`, `tearMark`, `tearShowOnReturn` |
 | Speed mode | `e_reader.js` | `speedText`, `difficulty`, `hyphenSlow` |
 | Contents sheet in a book: three pills (Contents / Bookmarks / Notes), search, section filter | `e_reader.js` | `openToc`, `tocList`, `hlList`, `placeLabel`, `tocSpan`, `R.tocOn`, `tocPills`|
-| Bookmarks in the text (add, drag by word, edit) | `e_reader.js` | `bmMark`, `bmMap`, `bmDragMove`, `bmChanged`, `bmEdit`; markers are `<bm class="ibm">` before word `b.i` |
+| Bookmarks in the text (add, drag by word, edit) | `e_reader.js` | `bmMark`, `bmMap`, `bmDragMove`, `bmChanged`, `bmEdit`; markers are `<bm class="ibm">` before word `b.i`, wrapped with that word in `<span class="bmg">` (no-wrap); add = `#rMark` → `bmEdit(meta,b,null,place)` (draft sheet, Place the bookmark) → `bmShow` pulse; drag = `bmLift` (floating `.bmfloat`, `BM_LIFT` px above the finger, `.ibm.landing` caret), grab area = `.ibm::before` |
 | Keyboard lift | `g_extra.js` (end) | `--kb` CSS variable on `#sheet` |
 | Goals per day | `f_js3.js` | `dayGoalMins`, `setGoalMins`, `stats[day].goal`, `S.goalLegacy` |
 | Selection, highlights | `e_reader.js` | `SEL`, `hasSelection`, `decorate` |
@@ -42,7 +42,7 @@ whole.**
 | Toasts (top, themed, flick away) | `f_js3.js`, `a_head.html` | `toast`, `#toast`, `toastT` |
 | Version, releases, What's new tour, snips, search, export, year stats | `g_extra.js` | `APP_VERSION`, `RELEASES`, `TOUR_SNIPS`, `whatsNewTour`, `releaseNotesSheet`, `checkUpdated`, `searchAllBooks`, `exportBook` |
 | Library, filters, tags, archive | `f_js3.js` | `renderLibrary`, `openFilter`, `suggestTags`, `archiveFlow` |
-| Settings screen, backup, erase | `f_js3.js` | `renderSettings`, `buildBackup`, `eraseAll`; categories: `SET_CATS`, `SET_CAT`, `catSummary`, `openSettingsCat(key)`, `closeSettingsCat` (all pages always in the DOM, `.catpage[data-cat]` hidden; ids unchanged) |
+| Settings screen, backup (no reminders since Dec 2), erase | `f_js3.js` | `renderSettings`, `buildBackup`, `eraseAll`; categories: `SET_CATS`, `SET_CAT`, `catSummary`, `openSettingsCat(key)`, `closeSettingsCat` (all pages always in the DOM, `.catpage[data-cat]` hidden; ids unchanged) |
 | Suggested books, download queue, first-time Welcome | `f_js3.js` | `sugHTML`, `sugAdd`, `downloadQueue`/`DLQ` (one at a time; `meta.dl` transient), `welcomeFlow`, `#welcome`; boot: `__toozKeepSample` alone = old seeding, no Welcome; add `__toozWelcome` to get the Welcome in tests |
 | Tutorial book, starter shelf, boot | `f_js3.js` | `SAMPLE_HTML`, `SAMPLE_V`, `SHELF` |
 | The drop (accent guide), flowing `.seg` selections (a redrawn control with the same `id`/`data-set` slides from where the old one was; give new `.seg`s an id) | `k_blob.js` | `Drop`, `Drop.progress`, `#drop` |
@@ -65,7 +65,7 @@ Storage: `localStorage` keys start with `rf.`; IndexedDB via `Store` (books in `
 2. Build (`sh tools/build.sh`), syntax check (see CLAUDE.md), run the feature tests for the areas touched plus `smoke.js`. Add a test for
    each bug fixed.
 3. Commit and push to `main` (from a branch: `git push origin <branch>:main`).
-4. Tell Mick: what changed (in feel terms), the version, how to try it ("open **Tooz**, swipe it away and
+4. Tell Mick: what changed (in feel terms), the version, how to try it ("open **eReader**, swipe it away and
    reopen"), and what couldn't be tested here.
 5. Log notable decisions in `DECISIONS.md`.
 

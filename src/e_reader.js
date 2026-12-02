@@ -94,7 +94,7 @@ function blockHTML(blk,s,e,cont){
   let h='<'+tag+(cls?' class="'+cls+'"':'')+'>';
   const wf=R.wf, W=R.words, ws=S.wordStart && t!=='pre';
   for(let k=s;k<e;k++){
-    const bl=R.bmAt&&R.bmAt.get(k); if(bl) for(const b of bl) h+=bmMark(b);
+    const bl=R.bmAt&&R.bmAt.get(k); if(bl){ h+='<span class="bmg">'; for(const b of bl) h+=bmMark(b); }   /* .bmg never wraps: Safari would otherwise break a line between a bookmark and its word */
     const f=wf?(wf[k]|0):0; let c='';
     if(f){ if(f&F_I)c+=' i'; if(f&F_B)c+=' b'; if(f&F_C)c+=' c'; if(f&F_U)c+=' u'; if(f&F_N)c+=' n'; else { if(f&F_P)c+=' p'; if(f&F_S)c+=' s'; } }
     if(R.back && R.back.has(k) && !(f&F_N)) c+=' nb';
@@ -104,7 +104,7 @@ function blockHTML(blk,s,e,cont){
     /* a dash at the end of a word sits just outside the word, so a highlight can stop before it */
     const dm=(f&(F_C|F_N|F_P|F_S))?null:/^(.*[^—–\-\s])((?:[—–]|-{2,})["”’)\]]*)$/.exec(W[k]);
     const core=dm?dm[1]:W[k];
-    h+=(c?'<w class="'+c.slice(1)+'">':'<w>')+(ws&&!(f&(F_C|F_N|F_P|F_S))?wsHTML(core):esc(core))+(dm?'':sp)+'</w>'+(dm?'<wd'+(c?' class="'+c.slice(1)+'"':'')+'>'+esc(dm[2])+sp+'</wd>':'');
+    h+=(c?'<w class="'+c.slice(1)+'">':'<w>')+(ws&&!(f&(F_C|F_N|F_P|F_S))?wsHTML(core):esc(core))+(dm?'':sp)+'</w>'+(dm?'<wd'+(c?' class="'+c.slice(1)+'"':'')+'>'+esc(dm[2])+sp+'</wd>':'')+(bl?'</span>':'');
   }
   return h+'</'+tag+'>';
 }
@@ -702,24 +702,37 @@ function bmMap(){ const m=new Map(); if(R.meta) (R.meta.bookmarks||[]).forEach((
 function bmMark(b){ return `<bm class="ibm" data-k="${R.meta.bookmarks.indexOf(b)}" role="button" aria-label="Bookmark">${bmIcon(b)}</bm>\u2060`; }   /* the word joiner keeps it on the same line as the word after it */
 /* after bookmarks are added, moved, changed or removed: draw the text again around them */
 function bmChanged(){ if(!R.meta) return; bmSort(R.meta.bookmarks); touch(R.meta); updateChrome(); if(R.mode && R.mode!=='speed' && !$('#v-reader').hidden){ holdPlace(); relayoutSoon(); } }
-const BD={m:null,b:null,drag:false,timer:0,x:0,y:0,p:0};
+const BD={m:null,b:null,drag:false,timer:0,x:0,y:0,p:0,f:null,go:false};
+/* while dragging, the bookmark floats a thumb's width above the finger and lands under the float, shown in the text
+   as a thin accent line (.ibm.landing), so the finger never hides where it's going */
+const BM_LIFT=52;
+function bmFloat(x,y){ const f=BD.f; if(!f) return; f.style.transform=`translate(${x-f.offsetWidth/2}px,${y-BM_LIFT-BD.fs*.75-f.offsetHeight}px)`; }   /* sits just above the landing line, so the line itself stays visible */
 function bmDragMove(e){
-  const m=BD.m; m.style.pointerEvents='none'; const el=document.elementFromPoint(e.clientX,e.clientY); m.style.pointerEvents='';
+  bmFloat(e.clientX,e.clientY);
+  if(!BD.go){ if(Math.hypot(e.clientX-BD.x,e.clientY-BD.y)<7) return; BD.go=true; }
+  const x=e.clientX, y=e.clientY-BM_LIFT;
+  const m=BD.m; m.style.pointerEvents='none'; const el=document.elementFromPoint(x,y); m.style.pointerEvents='';
   const hit=el&&el.closest&&el.closest('w,wd'); if(!hit) return;
   const w=hit.tagName==='WD'? hit.previousElementSibling : hit; if(!w||w.tagName!=='W') return;
   const i=idxOf(w); if(i==null) return;
-  const rs=[...w.getClientRects()], r=rs.find(q=>e.clientY>=q.top-2&&e.clientY<=q.bottom+2)||rs[0]; if(!r) return;
-  let p= e.clientX<r.left+r.width/2? i : i+1;
+  const rs=[...w.getClientRects()], r=rs.find(q=>y>=q.top-2&&y<=q.bottom+2)||rs[0]; if(!r) return;
+  let p= x<r.left+r.width/2? i : i+1;
   if(p>=R.n) p=R.n-1; else if(p===i+1){ while(p<R.n-1 && glued(p)) p++; if(glued(p)) p=tokStart(p); } else p=tokStart(p);
   const tw=wordEl(p); if(!tw||!tw.parentNode) return;
-  let n=m.nextSibling; while(n && n.nodeType===1 && n.matches('bm')) n=n.nextSibling;   /* already among the bookmarks before that word? */
+  let n=m.nextSibling; while(n && (n.nodeType===1 ? n.matches('bm') : n.nodeValue==='⁠')) n=n.nextSibling;   /* already among the bookmarks before that word? */
   if(n!==tw) tw.parentNode.insertBefore(m,tw);
   BD.p=p;
 }
+function bmLift(m,b){
+  BD.drag=true; BD.go=false; m.classList.add('landing'); document.body.classList.add('bmdrag'); try{ navigator.vibrate&&navigator.vibrate(8); }catch(_){}
+  const f=document.createElement('div'); f.className='bmfloat'; f.innerHTML=bmIcon(b); BD.fs=parseFloat(getComputedStyle(m).fontSize)||18; f.style.fontSize=BD.fs+'px'; document.body.appendChild(f); BD.f=f;
+  const r=m.getBoundingClientRect(); bmFloat(BD.x,BD.y);
+  if(f.animate && !reducedMotion()){ const end=f.style.transform; f.animate([{transform:`translate(${r.left+r.width/2-f.offsetWidth/2}px,${r.top+r.height/2-f.offsetHeight/2}px) scale(.7)`},{transform:end}],{duration:180,easing:'cubic-bezier(.2,.8,.3,1.2)'}); }
+}
 function bmDragEnd(){
-  clearTimeout(BD.timer); const m=BD.m, b=BD.b, was=BD.drag; BD.m=null; BD.drag=false; if(!m) return;
-  m.classList.remove('lift'); document.body.classList.remove('bmdrag');
-  if(was){ b.i=BD.p; b.o=Date.now(); bmChanged(); }
+  clearTimeout(BD.timer); const m=BD.m, b=BD.b, was=BD.drag; BD.m=null; BD.drag=false; if(BD.f){ BD.f.remove(); BD.f=null; } if(!m) return;
+  m.classList.remove('landing'); document.body.classList.remove('bmdrag');
+  if(was){ if(BD.p!==b.i){ b.i=BD.p; b.o=Date.now(); } bmChanged(); }
   else if(b) bmEdit(R.meta,b);
 }
 for(const host of [pgView, scView]){
@@ -727,7 +740,7 @@ for(const host of [pgView, scView]){
     const m=e.target.closest&&e.target.closest('.ibm'); if(!m) return; e.stopPropagation();
     const b=R.meta.bookmarks[+m.dataset.k]; if(!b) return;
     BD.m=m; BD.b=b; BD.drag=false; BD.x=e.clientX; BD.y=e.clientY; BD.p=b.i;
-    BD.timer=setTimeout(()=>{ if(!BD.m) return; BD.drag=true; m.classList.add('lift'); document.body.classList.add('bmdrag'); try{ navigator.vibrate&&navigator.vibrate(8); }catch(_){} },380);
+    BD.timer=setTimeout(()=>{ if(!BD.m) return; bmLift(m,b); },380);
   },true);
   host.addEventListener('pointermove',e=>{ if(!BD.m) return;
     if(BD.drag){ e.preventDefault(); bmDragMove(e); }
@@ -759,27 +772,39 @@ function bmIcon(b){
   return `<svg class="bmi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}${txt}</svg>`;
 }
 /* the little sheet for a bookmark's character and colour; changes apply and save as you make them */
-function bmEdit(meta,b,back){
+function bmEdit(meta,b,back,place){   /* place: a new bookmark not yet in the book; the sheet ends with Place the bookmark */
   const dots=COLORS.map(([n,h])=>`<button class="swatch" type="button" data-act="bmc" data-c="${h}" aria-label="${n}" aria-pressed="${b.c===h}" style="background:${h}"></button>`).join('')
     +`<button class="swatch none" type="button" data-act="bmc" data-c="" aria-label="No color" aria-pressed="${!b.c}"></button>`
     +`<label class="swatch custom${b.c&&!COLORS.some(c=>c[1]===b.c)?' on':''}" aria-label="Custom color"><input type="color" id="bmColor" value="${b.c||'#3478f6'}"></label>`;
-  openSheet('Bookmark', `<div class="bmprev" id="bmPrev">${bmIcon(b)}</div><input class="input bmch" id="bmCh" type="text" value="${esc(b.ch||'')}" placeholder="+" aria-label="One character" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="chips bmdots" id="bmDots">${dots}</div><button type="button" class="btn danger block" data-act="bmrm">Remove bookmark</button>`, {
+  openSheet('Bookmark', `<div class="bmprev" id="bmPrev">${bmIcon(b)}</div><input class="input bmch" id="bmCh" type="text" value="${esc(b.ch||'')}" placeholder="+" aria-label="One character" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="chips bmdots" id="bmDots">${dots}</div>${place?'<button type="button" class="btn primary block" data-act="bmplace">Place the bookmark</button>':'<button type="button" class="btn danger block" data-act="bmrm">Remove bookmark</button>'}`, {
+    bmplace:()=>{ closeSheet(); place(); },
     bmrm:()=>{ const bm=meta.bookmarks, k=bm.indexOf(b); if(k<0) return; bm.splice(k,1); closeSheet(); if(R.meta===meta) bmChanged(); else touch(meta); toast('Bookmark removed',{label:'Undo',fn:()=>{ bm.push(b); if(R.meta===meta) bmChanged(); else touch(meta); }}); },
     bmc:(x)=>{ if(x.dataset.c) b.c=x.dataset.c; else delete b.c; $('#bmDots').querySelectorAll('.swatch').forEach(y=>y.setAttribute('aria-pressed',y===x)); $('#bmDots .custom').classList.remove('on'); save(); },
     __back:back
   }, 'short');
-  const inp=$('#bmCh'), save=()=>{ $('#bmPrev').innerHTML=bmIcon(b); if(R.meta===meta) bmChanged(); else touch(meta); if(!$('#v-words').hidden) renderNotes(); };
+  const inp=$('#bmCh'), save=()=>{ $('#bmPrev').innerHTML=bmIcon(b); if(place) return; if(R.meta===meta) bmChanged(); else touch(meta); if(!$('#v-words').hidden) renderNotes(); };
   inp.addEventListener('input',e=>{ if(e.isComposing) return; const g=graphemes(inp.value); if(g.length>1) inp.value=g[g.length-1]; if(inp.value) b.ch=inp.value; else delete b.ch; save(); });
   const col=$('#bmColor'); col.addEventListener('input',()=>{ b.c=col.value.toUpperCase(); $('#bmDots').querySelectorAll('.swatch').forEach(y=>y.setAttribute('aria-pressed','false')); $('#bmDots .custom').classList.add('on'); $('#bmDots .custom').style.setProperty('--cur',b.c); save(); });
   inp.addEventListener('focus',()=>setTimeout(()=>{ try{ inp.select(); }catch(_){} },0));
-  setTimeout(()=>inp.focus(),60);
+  if(!place) setTimeout(()=>inp.focus(),60);
 }
+/* adding a bookmark: choose its look first, then it's placed at the top of what's showing, then drag it where it goes */
 $('#rMark').onclick=()=>{
-  const bm=R.meta.bookmarks||(R.meta.bookmarks=[]);
-  const i=tokStart(R.mode==='pages'? pgFirstWord(P.page) : R.pos), ch=currentChapter(i); const nb={i, name:ch?ch.t:'', at:Date.now(), o:Date.now()}; bm.push(nb); const m=R.meta;
-  toast('Bookmarked', {label:'Mark', fn:()=>bmEdit(m,nb)}); bmChanged();
-  const ic=$('#rMark svg'); if(ic && ic.animate && !reducedMotion()) ic.animate([{transform:'translateY(-6px)'},{transform:'translateY(1.5px)',offset:.65},{transform:'translateY(0)'}],{duration:260,easing:'ease-out'});
+  const m=R.meta, nb={name:'', at:Date.now(), o:Date.now()};
+  bmEdit(m, nb, null, ()=>{
+    if(R.meta!==m) return;
+    const bm=m.bookmarks||(m.bookmarks=[]); nb.i=tokStart(R.mode==='pages'? pgFirstWord(P.page) : R.pos); nb.o=Date.now();
+    const ch=currentChapter(nb.i); nb.name=ch?ch.t:''; bm.push(nb); bmChanged();
+    const ic=$('#rMark svg'); if(ic && ic.animate && !reducedMotion()) ic.animate([{transform:'translateY(-6px)'},{transform:'translateY(1.5px)',offset:.65},{transform:'translateY(0)'}],{duration:260,easing:'ease-out'});
+    setTimeout(()=>{ bmShow(nb); toast('Drag the bookmark where you want it'); },420);
+  });
 };
+/* point the eye at a bookmark that just arrived */
+function bmShow(b){
+  const k=R.meta&&R.meta.bookmarks.indexOf(b); if(k==null||k<0) return;
+  const el=document.querySelector(`#v-reader .ibm[data-k="${k}"]`); if(!el) return;
+  el.classList.remove('fresh'); void el.offsetWidth; el.classList.add('fresh');
+}
 
 /* ---------- open / close a book ---------- */
 const loadedFonts=new Set();
@@ -965,7 +990,7 @@ document.addEventListener('keydown',e=>{
 
 /* ---------- text selection: highlight, note, copy, define ---------- */
 let SEL=null, selT=null;
-/* on phones, any native selection inside the book is dropped at once; Tooz's own selection is used instead */
+/* on phones, any native selection inside the book is dropped at once; eReader's own selection is used instead */
 function dropNativeSel(){ try{ const s=getSelection(); const h=hostEl(); if(s&&s.rangeCount&&!s.isCollapsed&&h&&h.contains(s.getRangeAt(0).commonAncestorContainer)){ s.removeAllRanges(); return true; } }catch(e){} return false; }
 document.addEventListener('selectionchange',()=>{ if(coarse()){ dropNativeSel(); return; } clearTimeout(selT); selT=setTimeout(selCheck,220); });
 for(const el of [pgView, scView]) el.addEventListener('selectstart',e=>{ if(coarse()) e.preventDefault(); });
@@ -1138,7 +1163,7 @@ function quoteImage(s,e, style){
   x.fillStyle=st.ink; x.font=`${size}px ${serif}`; for(const l of lines){ x.fillText(l,120,y); y+=lh; }
   x.fillStyle=st.mute; x.font=`italic 34px ${serif}`; y+=30;
   if(by.length){ const t='— '+by.join(', '); const bl=wrap(t,34); x.font=`italic 34px ${serif}`; for(const l of bl.slice(0,2)){ x.fillText(l,120,y); y+=46; } }
-  x.fillStyle=st.mute; x.globalAlpha=.55; x.font='22px -apple-system, system-ui, sans-serif'; x.fillText('Tooz eReader', 120, 1020); x.globalAlpha=1;
+  x.fillStyle=st.mute; x.globalAlpha=.55; x.font='22px -apple-system, system-ui, sans-serif'; x.fillText('eReader', 120, 1020); x.globalAlpha=1;
   const url=c.toDataURL('image/png');
   openSheet('Share as image', `<img class="qcard-prev" src="${url}" alt="Quote card">
     <div class="seg" style="margin-bottom:12px">${[['light','Light'],['sepia','Sepia'],['dark','Dark']].map(([k,l])=>`<button type="button" data-act="sty" data-s="${k}" aria-pressed="${k===style}">${l}</button>`).join('')}</div>
@@ -1176,7 +1201,7 @@ function openHlMenu(h, focusNote){
 
 /* ---------- a Bible's own preference switches ----------
    The Crossway ESV has a Preferences page ([Red] [Black], cross-references [Yes] [No]…) worked by its own scripts,
-   which Tooz never runs. Tooz recognises those links and applies them itself, for that book: words of Christ in red,
+   which eReader never runs. eReader recognises those links and applies them itself, for that book: words of Christ in red,
    cross-reference letters, footnote markers and verse numbers shown or hidden. Pop-ups are always on. */
 const BP_KEY={redletter:'woc', crossrefs:'xr', footnotes:'fn', versenums:'vn', usenavigation:'nav'}, MK_BIT={woc:1, xr:2, fn:4, vn:8};
 function loadMarks(text){
@@ -1186,7 +1211,7 @@ function loadMarks(text){
   else oldPrefs();
   applyBookPrefs();
 }
-/* a Bible added before Tooz knew its Preferences page: find the switches by their wording, undo their mistaken note
+/* a Bible added before eReader knew its Preferences page: find the switches by their wording, undo their mistaken note
    links, and mark cross-reference letters, footnote markers and verse numbers from what was kept (red letters need
    the book added again) */
 const PREF_LINE=[[/^Words of Christ:/i,'redletter',{red:'show',black:'hide'}],[/^Display cross-references:/i,'crossrefs'],[/^Display footnote references:/i,'footnotes'],[/^Display verse numbers:/i,'versenums'],[/^Use pop-up navigation:/i,'usenavigation',{yes:'use',no:'skip'}]];
@@ -1568,7 +1593,7 @@ function flashFound(i,len){
 const TTS={on:false, utt:null, cur:-1, voices:[], seq:0, mode:false, pick:null};
 function voiceTier(v){ const u=(v.voiceURI+' '+v.name).toLowerCase(); if(/premium|enhanced|neural|natural/.test(u)) return 0; if(/eloquence|speech\.synthesis\.voice|bells|bubbles|zarvox|whisper|trinoids|organ|cellos|bahh|boing|jester|superstar|wobble|albert|bad news|good news/.test(u)) return 2; return 1; }
 function voiceLabel(v){ let n=v.name.replace(/\s*\((Enhanced|Premium)\)/i,''); const u=(v.voiceURI+' '+v.name).toLowerCase(); const q=/premium/.test(u)?'Premium':/enhanced/.test(u)?'Enhanced':''; const reg=(v.lang||'').split(/[-_]/)[1]; return n+(q?' · '+q:'')+(reg?' ('+reg.toUpperCase()+')':'')+(v.localService===false?' · online':''); }
-function voicePreview(){ try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance('This is how your books will sound when Tooz reads them aloud.'); const v=TTS.voices.find(x=>x.voiceURI===S.ttsVoice); if(v){ u.voice=v; u.lang=v.lang; } u.rate=S.ttsRate||1; speechSynthesis.speak(u); }catch(e){ toast('Read aloud isn’t available here.'); } }
+function voicePreview(){ try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance('This is how your books will sound when eReader reads them aloud.'); const v=TTS.voices.find(x=>x.voiceURI===S.ttsVoice); if(v){ u.voice=v; u.lang=v.lang; } u.rate=S.ttsRate||1; speechSynthesis.speak(u); }catch(e){ toast('Read aloud isn’t available here.'); } }
 function ttsVoices(){ try{ TTS.voices=speechSynthesis.getVoices()||[]; }catch(e){ TTS.voices=[]; } return TTS.voices; }
 if('speechSynthesis' in window){ ttsVoices(); try{ speechSynthesis.addEventListener('voiceschanged',ttsVoices); }catch(e){} }
 function ttsStart(){

@@ -3,6 +3,26 @@
 Newest first. One short entry per decision: date, what was decided, why, who decided (Mick or Claude). Mick's
 feel-check feedback goes here too. Older history (before Nov 22) is summarized in `HISTORY.md` and `PRODUCT.md`.
 
+## 2026-12-02
+
+- **Mick: bookmark drag lifts above the thumb (2026.12.02.1).** He chose "lift above thumb" of three (magnifier bubble;
+  words spreading apart). Holding a bookmark makes it float just above the landing line, a thumb's width (52 px) over
+  the finger; the text shows a thin accent line where it lands; the drop spot is under the float. The grab area is a
+  little bigger than the icon, in em (min 6 px each way), so it grows with the text and stays in the gaps beside it.
+- **Mick: adding a bookmark starts with its look.** The bookmark button opens the bookmark sheet (colour, character)
+  with **Place the bookmark**; ✕ cancels and adds nothing. Placing puts it before the first word showing, it pulses,
+  and a toast says "Drag the bookmark where you want it". Claude's calls: no keyboard on open (it would hide Place);
+  the bookmark and its word are wrapped in a no-wrap span (`.bmg`) because Safari broke the line between them, which
+  is why a new bookmark sometimes sat at the end of the line above.
+- **Mick: backup reminder toasts removed**, along with their setting (Off / Daily / Weekly). Automatic folder backups
+  (desktop browsers only) stay.
+- **Mick: the app is now called "eReader"** (title, Home Screen name, Settings, tutorial, release notes). Internals keep
+  the Tooz name (repo, `rf.`/`tooz` storage keys, backup file format `app:'Tooz'`, `tooz-backup.json`), so nothing
+  migrates. An existing Home Screen icon keeps its old label until re-added.
+- **Mick: Tooz the bear is not coming to the Welcome or What's new.** Offered three ways (Show me on the real screen,
+  hosting the cards, meeting you where a feature lives); he changed his mind: "Disregard the Tooz direction and kit."
+  Don't propose it again unless he brings it back.
+
 ## 2026-12-01
 
 - **Mick: Settings in categories, Suggested books, and a first-time Welcome (2026.12.01.1).** He chose option A of three

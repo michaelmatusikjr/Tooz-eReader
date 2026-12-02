@@ -226,7 +226,7 @@ async function natPreview(){
   if(!natReady() && !(await natEnsure())) return;
   const out=$('#kokSpeed'); if(out) out.textContent='Making a sample…';
   try{
-    const r=await natGen('This is how your books will sound when Tooz reads them aloud.');
+    const r=await natGen('This is how your books will sound when eReader reads them aloud.');
     const url=r.url, a=natAudio(); a.onended=()=>URL.revokeObjectURL(url); a.src=url; a.defaultPlaybackRate=a.playbackRate=1; a.play().catch(()=>{});
     const dur=r.raw, x=dur/(r.ms/1000);
     const el=$('#kokSpeed'); if(el) el.textContent=`Made ${dur.toFixed(1)} seconds of speech in ${(r.ms/1000).toFixed(1)} seconds — ${x>=1.3?'fast enough for smooth reading.':x>=0.9?'just about fast enough; expect an occasional short pause.':'slower than real time on this phone, so there will be pauses between sentences.'}`;

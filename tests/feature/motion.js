@@ -69,9 +69,9 @@ const heights=()=>[...document.querySelectorAll('.bars .b i')].map(i=>Math.round
     /* bookmark button still toggles */
     await pg.evaluate(async()=>{ S.mode='pages'; saveSettings(); await openDoc(LIB.find(x=>x.kind==='sample').id); setChrome(true); });
     await sleep(900);
-    await pg.evaluate(()=>$('#rMark').click()); await sleep(350);
+    await pg.evaluate(()=>$('#rMark').click()); await sleep(500); await pg.evaluate(()=>document.querySelector('[data-act="bmplace"]').click()); await sleep(350);
     ok(await pg.evaluate(()=>(R.meta.bookmarks||[]).length===1), tag+'#rMark adds a bookmark');
-    await pg.evaluate(()=>$('#rMark').click()); await sleep(350);
+    await pg.evaluate(()=>$('#rMark').click()); await sleep(500); await pg.evaluate(()=>document.querySelector('[data-act="bmplace"]').click()); await sleep(350);
     ok(await pg.evaluate(()=>(R.meta.bookmarks||[]).length===2), tag+'#rMark adds a second one (never removes)');
 
     ok(errs.length===0, tag+'no page errors '+errs.join('|'));

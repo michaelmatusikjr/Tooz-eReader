@@ -18,7 +18,7 @@ and move items out of **Pending changes** once they're built.
 ## The app
 
 - Started as a speed reader (ReadFast); pivoted in Nov 2026 to an eReader with a speed-reading option, renamed
-  **Tooz eReader**. He wants other people to be able to use it too, from the same link.
+  **Tooz eReader**, then simply **eReader** (Dec 2, 2026). He wants other people to be able to use it too, from the same link.
 - Installable web app on the iPhone home screen; works offline. No App Store build.
 - All reading data stays on the phone. No account or sync to his Claude account.
 - Visible progress whenever something is loading.
