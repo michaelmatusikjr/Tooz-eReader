@@ -1,9 +1,15 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.17.1';
+const APP_VERSION='2026.12.17.2';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.17.2', d:'Dec 17, 2026',
+    items:[
+      { k:'change', h:'Smoother reading aloud', snip:'natjoin',
+        t:'The natural voice now joins the sentences it has ready into one stretch, so there’s just a short, even pause between sentences instead of a gap.' }
+    ],
+    fixes:[] },
   { v:'2026.12.17.1', d:'Dec 17, 2026',
     items:[
       { k:'new', h:'Go straight to any verse', snip:'bibgrid',
@@ -52,6 +58,11 @@ const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  natjoin:()=>`<div class="snip" style="--snt:4s">
+    <div class="sn-card"><div class="sn-row"><b>${ICON.speaker}</b><span></span></div>
+      <div class="sn-wave"><i style="flex:5"></i><i style="flex:3"></i><i style="flex:6"></i><i style="flex:4"></i><span class="sn-head"></span></div>
+    </div>
+  </div>`,
   bibgrid:()=>`<div class="snip" style="--snt:4.4s">
     <div class="sn-card">
       <div class="sn-row"><b>‹ John</b><span></span></div>

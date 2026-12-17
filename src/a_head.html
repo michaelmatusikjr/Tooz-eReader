@@ -146,6 +146,10 @@ button.hlrow.ftrow{width:100%;background:none;border:0;border-bottom:1px solid v
 .tour-dots i.on{width:20px;background:var(--accent)}
 /* snips: tiny live drawings of the part of eReader that changed (TOUR_SNIPS in g_extra.js). One cycle = --snt. */
 .snip{position:relative;height:196px;border-radius:16px;background:var(--paper);overflow:hidden;padding:16px;box-sizing:border-box;font-size:13px;color:var(--ink);pointer-events:none;-webkit-user-select:none;user-select:none}
+.sn-wave{position:relative;display:flex;gap:5px;height:18px;align-items:center}.sn-wave i{height:10px;border-radius:5px;background:var(--accent);opacity:.45}
+.sn-head{position:absolute;top:-3px;bottom:-3px;width:3px;border-radius:2px;background:var(--accent);animation:sn-head var(--snt) linear infinite}
+@keyframes sn-head{from{left:0}to{left:100%}}
+.sn-card b svg{width:18px;height:18px;color:var(--accent)}
 .sn-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.sn-n{position:relative;border:1px solid var(--line);border-radius:8px;padding:6px 0;text-align:center;font-weight:700;font-size:12px;background:var(--surface)}
 .sn-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:9px}
 .sn-row{display:flex;align-items:center;justify-content:space-between;gap:8px}

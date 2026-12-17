@@ -83,7 +83,7 @@ async function natGen(text, padMs){
   const rate=natRate();
   const r=await pipCall({type:'gen', text, voice:pipVoice(), rate});
   const t=wavTrimPad(r.wav, (padMs||0)/rate);
-  return {url:URL.createObjectURL(new Blob([t.buf],{type:'audio/wav'})), dur:t.dur, sdur:t.sdur, ms:r.ms, raw:wavInfo(r.wav).dur, rate};
+  return {url:URL.createObjectURL(new Blob([t.buf],{type:'audio/wav'})), buf:t.buf, dur:t.dur, sdur:t.sdur, ms:r.ms, raw:wavInfo(r.wav).dur, rate};
 }
 const natRate=()=> S.ttsRate||1;   /* speed is given to the voice when it makes the speech (Nov 13), so its timing stays natural */
 /* pauses between stretches at normal speed (ms); the voice's own silence at each end is trimmed off first, so every gap is exact */
@@ -140,10 +140,22 @@ async function natEnsure(){
 /* chunks: one or two sentences, with each word's share of the audio by length (plus a little for pauses) */
 /* one sentence at a time (a long one is cut at a comma or dash), so every pause between sentences is the same */
 function natChunkAt(i){ return speechChunk(i,40,1); }
+/* sentences made ahead of the voice; the ones ready when a clip ends are joined into the next clip (Dec 17) */
+const NAT_AHEAD=8, NAT_JOIN_S=20;
+/* one WAV from several sentences, each followed by its pause (16-bit mono, same rate); returns the file and where each starts */
+function wavJoin(parts, pads){
+  const first=parts.find(p=>p.buf); const sr=new DataView(first.buf).getUint32(24,true)||22050;
+  let n=0; const segs=[]; for(let q=0;q<parts.length;q++){ const len=parts[q].buf? (parts[q].buf.byteLength-44)/2 : 0; segs.push({c:parts[q], t0:n/sr, sdur:len/sr}); n+=len+Math.round(sr*pads[q]/1000); }
+  const out=new ArrayBuffer(44+n*2); new Uint8Array(out,0,44).set(new Uint8Array(first.buf,0,44));
+  const o=new DataView(out); o.setUint32(4,36+n*2,true); o.setUint32(40,n*2,true);
+  const x=new Int16Array(out,44,n); let at=0;
+  for(let q=0;q<parts.length;q++){ if(parts[q].buf){ const a=new Int16Array(parts[q].buf,44,(parts[q].buf.byteLength-44)/2); x.set(a,at); at+=a.length; } at+=Math.round(sr*pads[q]/1000); }
+  return {buf:out, segs, dur:n/sr};
+}
 function natFill(seq){
-  while(TTS.on && seq===TTS.seq && TTS.kq.length<4 && TTS.knext<R.n){
+  while(TTS.on && seq===TTS.seq && TTS.kq.length<NAT_AHEAD && TTS.knext<R.n){
     const c=natChunkAt(TTS.knext); TTS.knext=c.j; if(c.j<=c.i) break;
-    c.p= !c.text ? Promise.resolve(c) : natGen(c.text, natLivePause(c)).then(r=>{ c.url=r.url; c.dur=r.dur; c.sdur=r.sdur; return c; });
+    c.p= !c.text ? Promise.resolve(c).then(()=>{ c.ready=true; return c; }) : natGen(c.text, 0).then(r=>{ URL.revokeObjectURL(r.url); c.buf=r.buf; c.sdur=r.sdur; c.ready=true; return c; });
     c.p.catch(()=>{});
     TTS.kq.push(c);
   }
@@ -157,7 +169,6 @@ function natRateChanged(){
     if(!TTS.kq) return;
     const rate=natRate(); if(!TTS.kq.length) return;
     const first=TTS.kq[0];
-    for(const c of TTS.kq) if(c.url) URL.revokeObjectURL(c.url);
     TTS.kq=[]; TTS.knext=first.i;
     for(const M of [PIP]) try{ M.w && M.w.postMessage({type:'cancel'}); }catch(e){}
     natFill(TTS.seq);
@@ -165,7 +176,6 @@ function natRateChanged(){
 }
 function natClear(){
   clearInterval(TTS.kt); TTS.kt=0;
-  for(const c of TTS.kq||[]) if(c.url) URL.revokeObjectURL(c.url);
   TTS.kq=[];
   for(const M of [PIP]) try{ M.w && M.w.postMessage({type:'cancel'}); }catch(e){}
   const a=NAT.audio; if(a){ a.onended=null; try{ a.pause(); }catch(e){} }
@@ -193,23 +203,32 @@ async function natPlayNext(seq){
   const c=TTS.kq[0];
   if(!c){ ttsStop(); toast('Finished reading aloud'); return; }
   if(abPartAt(c.i)){ natSpeakFrom(c.i, seq); return; }   /* reached a downloaded part */
-  if(!c.url && c.text) ttsMark(c.i);
+  if(!c.ready && c.text) ttsMark(c.i);
   try{ await c.p; }catch(e){
     if(e.message==='cancelled' || e.message==='stopped'){ if(seq===TTS.seq && TTS.on && TTS.kq[0]!==c) natPlayNext(seq); return; }   /* replaced after a speed change */
     if(seq===TTS.seq && TTS.on){ ttsStop(); toast('The natural voice stopped: '+e.message); } return; }
   if(!TTS.on || seq!==TTS.seq) return;
-  if(TTS.kq[0]!==c){ if(c.url) URL.revokeObjectURL(c.url); natPlayNext(seq); return; }
-  TTS.kq.shift(); natFill(seq);
-  if(!c.url){ natPlayNext(seq); return; }
-  const a=natAudio(); a.src=c.url; a.defaultPlaybackRate=a.playbackRate=1; ttsMark(c.i); natMedia();
+  if(TTS.kq[0]!==c){ natPlayNext(seq); return; }
+  TTS.kq.shift();
+  if(!c.buf){ natFill(seq); natPlayNext(seq); return; }
+  /* switching from one clip to the next is what leaves a gap on iPhone, so every sentence that's already made goes into
+     this clip too, with its exact pause (as in Listen offline); only the end of the clip has the switch */
+  const parts=[c]; let len=c.sdur;
+  while(TTS.kq.length && len<NAT_JOIN_S){ const n=TTS.kq[0]; if(!n.ready || abPartAt(n.i)) break; TTS.kq.shift(); parts.push(n); len+=n.sdur||0; }
+  const rate=natRate(), pads=parts.map((p,q)=>(q<parts.length-1? natPauseFor(p) : natLivePause(p))/rate);
+  const J=wavJoin(parts, pads), url=URL.createObjectURL(new Blob([J.buf],{type:'audio/wav'}));
+  const segs=J.segs.filter(g=>g.c.buf), i0=c.i, j1=parts[parts.length-1].j;
+  natFill(seq);
+  const a=natAudio(); a.src=url; a.defaultPlaybackRate=a.playbackRate=1; ttsMark(c.i); natMedia();
   clearInterval(TTS.kt);
   TTS.kt=setInterval(()=>{
     if(seq!==TTS.seq){ clearInterval(TTS.kt); return; }
-    const f=c.sdur? Math.min(1,a.currentTime/c.sdur) : a.duration? a.currentTime/a.duration : 0;   /* the pause at the end isn't speech */ let k=0; while(k+1<c.cum.length && c.cum[k+1]<=f) k++;
-    if(R.wf && (R.wf[c.i+k]&F_N)) return;
-    if(c.i+k!==TTS.cur) ttsMark(c.i+k);
+    const t=a.currentTime; let g=segs[0]; for(const x of segs) if(x.t0<=t) g=x;
+    const f=g.sdur? Math.min(1,(t-g.t0)/g.sdur) : 0;   /* the pause after a sentence isn't speech */ const cum=g.c.cum; let k=0; while(k+1<cum.length && cum[k+1]<=f) k++;
+    if(R.wf && (R.wf[g.c.i+k]&F_N)) return;
+    if(g.c.i+k!==TTS.cur) ttsMark(g.c.i+k);
   },100);
-  a.onended=()=>{ clearInterval(TTS.kt); URL.revokeObjectURL(c.url); if(seq===TTS.seq && TTS.on){ const ms=c.dur*1000; recordStats(Math.max(300,ms), c.j-c.i); ttsLearn(c.j-c.i, ms); natPlayNext(seq); } };
+  a.onended=()=>{ clearInterval(TTS.kt); URL.revokeObjectURL(url); if(seq===TTS.seq && TTS.on){ const ms=J.dur*1000; recordStats(Math.max(300,ms), j1-i0); ttsLearn(j1-i0, ms); natPlayNext(seq); } };
   try{ await a.play(); }catch(e){ if(seq===TTS.seq){ ttsStop(); toast('Couldn’t play the voice. Tap the speaker to try again.'); } }
 }
 async function natStart(){

@@ -192,7 +192,7 @@ and move items out of **Pending changes** once they're built.
   - A paragraph that ends mid-sentence (a poem's line) runs on into the next without a paragraph pause (Dec 17).
 - Pauses: a short pause before "(" and after ")"; en and em dashes pause like a comma; semicolons like a period; an
   ellipsis in any form (..., . . ., …) is one pause; longer pauses before/after headings and between paragraphs.
-  Live reading has no added pause between sentences (the clip switch is the pause); he found 350 ms and 180 ms too
+  Live reading joins the sentences already made into one clip with the same pauses as saved audio (Dec 17), so a clip switch (the iPhone's own gap) comes only every ~20 s. Before that, live reading had no added pause between sentences; he found 350 ms and 180 ms too
   long. Long sentences are split at a comma, semicolon, colon or dash, never mid-phrase. Speed is applied when the
   voice makes the speech (not by speeding up playback). He declined reducing Piper's natural variation.
 - **Listen offline** (built Nov 13): download a book's audio with the chosen natural voice (made on the phone while

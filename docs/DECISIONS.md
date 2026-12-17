@@ -5,6 +5,11 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-17
 
+- **Mick — feel check: still "too long of a pause between one audio file and the next" (2026.12.17.2).** The gap is the
+  iPhone switching clips (one sentence per clip, no pause added). Now `natPlayNext` joins every sentence that is already
+  made (up to ~20 s, `NAT_JOIN_S`) into one WAV (`wavJoin`) with the exact pauses Listen offline uses (sentence 180 ms,
+  paragraph 550 ms); only the end of a joined clip has a switch. Sentences are made 8 ahead (`NAT_AHEAD`, was 4). A
+  speed change still applies from the next clip. Test: `natjoin.js` (fake voice). Needs his ear on the iPhone.
 - **Mick — ESV fixes (2026.12.17.1), from his Crossway "ESV Classic Reference Bible" (file checked, not committed).**
   (1) Read aloud said verse numbers: now silent (`vnSilent`: verse-number marks, or raised digits in a Bible); a chapter
   opening "JOHN 3" is said "JOHN chapter 3." (`chapOpen`). (2) ~1 s pause at every line: the ESV sets poetry one
