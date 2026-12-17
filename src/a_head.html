@@ -146,6 +146,7 @@ button.hlrow.ftrow{width:100%;background:none;border:0;border-bottom:1px solid v
 .tour-dots i.on{width:20px;background:var(--accent)}
 /* snips: tiny live drawings of the part of eReader that changed (TOUR_SNIPS in g_extra.js). One cycle = --snt. */
 .snip{position:relative;height:196px;border-radius:16px;background:var(--paper);overflow:hidden;padding:16px;box-sizing:border-box;font-size:13px;color:var(--ink);pointer-events:none;-webkit-user-select:none;user-select:none}
+.sn-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.sn-n{position:relative;border:1px solid var(--line);border-radius:8px;padding:6px 0;text-align:center;font-weight:700;font-size:12px;background:var(--surface)}
 .sn-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:9px}
 .sn-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sn-mono{font-family:var(--f-mono);font-size:11px;color:var(--muted)}
@@ -538,6 +539,17 @@ body.bmdrag{touch-action:none}
 .swatch.none{background:var(--surface);background-image:linear-gradient(135deg,transparent 46%,var(--muted) 46% 54%,transparent 54%)}
 .bmli>.grow>span{min-width:0}
 .bmli .small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* a Bible's contents: number grids (book → chapters → verses) */
+.gridhd{display:flex;align-items:center;gap:4px;padding:8px 0 6px;margin-left:-8px}
+.gridhd b{font-size:1.08rem}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:8px;padding:2px 0 18px}
+.vgrid button{font:inherit;font-weight:600;font-variant-numeric:tabular-nums;height:48px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;transition:background .12s,transform .12s}
+.vgrid button:active{background:var(--accent-soft);transform:scale(.94)}
+.vgrid button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+#tocOut.gin{animation:gridIn .22s cubic-bezier(.2,.8,.3,1)}
+#tocOut.gout{animation:gridOut .22s cubic-bezier(.2,.8,.3,1)}
+@keyframes gridIn{from{opacity:0;transform:translateX(28px)}}
+@keyframes gridOut{from{opacity:0;transform:translateX(-28px)}}
 .tochd{font-size:.74rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:10px 0 0}
 .field{display:flex;flex-direction:column;gap:6px}
 .field label{font-weight:700;font-size:.9rem}

@@ -146,6 +146,7 @@ button.hlrow.ftrow{width:100%;background:none;border:0;border-bottom:1px solid v
 .tour-dots i.on{width:20px;background:var(--accent)}
 /* snips: tiny live drawings of the part of eReader that changed (TOUR_SNIPS in g_extra.js). One cycle = --snt. */
 .snip{position:relative;height:196px;border-radius:16px;background:var(--paper);overflow:hidden;padding:16px;box-sizing:border-box;font-size:13px;color:var(--ink);pointer-events:none;-webkit-user-select:none;user-select:none}
+.sn-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.sn-n{position:relative;border:1px solid var(--line);border-radius:8px;padding:6px 0;text-align:center;font-weight:700;font-size:12px;background:var(--surface)}
 .sn-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:9px}
 .sn-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sn-mono{font-family:var(--f-mono);font-size:11px;color:var(--muted)}
@@ -538,6 +539,17 @@ body.bmdrag{touch-action:none}
 .swatch.none{background:var(--surface);background-image:linear-gradient(135deg,transparent 46%,var(--muted) 46% 54%,transparent 54%)}
 .bmli>.grow>span{min-width:0}
 .bmli .small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* a Bible's contents: number grids (book → chapters → verses) */
+.gridhd{display:flex;align-items:center;gap:4px;padding:8px 0 6px;margin-left:-8px}
+.gridhd b{font-size:1.08rem}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:8px;padding:2px 0 18px}
+.vgrid button{font:inherit;font-weight:600;font-variant-numeric:tabular-nums;height:48px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;transition:background .12s,transform .12s}
+.vgrid button:active{background:var(--accent-soft);transform:scale(.94)}
+.vgrid button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+#tocOut.gin{animation:gridIn .22s cubic-bezier(.2,.8,.3,1)}
+#tocOut.gout{animation:gridOut .22s cubic-bezier(.2,.8,.3,1)}
+@keyframes gridIn{from{opacity:0;transform:translateX(28px)}}
+@keyframes gridOut{from{opacity:0;transform:translateX(-28px)}}
 .tochd{font-size:.74rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:10px 0 0}
 .field{display:flex;flex-direction:column;gap:6px}
 .field label{font-weight:700;font-size:.9rem}
@@ -1129,7 +1141,11 @@ function newCtx(withAnchors){ return {words:[], ends:[], blocks:[], wf:[], notes
 /* Some books mark section titles as ordinary paragraphs and make them look like headings with their stylesheet.
    Read the stylesheet for classes that look like headings (bold, larger, centred, or named head/title), and classes that are bold. */
 function cssClasses(css){
-  const head=new Map(), bold=new Set(), sup=new Set(); css=String(css||'').replace(/\/\*[\s\S]*?\*\//g,'');
+  const head=new Map(), bold=new Set(), sup=new Set(), hide=new Set(); css=String(css||'').replace(/\/\*[\s\S]*?\*\//g,'');
+  /* classes the book always hides (display:none, outside @media): pop-up copies of notes, script-only menus (Crossway ESV) */
+  { const flat=css.replace(/@[^{;]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g,''); const rh=/([^{}]+)\{([^{}]*)\}/g; let h;
+    while((h=rh.exec(flat))){ if(!/(^|;)\s*display\s*:\s*none\b/i.test(h[2])) continue;
+      for(const sel of h[1].split(',')){ const mm=/^\s*(?:[a-z][\w-]*)?\.([\w-]+)\s*$/i.exec(sel); if(mm) hide.add(mm[1]); } } }
   const re=/([^{}@]+)\{([^{}]*)\}/g; let m;
   while((m=re.exec(css))){
     const d=m[2].toLowerCase();
@@ -1153,7 +1169,7 @@ function cssClasses(css){
       }
     }
   }
-  return {head, bold, sup};
+  return {head, bold, sup, hide};
 }
 function headingOf(n, ctx){
   const tx=(n.textContent||'').replace(/\s+/g,' ').trim(); if(!tx || tx.length>160) return null;
@@ -1233,6 +1249,7 @@ function walkHTML(root, ctx, path){
       return;
     }
     if(SKIP.has(tag)) return;
+    if(ctx.hideCls && ctx.hideCls.size && n.getAttribute){ const cl=n.getAttribute('class'); if(cl && cl.split(/\s+/).some(c=>ctx.hideCls.has(c))) return; }   /* hidden by the book's stylesheet */
     if(tag==='br' && stack.some(x=>/^h[1-6]$/.test(x))){ addText(' '); return; }   /* a line break inside a title is one title, not two */
     if(tag==='br'){ if(rich && /\S/.test(buf)){ vsplit=true; flush(); vsplit=true; } else flush(); return; }   /* lines split by a break are verse lines: no first-line indent */
     const isB=BLOCK.has(tag);
@@ -1391,7 +1408,7 @@ async function parseEpub(buf, fname, onP){
   }
   const refs=byTag(spineEl,'itemref');
   const ctx=newCtx(true); const fileStarts=[];
-  try{ ctx.headCls=new Map(); ctx.boldCls=new Set(); ctx.supCls=new Set(); for(const it of Object.values(items)){ if(!/css/.test(it.type)) continue; const css=await read(it.href); if(!css) continue; const r=cssClasses(css); for(const [k,v] of r.head) ctx.headCls.set(k,v); for(const b of r.bold) ctx.boldCls.add(b); for(const x of r.sup) ctx.supCls.add(x); } }catch(e){}
+  try{ ctx.headCls=new Map(); ctx.boldCls=new Set(); ctx.supCls=new Set(); ctx.hideCls=new Set(); for(const it of Object.values(items)){ if(!/css/.test(it.type)) continue; const css=await read(it.href); if(!css) continue; const r=cssClasses(css); for(const [k,v] of r.head) ctx.headCls.set(k,v); for(const b of r.bold) ctx.boldCls.add(b); for(const x of r.sup) ctx.supCls.add(x); for(const x of r.hide) ctx.hideCls.add(x); } }catch(e){}
   let done=0;
   for(const ref of refs){
     done++;
@@ -3065,6 +3082,42 @@ function rangeJoinText(text, meta){
   remapWords(text, meta, words, wf, WF, M, M, 'rangeJoin');
   return true;
 }
+/* Crossway's ESV tucks a hidden copy of each chapter file's footnotes and cross references, plus its script-only
+   pop-up menus ("ESV", "The Old Testament", "chAPTErs"…), at the end of every chapter file. Import now leaves out what
+   the book's stylesheet hides (Dec 17); this removes them once from copies added before. The real notes (at the end of
+   the book, where the note links point) stay, so tapping a letter or [1] still opens its note. */
+function hiddenCopiesText(text, meta){
+  if(text.hidCopies) return false;
+  text.hidCopies=1;
+  const W=text.words, B=text.blocks, n=W.length;
+  if(!B || !B.length || !text.marks || !text.marks.vn) return true;
+  const said=b=>W.slice(b.s,Math.min(b.e,b.s+40)).join(' ');
+  const tgt=new Set(); for(const [,t] of text.notes||[]) tgt.add(t);
+  const hasT=b=>{ for(let k=b.s;k<b.e;k++) if(tgt.has(k)) return true; return false; };
+  const CV=/^\d{1,3}(?::(?:\d{1,3}|Title))?$/;
+  const isCopy=b=>{ if(hasT(b)) return false; const t=said(b), w=W.slice(b.s,Math.min(b.e,b.s+8));
+    if(/^(ESV|The Old Testament|The New Testament|Show Last Hilite|chAPTErs|Footnotes)$/.test(t) || /^ESV •/.test(t) || /^Cross-references for /.test(t)) return true;
+    if((t.match(/ • /g)||[]).length>=4 && isBookTitle(W[b.s])) return true;   /* a list of the books */
+    if((/:/.test(w[0]) && CV.test(w[0]) && /^[a-z]{1,2}$/.test(w[1]||'')) || (w[0]==='Verse' && /^\d{1,3}$/.test(w[1]||'') && /^[a-z]{1,2}$/.test(w[2]||''))) return true;   /* a cross reference: "1:4 f ch. 5:26…", "Verse 3 c …" */
+    for(let q=0;q+2<w.length;q++) if(CV.test(w[q]) && /^\[\d{1,3}\]$/.test(w[q+1]) && w[q+2]===w[q]) return true;   /* a footnote: "John 1:4 [1] 1:4 Or…" */
+    return false; };
+  const del=new Uint8Array(n); let any=false;
+  for(let bi=0;bi<B.length;bi++){ if(said(B[bi])!=='chAPTErs' || (B[bi+1] && said(B[bi+1])==='chAPTErs')) continue;   /* the last menu of a chapter file */
+    let q=bi; while(q>=0 && isCopy(B[q])) q--;
+    for(let r=q+1;r<=bi;r++) for(let k=B[r].s;k<B[r].e;k++) del[k]=1; any=true; }
+  if(!any) return true;
+  const map=new Int32Array(n+1), words=[], WF=text.wf&&text.wf.length===n?text.wf:null, wf=[];
+  for(let k=0;k<n;k++){ map[k]=words.length; if(del[k]) continue; words.push(W[k]); wf.push(WF?WF[k]:0); }
+  map[n]=words.length;
+  const M=i=>(i==null||i<0)?i: i>=n? words.length+(i-n) : map[i];
+  text.blocks=B.filter(b=>!del[b.s]);
+  if(text.ends) text.ends=text.ends.filter(k=>!del[k]);
+  if(text.notes) text.notes=text.notes.filter(([a,b])=>!del[a] && !del[b]);
+  if(text.marks) for(const k in text.marks) text.marks[k]=text.marks[k].filter(([a,b])=>{ for(let q=a;q<b;q++) if(!del[q]) return true; return false; });
+  if(text.acts) text.acts=text.acts.filter(([a])=>!del[a]);
+  remapWords(text, meta, words, wf, WF, M, M, 'hidCopiesPos');
+  return true;
+}
 function dashSplitText(text, meta){
   if(text.dashSplit) return false;
   const W=text.words, WF=text.wf&&text.wf.length===W.length?text.wf:null, n=W.length;
@@ -3092,6 +3145,7 @@ async function openDoc(id){
   let fixed=false;
   if(!text.dashSplit && dashSplitText(text, meta)) fixed=true;
   if(!text.rangeJoin && rangeJoinText(text, meta)) fixed=true;
+  if(!text.hidCopies && hiddenCopiesText(text, meta)) fixed=true;
   if(fixed){ Store.put('texts',text).catch(()=>{}); touch(meta); }
   applySavedPos(meta);
   R.meta=meta; R.text=text; R.words=text.words; LS.set('resume', meta.kind==='sample'? null : meta.id); /* reopen here next launch */
@@ -3225,8 +3279,17 @@ function defineIdx(s,e){ for(let k=s;k<=e;k++){ if(R.wf && (R.wf[k]&F_N)) contin
 /* exact citations: a Bible gives the verses ("John 3:16–18 (KJV)"); other books give where in the book
    ("Thomas à Kempis, The Imitation of Christ, Book I, ch. XII") */
 function verseAt(k, from){ for(let q=k;q>=from;q--) if(R.wf && (R.wf[q]&F_P) && /^\d{1,3}$/.test(R.words[q])) return +R.words[q]; return 0; }
+/* book, chapter and verse at word i when the contents list only the books (Crossway's ESV) */
+function bibleAt(i){
+  const ch=R.meta.chapters||[], cur=currentChapter(i); if(!cur || !isBookTitle(cur.t)) return null;
+  const k=ch.indexOf(cur), chs=bookChapters(k); let x=-1; for(let q=0;q<chs.length;q++) if(chs[q].i<=i) x=q; if(x<0) return null;
+  let v=0; for(const z of chapterVerses(k,x)) if(z.i<=i) v=z.n;
+  return {b:cur.t.replace(/^Psalms$/,'Psalm'), c:chs[x].c, v};
+}
 function verseRef(s,e){
   const cs=currentChapter(s), ce=currentChapter(e); if(!cs) return '';
+  const A=bibleAt(s), Z=A&&bibleAt(e);
+  if(A && A.v){ const z= !Z||!Z.v? '' : Z.b!==A.b? `–${Z.b} ${Z.c}:${Z.v}` : Z.c!==A.c? `–${Z.c}:${Z.v}` : Z.v!==A.v? `–${Z.v}` : ''; return `${A.b} ${A.c}:${A.v}${z}`; }
   const v1=verseAt(s, cs.i), v2=verseAt(e, ce? ce.i : cs.i);
   if(!v1) return cs.t;
   if(ce && ce!==cs){ const short=ce.t.replace(/^.*?(\d+)$/,'$1'); return `${cs.t}:${v1}–${short}:${v2||1}`; }
@@ -3673,6 +3736,9 @@ function tocList(){
     return '<p class="note">This document has no chapter list. Search above, or use the progress bar to move around.</p>'+notes();
   }
   const cur=currentChapter(R.pos);
+  /* a Bible: tap a book for its chapter numbers, then a chapter for its verse numbers (Mick chose number grids, Dec 17) */
+  const bib=hasVerses() && !(sc>=0);
+  if(bib && R.tocGrid && R.tocGrid.id===R.meta.id && ch[R.tocGrid.k]) return gridHTML()+notes();
   /* a very long list (the Bible's 1,189 chapters) shows books first; tap a book to show its chapters */
   let rows=ch.map((c,k)=>k), kids=new Set(), open=-1;
   if(ch.length>150){
@@ -3681,16 +3747,47 @@ function tocList(){
     ch.forEach((c,k)=>{ if((c.d||0)===maxD){ const p=parentOf(k); if(p>=0) kids.add(p); } });
     const curK=ch.indexOf(cur);
     open = (R.tocOpen&&R.tocOpen.id===R.meta.id)? R.tocOpen.k : (curK>=0&&(cur.d||0)===maxD? parentOf(curK) : curK);
-    if(maxD>0) rows=rows.filter(k=>(ch[k].d||0)<maxD || parentOf(k)===open);
+    if(maxD>0) rows=rows.filter(k=>(ch[k].d||0)<maxD || (!bib && parentOf(k)===open));
   }
+  const isBk=k=>bib && bookChapters(k).length>0, curBk=bib? ch.findIndex((c,k)=>{ if(!isBookTitle(c.t)) return false; const [a,b]=tocSpan(k); return R.pos>=a && R.pos<b; }) : -1;
   rows=rows.filter(k=>inScope(ch[k].i));
   let h='', bj=0; const marks=wantBm? bm.filter(b=>inScope(b.i)) : [];
   while(bj<marks.length && rows.length && marks[bj].i<ch[rows[0]].i) h+=bmRow(marks[bj++]);
-  rows.forEach((k,x)=>{ const c=ch[k], par=kids.has(k), nextI= x+1<rows.length? ch[rows[x+1]].i : Infinity;
-    h+=`<button class="li${c===cur?' on':''}${k===open?' open':''}" type="button" data-act="${par?'tocx':'go'}" data-k="${k}" data-i="${c.i}" style="padding-left:${14+(c.d||0)*16}px"${par?` aria-expanded="${k===open}"`:''}><span class="grow">${par?(k===open?'▾ ':'▸ '):''}${esc(c.t)}</span><span class="small">${esc(placeLabel(c.i))}</span></button>`;
+  rows.forEach((k,x)=>{ const c=ch[k], bk=isBk(k), par=!bk && kids.has(k), nextI= x+1<rows.length? ch[rows[x+1]].i : Infinity;
+    h+=`<button class="li${c===cur||k===curBk?' on':''}${k===open&&!bib?' open':''}" type="button" data-act="${bk?'bk':par?'tocx':'go'}" data-k="${k}" data-i="${c.i}" style="padding-left:${14+(c.d||0)*16}px"${par?` aria-expanded="${k===open}"`:''}><span class="grow">${par?(k===open?'▾ ':'▸ '):''}${esc(c.t)}</span><span class="small">${esc(placeLabel(c.i))}</span></button>`;
     while(bj<marks.length && marks[bj].i<nextI) h+=bmRow(marks[bj++]); });
   while(bj<marks.length) h+=bmRow(marks[bj++]);
   return `<div class="list">${h}</div>`+notes();
+}
+/* ---------- a Bible's contents as number grids: book → chapters → verses ---------- */
+const isBookTitle=t=>{ const x=BK_KEY(t); return !!(BIBLE_BOOKS[x.replace(/^[1-3]/,'')] || /^(songofsolomon|songofsongs|canticles|psalms)$/.test(x)); };
+/* chapters of the book at contents row k: from the contents ("John 3", "Chapter 3"), else read from the text */
+function bookChapters(k){
+  const ch=R.meta.chapters||[]; if(!ch[k] || !isBookTitle(ch[k].t)) return [];
+  const C=R.gridC&&R.gridC.id===R.meta.id&&R.gridC.n===R.n? R.gridC : (R.gridC={id:R.meta.id, n:R.n});
+  if(C[k]) return C[k];
+  const [a,b]=tocSpan(k); let out=[];
+  for(const j of kidsOf(k)){ const m=/(\d{1,3})\s*$/.exec(ch[j].t); if(m) out.push({c:+m[1], i:ch[j].i}); }
+  if(out.length<2){ out=capChapters(a, b); if(!out.length) out=textChapters(R.text, a, b); }
+  out=out.filter(x=>x.i>=a && x.i<b);
+  out.forEach((x,q)=>{ x.e= q+1<out.length? out[q+1].i : b; });
+  return C[k]=out;
+}
+/* chapters opened by a bold "JOHN 3" / "PSALM 23" at the start of a paragraph (Crossway's ESV), counting up from 1 */
+function capChapters(a, b){ const out=[]; let next=1;
+  for(let k=a+1;k<b;k++){ if(+R.words[k]!==next || !chapOpen(k)) continue; out.push({c:next, i:k-1-(/^[1-3]$/.test(R.words[k-2]||'') && R.wf && (R.wf[k-2]&F_B)? 1:0)}); next++; }
+  return out.length>=1 && out[0].c===1? out : []; }
+function chapterVerses(k, x){ const c=bookChapters(k)[x]; if(!c) return []; if(!c.vs) c.vs=textVerses(R.text, c.i, c.e, c.c); return c.vs; }
+function gridHTML(){
+  const ch=R.meta.chapters, g=R.tocGrid, nm=ch[g.k].t, chs=bookChapters(g.k), name=nm.replace(/^Psalms$/,'Psalm');
+  const curX=chs.findIndex(c=>R.pos>=c.i && R.pos<c.e);
+  if(g.x==null){
+    return `<div class="gridhd"><button class="icon-btn" type="button" data-act="gback" aria-label="All books">${ICON.back}</button><b>${esc(nm)}</b></div>`
+      +`<div class="vgrid" data-k="${g.k}">${chs.map((c,x)=>`<button type="button" class="${x===curX?'on':''}" data-act="gch" data-x="${x}">${c.c}</button>`).join('')}</div>`;
+  }
+  const c=chs[g.x], vs=chapterVerses(g.k, g.x); let curV=-1; if(g.x===curX) vs.forEach((v,q)=>{ if(v.i<=R.pos) curV=q; });
+  return `<div class="gridhd"><button class="icon-btn" type="button" data-act="gback" aria-label="Chapters of ${esc(nm)}">${ICON.back}</button><b>${esc(name)} ${c.c}</b></div>`
+    +`<div class="vgrid v" data-k="${g.k}">${(vs.length?vs:[{n:1,i:c.i}]).map((v,q)=>`<button type="button" class="${q===curV?'on':''}" data-act="gv" data-q="${q}">${v.n}</button>`).join('')}</div>`;
 }
 function hlList(q,inScope,withHead){
   const hl=(R.meta.highlights||[]).slice().sort((a,b)=>a.s-b.s);
@@ -3739,6 +3836,7 @@ function tocPills(){ const v=LS.get('tocPills',null)||{}; return {toc:v.toc!==fa
 function openToc(tab, inPlace){
   if(R.mode==='speed' && R.playing) pause();
   if(R.tocFor!==R.meta.id){ R.tocFor=R.meta.id; R.tocQ=''; }
+  if(tab && !inPlace) R.tocGrid=null;
   if(tab==='marks') R.tocOn={toc:false,marks:true,notes:false};
   else if(tab==='hls') R.tocOn={toc:false,marks:false,notes:true};
   else if(tab||!R.tocOn) R.tocOn=tocPills();
@@ -3752,6 +3850,11 @@ function openToc(tab, inPlace){
     unscope:()=>{ R.tocScope=null; openToc(); },
     tocx:(b)=>{ const k=+b.dataset.k; const was=R.tocOpen&&R.tocOpen.id===R.meta.id&&R.tocOpen.k===k; R.tocOpen={id:R.meta.id, k: was? -1 : k}; $('#tocOut').innerHTML=tocList(); setTimeout(()=>{ const o=$('#sheet .li.open'); o&&o.scrollIntoView({block:'start'}); },40); },
     go:(b)=>{ closeSheet(); goTo(+b.dataset.i, true); },
+    bk:(b)=>{ R.tocGrid={id:R.meta.id, k:+b.dataset.k}; gridShow(1); },
+    gch:(b)=>{ R.tocGrid.x=+b.dataset.x; gridShow(1); },
+    gback:()=>{ if(R.tocGrid.x!=null){ R.tocGrid.x=null; gridShow(-1); } else { const k=R.tocGrid.k; R.tocGrid=null; gridShow(-1); const r=$('#tocOut .li[data-k="'+k+'"]'); r&&r.scrollIntoView({block:'center'}); } },
+    gv:(b)=>{ const g=R.tocGrid, vs=chapterVerses(g.k, g.x), q=+b.dataset.q, c=bookChapters(g.k)[g.x], v=vs[q]||{i:c.i}, e=vs[q+1]? vs[q+1].i : c.e;
+      R.tocGrid=null; closeSheet(); goTo(v.i, true).then(()=>flashFound(v.i, Math.min(60, Math.max(1,e-v.i)))); },
     res:(b)=>{ const i=+b.dataset.i, len=+b.dataset.l; closeSheet(); goTo(i,true).then(()=>flashFound(i,len)); },
     bmedit:(b)=>{ const x=R.meta.bookmarks[+b.dataset.k]; if(x) bmEdit(R.meta,x,()=>openToc()); },
     rmbm:(b)=>{ const bm=R.meta.bookmarks, k=+b.dataset.k, gone=bm[k]; bm.splice(k,1); bmChanged(); $('#tocOut').innerHTML=tocList();
@@ -3769,6 +3872,10 @@ function openToc(tab, inPlace){
   const sel=$('#tocScope'); if(sel){ sel.value=String(sc); sel.addEventListener('change',()=>{ const k=+sel.value; R.tocScope= k>=0? {id:R.meta.id,k} : null; openToc(); }); }
   if(tab && !inPlace && !R.tocQ && R.tocOn.toc) setTimeout(()=>{ const on=$('#sheet .li.on')||$('#sheet .li.open'); on&&on.scrollIntoView({block:'center'}); },30);
 }
+
+/* deeper (a book's chapters, a chapter's verses) slides in from the right; back slides in from the left */
+function gridShow(dir){ const o=$('#tocOut'); if(!o) return; o.innerHTML=tocList(); const sb=o.closest('.sheet-body'); if(sb) sb.scrollTop=0;
+  if(!reducedMotion()){ o.classList.remove('gin','gout'); void o.offsetWidth; o.classList.add(dir>0?'gin':'gout'); } }
 
 /* ---------- search ---------- */
 function buildSearchIndex(){
@@ -4181,6 +4288,13 @@ function noBreakAfter(k){
   if(/^[A-Z]\.$/.test(bare)) return true; /* initials: C. S. Lewis */
   return false;
 }
+/* verse numbers aren't read aloud (Dec 17): the raised numbers in a Bible, and those its stylesheet marks as verse numbers */
+const vnSilent=k=>!!((R.mk && (R.mk[k]&8)) || (R.wf && (R.wf[k]&F_P) && /^\d{1,3}$/.test(R.words[k]||'') && hasVerses()));
+/* a bold chapter number right after a bold book name in capitals ("JOHN 1 In the beginning"; John 8 starts mid-paragraph) */
+function chapOpen(k){
+  if(!R.wf || !(R.wf[k]&F_B) || (R.wf[k]&F_P) || !/^\d{1,3}$/.test(R.words[k]||'')) return false;
+  const nm=R.words[k-1]||''; return !!(R.wf[k-1]&F_B) && /^[A-Z]{2,}$/.test(nm) && /[a-zA-Z“‘"(\[]/.test(R.words[k+1]||'');
+}
 /* spoken form of each word from i to j (exclusive); '' means silent, null means unchanged.
    Looks at the words just before i and just after j too, so a reference split across two stretches still reads in full. */
 function spokenWords(i, j){
@@ -4196,6 +4310,8 @@ function spokenWords(i, j){
     if(join){ out[k+1-i]=''; out[k-i]=raw; skip=true; } const trail=(raw.match(/[.,;:!?)\]”"’'—–]+$/)||[''])[0];
     const core=coreOf(raw);
     const pausePunct=trail.replace(/[)\]”"’']/g,'').replace(/:/g,',');
+    /* a Bible chapter's opening "JOHN 1" / "PSALM 23" (bold, at the start of a paragraph): say "John chapter 1." */
+    if(chapOpen(k)){ const nm=R.words[k-1]; out[k-i]=(/^psalms?$/i.test(nm)?'':'chapter ')+core+'.'; continue; }
     /* book name before chapter:verse ("Isa.", "1 Cor.") */
     const bk=bookAtWord(k);
     if(bk){
@@ -4261,25 +4377,35 @@ const dotTok=k=>/^[.…]+["”’)\]]*$/.test(R.words[k]||'');
 function ellipsisPause(k){ let n=k+1; while(n<R.n && dotTok(n)) n++; const nx=R.words[n]||''; return (n>=R.n || /^["“‘(]*[A-Z]/.test(nx) || R.ends.has(k))? '.' : ','; }
 /* an ellipsis followed by more of the same sentence keeps going in the same stretch */
 const midEllipsis=k=>(dotTok(k) || /(?:\.\.|…)["”’)\]]*$/.test(R.words[k]||'')) && ellipsisPause(k)===',';
+/* a paragraph ending at word k carries on into the next: it ends on a comma, semicolon, colon or dash, or ends without
+   a full stop and the next line starts in lower case (a title line like "Chapter One" doesn't run on) */
+const mute=q=>(R.wf && (R.wf[q]&F_N)) || vnSilent(q);
+function runOn(k){ let q=k; while(q>0 && mute(q)) q--; const w=R.words[q]||'';
+  if(/[,;:—–]["”’'\)\]]*$/.test(w)) return true; if(/[.!?…]["”’'\)\]]*$/.test(w)) return false;
+  let n=k+1; while(n<R.n && mute(n)) n++; return /^["“‘'(\[]*\p{Ll}/u.test(R.words[n]||''); }
 function speechChunk(i, max, min){
   const NB=noteBlocks();
   /* skip whole note blocks */
   let bi=blockAt(i);
   while(i<R.n && NB.has(bi)){ i=R.blocks[bi].e; bi=blockAt(i); }
   if(i>=R.n) return {i, j:R.n, text:'', cum:[], map:[], pauseAfter:0};
-  const bEnd=R.blocks[bi]? R.blocks[bi].e : R.n;
+  let bEnd=R.blocks[bi]? R.blocks[bi].e : R.n;
+  /* the lines of a poem are a paragraph each; a line that ends mid-sentence runs on into the next with no paragraph pause (Dec 17) */
+  const joined=new Set();
+  for(let bl=bi; bEnd<R.n && bEnd-i<max && R.blocks[bl] && R.blocks[bl].t==='p' && R.blocks[bl+1] && R.blocks[bl+1].t==='p' && !NB.has(bl+1) && runOn(bEnd-1); ){ joined.add(bEnd-1); bl++; bEnd=R.blocks[bl].e; }
   /* ". . ." written as separate dots is one pause: never end a stretch before a lone dot */
-  let j=i, len=0, ends='cap'; while(j<R.n && j<bEnd && len<max){ j++; len++; if(len>=min && isSentEnd(j-1) && !noBreakAfter(j-1) && !dotTok(j) && !midEllipsis(j-1) && j<bEnd){ ends='sent'; break; } }
+  let j=i, len=0, ends='cap'; while(j<R.n && j<bEnd && len<max){ j++; len++; if(len>=min && isSentEnd(j-1) && !joined.has(j-1) && !noBreakAfter(j-1) && !dotTok(j) && !midEllipsis(j-1) && j<bEnd){ ends='sent'; break; } }
   if(j>=bEnd || j>=R.n) ends='block';
   /* a sentence too long for one stretch is cut at its last comma, semicolon, colon or dash, not mid-phrase */
   if(ends==='cap'){ for(let k=j-1;k>i+Math.max(3,min);k--){ if(/[,;:—–]["”’)\]]*$/.test(R.words[k]||'') && !rangeJoin(k) && !noBreakAfter(k)){ j=k+1; ends='clause'; break; } } }
   /* never end a stretch on a book name or abbreviation that belongs with the next word */
   while(j<bEnd && j<R.n && noBreakAfter(j-1) && j-i<max+8) j++;
   const sp=spokenWords(i,j);
-  let text=''; const wt=[], map=[];
+  let text='', afterVn=false; const wt=[], map=[];
   for(let k=i;k<j;k++){
     map.push(text.length);
     if(R.wf && (R.wf[k]&F_N)){ wt.push(0); continue; }
+    if(vnSilent(k)){ wt.push(0); afterVn=true; continue; }
     let w=sp[k-i]; if(w===''){ wt.push(0); continue; }
     if(w==null) w=R.words[k];
     if(dotTok(k)){ if(k>0 && (dotTok(k-1) || /(?:\.|…)["”’)\]]*$/.test(R.words[k-1]||''))){ wt.push(0); continue; } w=ellipsisPause(k); }
@@ -4292,13 +4418,14 @@ function speechChunk(i, max, min){
     if(/^[(\[]/.test(raw) && text && !/[,;:.!?—–]$/.test(text)) text+=',';
     if(/[)\]]["”’]*$/.test(raw) && !/[,;:.!?]$/.test(w)) w+=',';
     /* a word split off after a dash still needs a space, or the pause is lost ("me...and") */
-    if(k>i && text && (!glued(k) || /(\.\.\.|,)$/.test(text)) && !/^[.,]$/.test(w)) text+=' ';
+    if(k>i && text && (!glued(k) || afterVn || /(\.\.\.|,)$/.test(text)) && !/^[.,]$/.test(w)) text+=' ';
+    afterVn=chapOpen(k);   /* "JOHN 1" + a word stuck to it */
     map[map.length-1]=text.length; text+=w;
     wt.push(w.replace(/[^\p{L}\p{N} ]/gu,'').length+1 + (/[,;]/.test(w)?3:0) + (/\.\.\./.test(w)?5:0) + (/[.!?]["”’)]*$/.test(w)?6:0));
   }
   const tot=wt.reduce((a,b)=>a+b,0)||1; let acc=0; const cum=wt.map(x=>{ const c=acc/tot; acc+=x; return c; });
   let pauseAfter=0;
-  if(j>=bEnd){ const cur=R.blocks[bi], nx=R.blocks[bi+1]; pauseAfter= isHeadBlock(nx)? 1100 : isHeadBlock(cur)? 700 : 350; }
+  if(j>=bEnd){ const be=blockAt(j-1), cur=R.blocks[be], nx=R.blocks[be+1]; pauseAfter= isHeadBlock(nx)? 1100 : isHeadBlock(cur)? 700 : 350; }
   return {i, j, text:text.trim(), cum, map, pauseAfter, ends};
 }
 /* listening speed, for "time left" while read-aloud is on (words per minute at normal speed, learned as you listen) */
@@ -4829,11 +4956,21 @@ async function shareFiles(fs){
 }
 
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.02.1';
+const APP_VERSION='2026.12.17.1';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.17.1', d:'Dec 17, 2026',
+    items:[
+      { k:'new', h:'Go straight to any verse', snip:'bibgrid',
+        t:'In a Bible, tap a book in Contents, then a chapter number, then a verse number. The verse glows for a moment so you can find it.' },
+      { k:'change', h:'Read aloud skips verse numbers',
+        t:'Verse numbers are no longer read out. A new chapter is announced instead: “John, chapter 3.”' },
+      { k:'change', h:'Psalms flow',
+        t:'Poetry set one line per row, like the Psalms, is now read as whole sentences, without a stop at every line.' }
+    ],
+    fixes:['The ESV no longer shows its footnotes, cross references and menus in the middle of the text; tap a letter or [1] to see a note.','Copying from the ESV now cites the chapter too (John 3:16).'] },
   { v:'2026.12.02.1', d:'Dec 2, 2026',
     items:[
       { k:'change', h:'Make the bookmark, then place it', snip:'bmplace',
@@ -4872,6 +5009,12 @@ const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  bibgrid:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card">
+      <div class="sn-row"><b>‹ John</b><span></span></div>
+      <div class="sn-grid">${[1,2,3,4,5,6,7,8,9,10].map(n=>n===3?`<span class="sn-n sn-hit">3<i class="sn-tap"></i></span>`:`<span class="sn-n">${n}</span>`).join('')}</div>
+    </div>
+  </div>`,
   bmplace:()=>`<div class="snip" style="--snt:4.6s">
     <div class="sn-card">
       <div class="sn-bmrow">${ICON.mark}<span class="sn-dot on"></span><span class="sn-dot"></span><span class="sn-dot"></span><span class="sn-dot"></span></div>
@@ -6510,7 +6653,7 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=33;
+const SAMPLE_V=34;
 const SAMPLE_HTML=`
 <h2>Welcome to eReader</h2>
 <p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
@@ -6547,7 +6690,7 @@ const SAMPLE_HTML=`
 <hr>
 <p>A row of stars like the one above marks a break in the story. Books you import keep their breaks, headings, <em>italics</em>, quotations and lists.</p>
 <h2>Getting around</h2>
-<p>The list icon at the top opens three on/off pills: <strong>Contents</strong>, <strong>Bookmarks</strong> and <strong>Notes</strong> (this book’s highlights and notes). Turn on any of them; bookmarks sit in their places between the chapters. The search under them looks through the whole book, and the filter icon that appears once you type narrows the list to the chapters that contain it. In very long books, like the Bible, the contents show the books first; tap one to see its chapters. In a Bible you can also type a reference like “jn 3:16” in the contents search. The bookmark button at the bottom makes a new bookmark: pick its colour and the character inside it, then tap <strong>Place the bookmark</strong>. It appears at the top of the page; press and hold it to drag it where you want it. While you drag, it floats above your thumb and a thin line in the text shows where it will land. Tap a bookmark in the text to change its look again. The bar above lets you drag to anywhere in the book.</p>
+<p>The list icon at the top opens three on/off pills: <strong>Contents</strong>, <strong>Bookmarks</strong> and <strong>Notes</strong> (this book’s highlights and notes). Turn on any of them; bookmarks sit in their places between the chapters. The search under them looks through the whole book, and the filter icon that appears once you type narrows the list to the chapters that contain it. In a Bible, tap a book to see its chapter numbers, tap a chapter to see its verse numbers, and tap a verse to go straight there. In a Bible you can also type a reference like “jn 3:16” in the contents search. The bookmark button at the bottom makes a new bookmark: pick its colour and the character inside it, then tap <strong>Place the bookmark</strong>. It appears at the top of the page; press and hold it to drag it where you want it. While you drag, it floats above your thumb and a thin line in the text shows where it will land. Tap a bookmark in the text to change its look again. The bar above lets you drag to anywhere in the book.</p>
 <p>After any jump, a <strong>Back to where you were</strong> button appears, so a quick look ahead never costs you your place. Wherever you land, nothing moves until you press play.</p>
 <h2>Read aloud</h2>
 <p>Tap the speaker at the bottom to open the audio controls. Nothing plays yet: tap a word to choose where to start, then press <strong>play</strong>. Each word is marked as it is spoken and the page turns by itself. Tap another word while it plays to jump there. The arrows go back or forward a sentence, and the slider sets the speed. The controls stay on screen until you tap the speaker again to close them.</p>

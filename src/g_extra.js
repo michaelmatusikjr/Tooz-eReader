@@ -1,9 +1,19 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.02.1';
+const APP_VERSION='2026.12.17.1';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.17.1', d:'Dec 17, 2026',
+    items:[
+      { k:'new', h:'Go straight to any verse', snip:'bibgrid',
+        t:'In a Bible, tap a book in Contents, then a chapter number, then a verse number. The verse glows for a moment so you can find it.' },
+      { k:'change', h:'Read aloud skips verse numbers',
+        t:'Verse numbers are no longer read out. A new chapter is announced instead: “John, chapter 3.”' },
+      { k:'change', h:'Psalms flow',
+        t:'Poetry set one line per row, like the Psalms, is now read as whole sentences, without a stop at every line.' }
+    ],
+    fixes:['The ESV no longer shows its footnotes, cross references and menus in the middle of the text; tap a letter or [1] to see a note.','Copying from the ESV now cites the chapter too (John 3:16).'] },
   { v:'2026.12.02.1', d:'Dec 2, 2026',
     items:[
       { k:'change', h:'Make the bookmark, then place it', snip:'bmplace',
@@ -42,6 +52,12 @@ const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  bibgrid:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card">
+      <div class="sn-row"><b>‹ John</b><span></span></div>
+      <div class="sn-grid">${[1,2,3,4,5,6,7,8,9,10].map(n=>n===3?`<span class="sn-n sn-hit">3<i class="sn-tap"></i></span>`:`<span class="sn-n">${n}</span>`).join('')}</div>
+    </div>
+  </div>`,
   bmplace:()=>`<div class="snip" style="--snt:4.6s">
     <div class="sn-card">
       <div class="sn-bmrow">${ICON.mark}<span class="sn-dot on"></span><span class="sn-dot"></span><span class="sn-dot"></span><span class="sn-dot"></span></div>

@@ -3,6 +3,22 @@
 Newest first. One short entry per decision: date, what was decided, why, who decided (Mick or Claude). Mick's
 feel-check feedback goes here too. Older history (before Nov 22) is summarized in `HISTORY.md` and `PRODUCT.md`.
 
+## 2026-12-17
+
+- **Mick — ESV fixes (2026.12.17.1), from his Crossway "ESV Classic Reference Bible" (file checked, not committed).**
+  (1) Read aloud said verse numbers: now silent (`vnSilent`: verse-number marks, or raised digits in a Bible); a chapter
+  opening "JOHN 3" is said "JOHN chapter 3." (`chapOpen`). (2) ~1 s pause at every line: the ESV sets poetry one
+  paragraph per line; a paragraph that ends mid-sentence now runs on into the next with no paragraph pause (`runOn` in
+  `speechChunk`). (3) Contents only went to books: **Mick chose number grids** (of three: grids; books unfold in place;
+  slide a thumb with a live verse preview): book → chapter grid → verse grid → jump, verse flashes. Chapters come from the
+  contents, else the bold "JOHN 3" openers (`capChapters`, handles John 8 starting mid-paragraph), else `textChapters`;
+  his file gives all 1,189 chapters and 31,086 verses. (4) Notes "inline": every ESV chapter file ends with a hidden
+  copy of its notes plus script-only menus, `display:none` in the book's CSS. Import now skips classes the stylesheet
+  always hides (`cssClasses` → `hide`, not inside @media); copies added before are repaired once on open
+  (`hiddenCopiesText`, positions/highlights remapped), result identical to a fresh import except the script-only
+  "Preferences" contents line. Also: citations in the ESV now include the chapter (`bibleAt`). Test: `esvread.js`.
+  Not testable here: how the pauses feel on his iPhone with the natural voice.
+
 ## 2026-12-02
 
 - **Mick: bookmark drag lifts above the thumb (2026.12.02.1).** He chose "lift above thumb" of three (magnifier bubble;

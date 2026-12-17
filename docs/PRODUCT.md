@@ -110,6 +110,8 @@ and move items out of **Pending changes** once they're built.
   (its notes and cross-reference sections), never in the verse text. In a study Bible's cross-reference card: only the
   tapped letter's entry, titled with its verse ("John 1:6"); "ch. 3:28" = same book, "ver. 33" = same chapter,
   "Rev. 1:4, 8" = Rev. 1:8 too. A bare "12:1" counts as a follow-on reference only after ";", ",", "and", "cf.".
+- **Bible contents (Dec 17):** in a Bible, tap a book → its chapter numbers → a chapter's verse numbers → go there
+  (the verse flashes). Typing "jn 3:16" in the search still works.
 - **A Bible's own Preferences page** (Crossway ESV): its [Yes]/[No] links work, per book: words of Christ red/black,
   cross-reference letters, footnote markers, verse numbers shown/hidden; the chosen option is bold. Pop-ups always on.
   Tooz never runs a book's scripts; it recognises the links (Mick chose this over Aa switches or self-fading marks).
@@ -186,7 +188,8 @@ and move items out of **Pending changes** once they're built.
     book abbreviations expanded (Isa. → Isaiah); never says "colon"; never breaks a reference across sentences.
   - Initialisms letter by letter (NIV, NASB, KJV, NKJV, ESV, LSB, CIA, FBI, NSA…); acronyms said as words (NASA,
     FEMA, PETA…).
-  - Footnote markers and footnotes are skipped.
+  - Footnote markers and footnotes are skipped. Verse numbers are skipped (Dec 17); a chapter opening is said "John chapter 3".
+  - A paragraph that ends mid-sentence (a poem's line) runs on into the next without a paragraph pause (Dec 17).
 - Pauses: a short pause before "(" and after ")"; en and em dashes pause like a comma; semicolons like a period; an
   ellipsis in any form (..., . . ., …) is one pause; longer pauses before/after headings and between paragraphs.
   Live reading has no added pause between sentences (the clip switch is the pause); he found 350 ms and 180 ms too

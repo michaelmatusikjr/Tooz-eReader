@@ -36,6 +36,9 @@ whole.**
 | Verses tinted after Read it in context | `R.flash` {s,e} set in the peek's ctx handler, drawn in `decorate`, cleared by `clearFlash`/`openDoc`/closing |
 | Toast placement (below the reader's controls) | `f_js3.js` `placeToast` |
 | Scripture peek (tap a reference) | `e_reader.js` | `scanRefs`, `R.refMap`, `w.sref`, `openRefPeek`, `pickBible`, `findVerses` (→ `bibleBookSpan`, `textChapters`, `textVerses` when the contents don't list chapters; cached in `R.bibleCache`); `refsIn` finds references in any word range; note cards show only the tapped entry (`R.noteT`), take the book from the tapped verse (`bookAt`) so "ch. 3:28"/"ver. 33"/"Rev. 1:4, 8" work; import reads stylesheet-raised classes (`cssClasses` → `ctx.supCls`) as superscripts; note cards (`openFootnote`) make them tappable (`.nref` → `peekRef`) |
+| Bible contents as number grids (book → chapter → verse) | `e_reader.js` | `bookChapters`, `capChapters`, `chapterVerses`, `gridHTML`, `R.tocGrid`, `gridShow`, acts `bk`/`gch`/`gv`/`gback`; CSS `.vgrid`, `.gridhd` |
+| Stylesheet-hidden content left out at import; Crossway hidden copies repaired on open | `c_js1.js`, `e_reader.js` | `cssClasses` → `hide`, `ctx.hideCls`; `hiddenCopiesText` (flag `text.hidCopies`) |
+| Read aloud: verse numbers silent, "John chapter 3.", poem lines run on | `i_speech.js` | `vnSilent`, `chapOpen`, `runOn` |
 | Exact citations | `e_reader.js` | `citation`, `verseRef`, `placeCite` |
 | Daily goal circle in the reader; goal celebration | `e_reader.js`, `f_js3.js`, `k_blob.js` | `goalRing`, `#goalRing`, `.goalpop`, `updateToday`, `todayMs`, `Drop.celebrate`, `.drop-buddy` |
 | Reopen the book you were in | `e_reader.js`, `f_js3.js` | `LS 'resume'` (set in `openDoc`, cleared in `closeReader`, read in `boot`) |

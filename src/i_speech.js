@@ -33,6 +33,13 @@ function noBreakAfter(k){
   if(/^[A-Z]\.$/.test(bare)) return true; /* initials: C. S. Lewis */
   return false;
 }
+/* verse numbers aren't read aloud (Dec 17): the raised numbers in a Bible, and those its stylesheet marks as verse numbers */
+const vnSilent=k=>!!((R.mk && (R.mk[k]&8)) || (R.wf && (R.wf[k]&F_P) && /^\d{1,3}$/.test(R.words[k]||'') && hasVerses()));
+/* a bold chapter number right after a bold book name in capitals ("JOHN 1 In the beginning"; John 8 starts mid-paragraph) */
+function chapOpen(k){
+  if(!R.wf || !(R.wf[k]&F_B) || (R.wf[k]&F_P) || !/^\d{1,3}$/.test(R.words[k]||'')) return false;
+  const nm=R.words[k-1]||''; return !!(R.wf[k-1]&F_B) && /^[A-Z]{2,}$/.test(nm) && /[a-zA-Z“‘"(\[]/.test(R.words[k+1]||'');
+}
 /* spoken form of each word from i to j (exclusive); '' means silent, null means unchanged.
    Looks at the words just before i and just after j too, so a reference split across two stretches still reads in full. */
 function spokenWords(i, j){
@@ -48,6 +55,8 @@ function spokenWords(i, j){
     if(join){ out[k+1-i]=''; out[k-i]=raw; skip=true; } const trail=(raw.match(/[.,;:!?)\]”"’'—–]+$/)||[''])[0];
     const core=coreOf(raw);
     const pausePunct=trail.replace(/[)\]”"’']/g,'').replace(/:/g,',');
+    /* a Bible chapter's opening "JOHN 1" / "PSALM 23" (bold, at the start of a paragraph): say "John chapter 1." */
+    if(chapOpen(k)){ const nm=R.words[k-1]; out[k-i]=(/^psalms?$/i.test(nm)?'':'chapter ')+core+'.'; continue; }
     /* book name before chapter:verse ("Isa.", "1 Cor.") */
     const bk=bookAtWord(k);
     if(bk){
@@ -113,25 +122,35 @@ const dotTok=k=>/^[.…]+["”’)\]]*$/.test(R.words[k]||'');
 function ellipsisPause(k){ let n=k+1; while(n<R.n && dotTok(n)) n++; const nx=R.words[n]||''; return (n>=R.n || /^["“‘(]*[A-Z]/.test(nx) || R.ends.has(k))? '.' : ','; }
 /* an ellipsis followed by more of the same sentence keeps going in the same stretch */
 const midEllipsis=k=>(dotTok(k) || /(?:\.\.|…)["”’)\]]*$/.test(R.words[k]||'')) && ellipsisPause(k)===',';
+/* a paragraph ending at word k carries on into the next: it ends on a comma, semicolon, colon or dash, or ends without
+   a full stop and the next line starts in lower case (a title line like "Chapter One" doesn't run on) */
+const mute=q=>(R.wf && (R.wf[q]&F_N)) || vnSilent(q);
+function runOn(k){ let q=k; while(q>0 && mute(q)) q--; const w=R.words[q]||'';
+  if(/[,;:—–]["”’'\)\]]*$/.test(w)) return true; if(/[.!?…]["”’'\)\]]*$/.test(w)) return false;
+  let n=k+1; while(n<R.n && mute(n)) n++; return /^["“‘'(\[]*\p{Ll}/u.test(R.words[n]||''); }
 function speechChunk(i, max, min){
   const NB=noteBlocks();
   /* skip whole note blocks */
   let bi=blockAt(i);
   while(i<R.n && NB.has(bi)){ i=R.blocks[bi].e; bi=blockAt(i); }
   if(i>=R.n) return {i, j:R.n, text:'', cum:[], map:[], pauseAfter:0};
-  const bEnd=R.blocks[bi]? R.blocks[bi].e : R.n;
+  let bEnd=R.blocks[bi]? R.blocks[bi].e : R.n;
+  /* the lines of a poem are a paragraph each; a line that ends mid-sentence runs on into the next with no paragraph pause (Dec 17) */
+  const joined=new Set();
+  for(let bl=bi; bEnd<R.n && bEnd-i<max && R.blocks[bl] && R.blocks[bl].t==='p' && R.blocks[bl+1] && R.blocks[bl+1].t==='p' && !NB.has(bl+1) && runOn(bEnd-1); ){ joined.add(bEnd-1); bl++; bEnd=R.blocks[bl].e; }
   /* ". . ." written as separate dots is one pause: never end a stretch before a lone dot */
-  let j=i, len=0, ends='cap'; while(j<R.n && j<bEnd && len<max){ j++; len++; if(len>=min && isSentEnd(j-1) && !noBreakAfter(j-1) && !dotTok(j) && !midEllipsis(j-1) && j<bEnd){ ends='sent'; break; } }
+  let j=i, len=0, ends='cap'; while(j<R.n && j<bEnd && len<max){ j++; len++; if(len>=min && isSentEnd(j-1) && !joined.has(j-1) && !noBreakAfter(j-1) && !dotTok(j) && !midEllipsis(j-1) && j<bEnd){ ends='sent'; break; } }
   if(j>=bEnd || j>=R.n) ends='block';
   /* a sentence too long for one stretch is cut at its last comma, semicolon, colon or dash, not mid-phrase */
   if(ends==='cap'){ for(let k=j-1;k>i+Math.max(3,min);k--){ if(/[,;:—–]["”’)\]]*$/.test(R.words[k]||'') && !rangeJoin(k) && !noBreakAfter(k)){ j=k+1; ends='clause'; break; } } }
   /* never end a stretch on a book name or abbreviation that belongs with the next word */
   while(j<bEnd && j<R.n && noBreakAfter(j-1) && j-i<max+8) j++;
   const sp=spokenWords(i,j);
-  let text=''; const wt=[], map=[];
+  let text='', afterVn=false; const wt=[], map=[];
   for(let k=i;k<j;k++){
     map.push(text.length);
     if(R.wf && (R.wf[k]&F_N)){ wt.push(0); continue; }
+    if(vnSilent(k)){ wt.push(0); afterVn=true; continue; }
     let w=sp[k-i]; if(w===''){ wt.push(0); continue; }
     if(w==null) w=R.words[k];
     if(dotTok(k)){ if(k>0 && (dotTok(k-1) || /(?:\.|…)["”’)\]]*$/.test(R.words[k-1]||''))){ wt.push(0); continue; } w=ellipsisPause(k); }
@@ -144,13 +163,14 @@ function speechChunk(i, max, min){
     if(/^[(\[]/.test(raw) && text && !/[,;:.!?—–]$/.test(text)) text+=',';
     if(/[)\]]["”’]*$/.test(raw) && !/[,;:.!?]$/.test(w)) w+=',';
     /* a word split off after a dash still needs a space, or the pause is lost ("me...and") */
-    if(k>i && text && (!glued(k) || /(\.\.\.|,)$/.test(text)) && !/^[.,]$/.test(w)) text+=' ';
+    if(k>i && text && (!glued(k) || afterVn || /(\.\.\.|,)$/.test(text)) && !/^[.,]$/.test(w)) text+=' ';
+    afterVn=chapOpen(k);   /* "JOHN 1" + a word stuck to it */
     map[map.length-1]=text.length; text+=w;
     wt.push(w.replace(/[^\p{L}\p{N} ]/gu,'').length+1 + (/[,;]/.test(w)?3:0) + (/\.\.\./.test(w)?5:0) + (/[.!?]["”’)]*$/.test(w)?6:0));
   }
   const tot=wt.reduce((a,b)=>a+b,0)||1; let acc=0; const cum=wt.map(x=>{ const c=acc/tot; acc+=x; return c; });
   let pauseAfter=0;
-  if(j>=bEnd){ const cur=R.blocks[bi], nx=R.blocks[bi+1]; pauseAfter= isHeadBlock(nx)? 1100 : isHeadBlock(cur)? 700 : 350; }
+  if(j>=bEnd){ const be=blockAt(j-1), cur=R.blocks[be], nx=R.blocks[be+1]; pauseAfter= isHeadBlock(nx)? 1100 : isHeadBlock(cur)? 700 : 350; }
   return {i, j, text:text.trim(), cum, map, pauseAfter, ends};
 }
 /* listening speed, for "time left" while read-aloud is on (words per minute at normal speed, learned as you listen) */

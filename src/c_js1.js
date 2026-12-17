@@ -189,7 +189,11 @@ function newCtx(withAnchors){ return {words:[], ends:[], blocks:[], wf:[], notes
 /* Some books mark section titles as ordinary paragraphs and make them look like headings with their stylesheet.
    Read the stylesheet for classes that look like headings (bold, larger, centred, or named head/title), and classes that are bold. */
 function cssClasses(css){
-  const head=new Map(), bold=new Set(), sup=new Set(); css=String(css||'').replace(/\/\*[\s\S]*?\*\//g,'');
+  const head=new Map(), bold=new Set(), sup=new Set(), hide=new Set(); css=String(css||'').replace(/\/\*[\s\S]*?\*\//g,'');
+  /* classes the book always hides (display:none, outside @media): pop-up copies of notes, script-only menus (Crossway ESV) */
+  { const flat=css.replace(/@[^{;]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g,''); const rh=/([^{}]+)\{([^{}]*)\}/g; let h;
+    while((h=rh.exec(flat))){ if(!/(^|;)\s*display\s*:\s*none\b/i.test(h[2])) continue;
+      for(const sel of h[1].split(',')){ const mm=/^\s*(?:[a-z][\w-]*)?\.([\w-]+)\s*$/i.exec(sel); if(mm) hide.add(mm[1]); } } }
   const re=/([^{}@]+)\{([^{}]*)\}/g; let m;
   while((m=re.exec(css))){
     const d=m[2].toLowerCase();
@@ -213,7 +217,7 @@ function cssClasses(css){
       }
     }
   }
-  return {head, bold, sup};
+  return {head, bold, sup, hide};
 }
 function headingOf(n, ctx){
   const tx=(n.textContent||'').replace(/\s+/g,' ').trim(); if(!tx || tx.length>160) return null;
@@ -293,6 +297,7 @@ function walkHTML(root, ctx, path){
       return;
     }
     if(SKIP.has(tag)) return;
+    if(ctx.hideCls && ctx.hideCls.size && n.getAttribute){ const cl=n.getAttribute('class'); if(cl && cl.split(/\s+/).some(c=>ctx.hideCls.has(c))) return; }   /* hidden by the book's stylesheet */
     if(tag==='br' && stack.some(x=>/^h[1-6]$/.test(x))){ addText(' '); return; }   /* a line break inside a title is one title, not two */
     if(tag==='br'){ if(rich && /\S/.test(buf)){ vsplit=true; flush(); vsplit=true; } else flush(); return; }   /* lines split by a break are verse lines: no first-line indent */
     const isB=BLOCK.has(tag);
@@ -424,7 +429,7 @@ async function parseEpub(buf, fname, onP){
   }
   const refs=byTag(spineEl,'itemref');
   const ctx=newCtx(true); const fileStarts=[];
-  try{ ctx.headCls=new Map(); ctx.boldCls=new Set(); ctx.supCls=new Set(); for(const it of Object.values(items)){ if(!/css/.test(it.type)) continue; const css=await read(it.href); if(!css) continue; const r=cssClasses(css); for(const [k,v] of r.head) ctx.headCls.set(k,v); for(const b of r.bold) ctx.boldCls.add(b); for(const x of r.sup) ctx.supCls.add(x); } }catch(e){}
+  try{ ctx.headCls=new Map(); ctx.boldCls=new Set(); ctx.supCls=new Set(); ctx.hideCls=new Set(); for(const it of Object.values(items)){ if(!/css/.test(it.type)) continue; const css=await read(it.href); if(!css) continue; const r=cssClasses(css); for(const [k,v] of r.head) ctx.headCls.set(k,v); for(const b of r.bold) ctx.boldCls.add(b); for(const x of r.sup) ctx.supCls.add(x); for(const x of r.hide) ctx.hideCls.add(x); } }catch(e){}
   let done=0;
   for(const ref of refs){
     done++;

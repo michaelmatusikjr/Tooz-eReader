@@ -871,6 +871,42 @@ function rangeJoinText(text, meta){
   remapWords(text, meta, words, wf, WF, M, M, 'rangeJoin');
   return true;
 }
+/* Crossway's ESV tucks a hidden copy of each chapter file's footnotes and cross references, plus its script-only
+   pop-up menus ("ESV", "The Old Testament", "chAPTErs"…), at the end of every chapter file. Import now leaves out what
+   the book's stylesheet hides (Dec 17); this removes them once from copies added before. The real notes (at the end of
+   the book, where the note links point) stay, so tapping a letter or [1] still opens its note. */
+function hiddenCopiesText(text, meta){
+  if(text.hidCopies) return false;
+  text.hidCopies=1;
+  const W=text.words, B=text.blocks, n=W.length;
+  if(!B || !B.length || !text.marks || !text.marks.vn) return true;
+  const said=b=>W.slice(b.s,Math.min(b.e,b.s+40)).join(' ');
+  const tgt=new Set(); for(const [,t] of text.notes||[]) tgt.add(t);
+  const hasT=b=>{ for(let k=b.s;k<b.e;k++) if(tgt.has(k)) return true; return false; };
+  const CV=/^\d{1,3}(?::(?:\d{1,3}|Title))?$/;
+  const isCopy=b=>{ if(hasT(b)) return false; const t=said(b), w=W.slice(b.s,Math.min(b.e,b.s+8));
+    if(/^(ESV|The Old Testament|The New Testament|Show Last Hilite|chAPTErs|Footnotes)$/.test(t) || /^ESV •/.test(t) || /^Cross-references for /.test(t)) return true;
+    if((t.match(/ • /g)||[]).length>=4 && isBookTitle(W[b.s])) return true;   /* a list of the books */
+    if((/:/.test(w[0]) && CV.test(w[0]) && /^[a-z]{1,2}$/.test(w[1]||'')) || (w[0]==='Verse' && /^\d{1,3}$/.test(w[1]||'') && /^[a-z]{1,2}$/.test(w[2]||''))) return true;   /* a cross reference: "1:4 f ch. 5:26…", "Verse 3 c …" */
+    for(let q=0;q+2<w.length;q++) if(CV.test(w[q]) && /^\[\d{1,3}\]$/.test(w[q+1]) && w[q+2]===w[q]) return true;   /* a footnote: "John 1:4 [1] 1:4 Or…" */
+    return false; };
+  const del=new Uint8Array(n); let any=false;
+  for(let bi=0;bi<B.length;bi++){ if(said(B[bi])!=='chAPTErs' || (B[bi+1] && said(B[bi+1])==='chAPTErs')) continue;   /* the last menu of a chapter file */
+    let q=bi; while(q>=0 && isCopy(B[q])) q--;
+    for(let r=q+1;r<=bi;r++) for(let k=B[r].s;k<B[r].e;k++) del[k]=1; any=true; }
+  if(!any) return true;
+  const map=new Int32Array(n+1), words=[], WF=text.wf&&text.wf.length===n?text.wf:null, wf=[];
+  for(let k=0;k<n;k++){ map[k]=words.length; if(del[k]) continue; words.push(W[k]); wf.push(WF?WF[k]:0); }
+  map[n]=words.length;
+  const M=i=>(i==null||i<0)?i: i>=n? words.length+(i-n) : map[i];
+  text.blocks=B.filter(b=>!del[b.s]);
+  if(text.ends) text.ends=text.ends.filter(k=>!del[k]);
+  if(text.notes) text.notes=text.notes.filter(([a,b])=>!del[a] && !del[b]);
+  if(text.marks) for(const k in text.marks) text.marks[k]=text.marks[k].filter(([a,b])=>{ for(let q=a;q<b;q++) if(!del[q]) return true; return false; });
+  if(text.acts) text.acts=text.acts.filter(([a])=>!del[a]);
+  remapWords(text, meta, words, wf, WF, M, M, 'hidCopiesPos');
+  return true;
+}
 function dashSplitText(text, meta){
   if(text.dashSplit) return false;
   const W=text.words, WF=text.wf&&text.wf.length===W.length?text.wf:null, n=W.length;
@@ -898,6 +934,7 @@ async function openDoc(id){
   let fixed=false;
   if(!text.dashSplit && dashSplitText(text, meta)) fixed=true;
   if(!text.rangeJoin && rangeJoinText(text, meta)) fixed=true;
+  if(!text.hidCopies && hiddenCopiesText(text, meta)) fixed=true;
   if(fixed){ Store.put('texts',text).catch(()=>{}); touch(meta); }
   applySavedPos(meta);
   R.meta=meta; R.text=text; R.words=text.words; LS.set('resume', meta.kind==='sample'? null : meta.id); /* reopen here next launch */
@@ -1031,8 +1068,17 @@ function defineIdx(s,e){ for(let k=s;k<=e;k++){ if(R.wf && (R.wf[k]&F_N)) contin
 /* exact citations: a Bible gives the verses ("John 3:16–18 (KJV)"); other books give where in the book
    ("Thomas à Kempis, The Imitation of Christ, Book I, ch. XII") */
 function verseAt(k, from){ for(let q=k;q>=from;q--) if(R.wf && (R.wf[q]&F_P) && /^\d{1,3}$/.test(R.words[q])) return +R.words[q]; return 0; }
+/* book, chapter and verse at word i when the contents list only the books (Crossway's ESV) */
+function bibleAt(i){
+  const ch=R.meta.chapters||[], cur=currentChapter(i); if(!cur || !isBookTitle(cur.t)) return null;
+  const k=ch.indexOf(cur), chs=bookChapters(k); let x=-1; for(let q=0;q<chs.length;q++) if(chs[q].i<=i) x=q; if(x<0) return null;
+  let v=0; for(const z of chapterVerses(k,x)) if(z.i<=i) v=z.n;
+  return {b:cur.t.replace(/^Psalms$/,'Psalm'), c:chs[x].c, v};
+}
 function verseRef(s,e){
   const cs=currentChapter(s), ce=currentChapter(e); if(!cs) return '';
+  const A=bibleAt(s), Z=A&&bibleAt(e);
+  if(A && A.v){ const z= !Z||!Z.v? '' : Z.b!==A.b? `–${Z.b} ${Z.c}:${Z.v}` : Z.c!==A.c? `–${Z.c}:${Z.v}` : Z.v!==A.v? `–${Z.v}` : ''; return `${A.b} ${A.c}:${A.v}${z}`; }
   const v1=verseAt(s, cs.i), v2=verseAt(e, ce? ce.i : cs.i);
   if(!v1) return cs.t;
   if(ce && ce!==cs){ const short=ce.t.replace(/^.*?(\d+)$/,'$1'); return `${cs.t}:${v1}–${short}:${v2||1}`; }
@@ -1479,6 +1525,9 @@ function tocList(){
     return '<p class="note">This document has no chapter list. Search above, or use the progress bar to move around.</p>'+notes();
   }
   const cur=currentChapter(R.pos);
+  /* a Bible: tap a book for its chapter numbers, then a chapter for its verse numbers (Mick chose number grids, Dec 17) */
+  const bib=hasVerses() && !(sc>=0);
+  if(bib && R.tocGrid && R.tocGrid.id===R.meta.id && ch[R.tocGrid.k]) return gridHTML()+notes();
   /* a very long list (the Bible's 1,189 chapters) shows books first; tap a book to show its chapters */
   let rows=ch.map((c,k)=>k), kids=new Set(), open=-1;
   if(ch.length>150){
@@ -1487,16 +1536,47 @@ function tocList(){
     ch.forEach((c,k)=>{ if((c.d||0)===maxD){ const p=parentOf(k); if(p>=0) kids.add(p); } });
     const curK=ch.indexOf(cur);
     open = (R.tocOpen&&R.tocOpen.id===R.meta.id)? R.tocOpen.k : (curK>=0&&(cur.d||0)===maxD? parentOf(curK) : curK);
-    if(maxD>0) rows=rows.filter(k=>(ch[k].d||0)<maxD || parentOf(k)===open);
+    if(maxD>0) rows=rows.filter(k=>(ch[k].d||0)<maxD || (!bib && parentOf(k)===open));
   }
+  const isBk=k=>bib && bookChapters(k).length>0, curBk=bib? ch.findIndex((c,k)=>{ if(!isBookTitle(c.t)) return false; const [a,b]=tocSpan(k); return R.pos>=a && R.pos<b; }) : -1;
   rows=rows.filter(k=>inScope(ch[k].i));
   let h='', bj=0; const marks=wantBm? bm.filter(b=>inScope(b.i)) : [];
   while(bj<marks.length && rows.length && marks[bj].i<ch[rows[0]].i) h+=bmRow(marks[bj++]);
-  rows.forEach((k,x)=>{ const c=ch[k], par=kids.has(k), nextI= x+1<rows.length? ch[rows[x+1]].i : Infinity;
-    h+=`<button class="li${c===cur?' on':''}${k===open?' open':''}" type="button" data-act="${par?'tocx':'go'}" data-k="${k}" data-i="${c.i}" style="padding-left:${14+(c.d||0)*16}px"${par?` aria-expanded="${k===open}"`:''}><span class="grow">${par?(k===open?'▾ ':'▸ '):''}${esc(c.t)}</span><span class="small">${esc(placeLabel(c.i))}</span></button>`;
+  rows.forEach((k,x)=>{ const c=ch[k], bk=isBk(k), par=!bk && kids.has(k), nextI= x+1<rows.length? ch[rows[x+1]].i : Infinity;
+    h+=`<button class="li${c===cur||k===curBk?' on':''}${k===open&&!bib?' open':''}" type="button" data-act="${bk?'bk':par?'tocx':'go'}" data-k="${k}" data-i="${c.i}" style="padding-left:${14+(c.d||0)*16}px"${par?` aria-expanded="${k===open}"`:''}><span class="grow">${par?(k===open?'▾ ':'▸ '):''}${esc(c.t)}</span><span class="small">${esc(placeLabel(c.i))}</span></button>`;
     while(bj<marks.length && marks[bj].i<nextI) h+=bmRow(marks[bj++]); });
   while(bj<marks.length) h+=bmRow(marks[bj++]);
   return `<div class="list">${h}</div>`+notes();
+}
+/* ---------- a Bible's contents as number grids: book → chapters → verses ---------- */
+const isBookTitle=t=>{ const x=BK_KEY(t); return !!(BIBLE_BOOKS[x.replace(/^[1-3]/,'')] || /^(songofsolomon|songofsongs|canticles|psalms)$/.test(x)); };
+/* chapters of the book at contents row k: from the contents ("John 3", "Chapter 3"), else read from the text */
+function bookChapters(k){
+  const ch=R.meta.chapters||[]; if(!ch[k] || !isBookTitle(ch[k].t)) return [];
+  const C=R.gridC&&R.gridC.id===R.meta.id&&R.gridC.n===R.n? R.gridC : (R.gridC={id:R.meta.id, n:R.n});
+  if(C[k]) return C[k];
+  const [a,b]=tocSpan(k); let out=[];
+  for(const j of kidsOf(k)){ const m=/(\d{1,3})\s*$/.exec(ch[j].t); if(m) out.push({c:+m[1], i:ch[j].i}); }
+  if(out.length<2){ out=capChapters(a, b); if(!out.length) out=textChapters(R.text, a, b); }
+  out=out.filter(x=>x.i>=a && x.i<b);
+  out.forEach((x,q)=>{ x.e= q+1<out.length? out[q+1].i : b; });
+  return C[k]=out;
+}
+/* chapters opened by a bold "JOHN 3" / "PSALM 23" at the start of a paragraph (Crossway's ESV), counting up from 1 */
+function capChapters(a, b){ const out=[]; let next=1;
+  for(let k=a+1;k<b;k++){ if(+R.words[k]!==next || !chapOpen(k)) continue; out.push({c:next, i:k-1-(/^[1-3]$/.test(R.words[k-2]||'') && R.wf && (R.wf[k-2]&F_B)? 1:0)}); next++; }
+  return out.length>=1 && out[0].c===1? out : []; }
+function chapterVerses(k, x){ const c=bookChapters(k)[x]; if(!c) return []; if(!c.vs) c.vs=textVerses(R.text, c.i, c.e, c.c); return c.vs; }
+function gridHTML(){
+  const ch=R.meta.chapters, g=R.tocGrid, nm=ch[g.k].t, chs=bookChapters(g.k), name=nm.replace(/^Psalms$/,'Psalm');
+  const curX=chs.findIndex(c=>R.pos>=c.i && R.pos<c.e);
+  if(g.x==null){
+    return `<div class="gridhd"><button class="icon-btn" type="button" data-act="gback" aria-label="All books">${ICON.back}</button><b>${esc(nm)}</b></div>`
+      +`<div class="vgrid" data-k="${g.k}">${chs.map((c,x)=>`<button type="button" class="${x===curX?'on':''}" data-act="gch" data-x="${x}">${c.c}</button>`).join('')}</div>`;
+  }
+  const c=chs[g.x], vs=chapterVerses(g.k, g.x); let curV=-1; if(g.x===curX) vs.forEach((v,q)=>{ if(v.i<=R.pos) curV=q; });
+  return `<div class="gridhd"><button class="icon-btn" type="button" data-act="gback" aria-label="Chapters of ${esc(nm)}">${ICON.back}</button><b>${esc(name)} ${c.c}</b></div>`
+    +`<div class="vgrid v" data-k="${g.k}">${(vs.length?vs:[{n:1,i:c.i}]).map((v,q)=>`<button type="button" class="${q===curV?'on':''}" data-act="gv" data-q="${q}">${v.n}</button>`).join('')}</div>`;
 }
 function hlList(q,inScope,withHead){
   const hl=(R.meta.highlights||[]).slice().sort((a,b)=>a.s-b.s);
@@ -1545,6 +1625,7 @@ function tocPills(){ const v=LS.get('tocPills',null)||{}; return {toc:v.toc!==fa
 function openToc(tab, inPlace){
   if(R.mode==='speed' && R.playing) pause();
   if(R.tocFor!==R.meta.id){ R.tocFor=R.meta.id; R.tocQ=''; }
+  if(tab && !inPlace) R.tocGrid=null;
   if(tab==='marks') R.tocOn={toc:false,marks:true,notes:false};
   else if(tab==='hls') R.tocOn={toc:false,marks:false,notes:true};
   else if(tab||!R.tocOn) R.tocOn=tocPills();
@@ -1558,6 +1639,11 @@ function openToc(tab, inPlace){
     unscope:()=>{ R.tocScope=null; openToc(); },
     tocx:(b)=>{ const k=+b.dataset.k; const was=R.tocOpen&&R.tocOpen.id===R.meta.id&&R.tocOpen.k===k; R.tocOpen={id:R.meta.id, k: was? -1 : k}; $('#tocOut').innerHTML=tocList(); setTimeout(()=>{ const o=$('#sheet .li.open'); o&&o.scrollIntoView({block:'start'}); },40); },
     go:(b)=>{ closeSheet(); goTo(+b.dataset.i, true); },
+    bk:(b)=>{ R.tocGrid={id:R.meta.id, k:+b.dataset.k}; gridShow(1); },
+    gch:(b)=>{ R.tocGrid.x=+b.dataset.x; gridShow(1); },
+    gback:()=>{ if(R.tocGrid.x!=null){ R.tocGrid.x=null; gridShow(-1); } else { const k=R.tocGrid.k; R.tocGrid=null; gridShow(-1); const r=$('#tocOut .li[data-k="'+k+'"]'); r&&r.scrollIntoView({block:'center'}); } },
+    gv:(b)=>{ const g=R.tocGrid, vs=chapterVerses(g.k, g.x), q=+b.dataset.q, c=bookChapters(g.k)[g.x], v=vs[q]||{i:c.i}, e=vs[q+1]? vs[q+1].i : c.e;
+      R.tocGrid=null; closeSheet(); goTo(v.i, true).then(()=>flashFound(v.i, Math.min(60, Math.max(1,e-v.i)))); },
     res:(b)=>{ const i=+b.dataset.i, len=+b.dataset.l; closeSheet(); goTo(i,true).then(()=>flashFound(i,len)); },
     bmedit:(b)=>{ const x=R.meta.bookmarks[+b.dataset.k]; if(x) bmEdit(R.meta,x,()=>openToc()); },
     rmbm:(b)=>{ const bm=R.meta.bookmarks, k=+b.dataset.k, gone=bm[k]; bm.splice(k,1); bmChanged(); $('#tocOut').innerHTML=tocList();
@@ -1575,6 +1661,10 @@ function openToc(tab, inPlace){
   const sel=$('#tocScope'); if(sel){ sel.value=String(sc); sel.addEventListener('change',()=>{ const k=+sel.value; R.tocScope= k>=0? {id:R.meta.id,k} : null; openToc(); }); }
   if(tab && !inPlace && !R.tocQ && R.tocOn.toc) setTimeout(()=>{ const on=$('#sheet .li.on')||$('#sheet .li.open'); on&&on.scrollIntoView({block:'center'}); },30);
 }
+
+/* deeper (a book's chapters, a chapter's verses) slides in from the right; back slides in from the left */
+function gridShow(dir){ const o=$('#tocOut'); if(!o) return; o.innerHTML=tocList(); const sb=o.closest('.sheet-body'); if(sb) sb.scrollTop=0;
+  if(!reducedMotion()){ o.classList.remove('gin','gout'); void o.offsetWidth; o.classList.add(dir>0?'gin':'gout'); } }
 
 /* ---------- search ---------- */
 function buildSearchIndex(){
