@@ -546,7 +546,7 @@ body.bmdrag{touch-action:none}
 .bmli>.grow>span{min-width:0}
 .bmli .small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* a Bible's contents: number grids (book → chapters → verses) */
-.gridhd{display:flex;align-items:center;gap:4px;padding:8px 0 6px;margin-left:-8px}
+.gridhd{display:flex;align-items:center;gap:4px;padding:8px 0 6px 0;margin-left:-8px;position:sticky;top:0;z-index:2;background:var(--surface)}
 .gridhd b{font-size:1.08rem}
 .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:8px;padding:2px 0 18px}
 .vgrid button{font:inherit;font-weight:600;font-variant-numeric:tabular-nums;height:48px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;transition:background .12s,transform .12s}

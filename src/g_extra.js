@@ -1,9 +1,15 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.30.1';
+const APP_VERSION='2026.12.30.2';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.30.2', d:'Dec 30, 2026',
+    items:[
+      { k:'change', h:'A Bible opens on its parts', snip:'bibsec',
+        t:'Contents in a Bible now starts with front matter, Old Testament, New Testament and back matter. Tap one for its books, then chapter and verse as before.' }
+    ],
+    fixes:['Tapping a book far down the Bible’s list opens its chapters at chapter 1, not partway down.'] },
   { v:'2026.12.30.1', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'A quick look keeps your place', snip:'peek',
@@ -92,6 +98,11 @@ const TOUR_SNIPS={
   natjoin:()=>`<div class="snip" style="--snt:4s">
     <div class="sn-card"><div class="sn-row"><b>${ICON.speaker}</b><span></span></div>
       <div class="sn-wave"><i style="flex:5"></i><i style="flex:3"></i><i style="flex:6"></i><i style="flex:4"></i><span class="sn-head"></span></div>
+    </div>
+  </div>`,
+  bibsec:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card">
+      ${['Front matter','Old Testament','New Testament','Back matter'].map((t,x)=>x===2?`<span class="sn-btn sn-hit">${t}<i class="sn-tap"></i></span>`:`<span class="sn-btn">${t}</span>`).join('')}
     </div>
   </div>`,
   bibgrid:()=>`<div class="snip" style="--snt:4.4s">
