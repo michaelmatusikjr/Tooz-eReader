@@ -1,15 +1,19 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.30.6';
+const APP_VERSION='2026.12.30.8';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
-  { v:'2026.12.30.6', d:'Dec 30, 2026',
+  { v:'2026.12.30.8', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'Tap a Bible book’s name for its chapters', snip:'bookname',
         t:'In a Bible, the book’s name at the top opens its chapters. So does “JEREMIAH 3” in the ESV’s text. The ESV’s printed chapter lists are gone from the reading; they show when “Use pop-up navigation” is No.' }
     ],
     fixes:[] },
+  { v:'2026.12.30.7', d:'Dec 30, 2026', items:[],
+    fixes:['Opening another page of the eReader site can’t replace the app’s offline copy.'] },
+  { v:'2026.12.30.6', d:'Dec 30, 2026', items:[],
+    fixes:['Read aloud has its sound back: the new way of playing from 2026.12.30.4 is switched off. With the phone locked, live reading may still stop after a stretch.'] },
   { v:'2026.12.30.5', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'A book’s own links work', snip:'booklinks',

@@ -10,7 +10,7 @@ const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(x!==undefined?' '+JSON.stri
   const cors={'access-control-allow-origin':'*'};
   const mk=async(broken)=>{
     const ctx=await b.newContext({viewport:{width:393,height:852}, serviceWorkers:'block', hasTouch:true, isMobile:true});
-    await ctx.addInitScript(broken=>{ window.__toozKeepSample=true; window.__toozWelcome=true;
+    await ctx.addInitScript(broken=>{ window.__toozKeepSample=true; window.__toozWelcome=true; window.__toozStream=true;
       window.ManagedMediaSource= broken? class extends EventTarget{ static isTypeSupported(){ return true; } } : MediaSource;
       if(broken){ const o=URL.createObjectURL; URL.createObjectURL=x=>x instanceof ManagedMediaSource? 'blob:nothing' : o.call(URL,x); }
       /* every change of what the player plays, and every stop */

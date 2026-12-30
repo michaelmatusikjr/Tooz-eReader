@@ -4983,7 +4983,9 @@ async function natStateUI(){
    The speech goes in as uncompressed FLAC in fragmented MP4 (what Safari accepts there that needs no encoder).
    Without ManagedMediaSource, or if the stream doesn't start on a phone, natPlayNext (h_voice.js) plays clips as before. */
 const ST_TYPE='audio/mp4; codecs="fLaC"', ST_BS=576, ST_AHEAD=60;
-function stCan(){ try{ return !NAT.noStream && !!window.ManagedMediaSource && ManagedMediaSource.isTypeSupported(ST_TYPE); }catch(e){ return false; } }
+/* off since Dec 30: on Mick's iPhone it played without any sound. Tests turn it on. */
+const stOn=()=>!!window.__toozStream;
+function stCan(){ try{ return stOn() && !NAT.noStream && !!window.ManagedMediaSource && ManagedMediaSource.isTypeSupported(ST_TYPE); }catch(e){ return false; } }
 
 /* ---- FLAC frames and MP4 boxes ---- */
 const CRC8=new Uint8Array(256), CRC16=new Uint16Array(256);
@@ -5272,13 +5274,13 @@ function abPlayFrom(i, seq){
 }
 async function abJoin(i){
   const mf=abUsable(), id=R.meta.id, L=[]; let sum=0;
-  for(let p=abPartAt(i); p && sum<AB_JOIN_S && L.length<80 && (!L.length || p.sr===L[0].sr); p=abPartAt(p.j)){ L.push(p); sum+=p.dur; }
+  for(let p=abPartAt(i); p && sum<AB_JOIN_S && L.length<(stOn()?80:1) && (!L.length || p.sr===L[0].sr); p=abPartAt(p.j)){ L.push(p); sum+=p.dur; }
   const F=await Promise.all(L.map(p=>abFile(id,'p'+p.k+'.mp3').catch(()=>null)));
   if(!F[0]) return null;
   let n=F.findIndex(f=>!f||!f.size); if(n<0) n=F.length;
   const bps=L[0].sr>32000? 64000 : 48000, segs=[]; let t=0;
   for(let k=0;k<n;k++){ for(const g of L[k].segs) segs.push([g[0],g[1],g[2]+t,g[3],g[4]]); t+=F[k].size*8/bps; }
-  return n? {mf, i:L[0].i, j:L[n-1].j, segs, dur:t, blob:new Blob(F.slice(0,n),{type:'audio/mpeg'})} : null;
+  return n? {mf, i:L[0].i, j:L[n-1].j, segs, dur:t, blob:n===1? F[0] : new Blob(F.slice(0,n),{type:'audio/mpeg'})} : null;
 }
 async function abLoad(i, seq){
   let C=null; try{ C=await abJoin(i); }catch(e){}
@@ -5415,17 +5417,21 @@ async function shareFiles(fs){
 }
 
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.30.6';
+const APP_VERSION='2026.12.30.8';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
-  { v:'2026.12.30.6', d:'Dec 30, 2026',
+  { v:'2026.12.30.8', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'Tap a Bible book’s name for its chapters', snip:'bookname',
         t:'In a Bible, the book’s name at the top opens its chapters. So does “JEREMIAH 3” in the ESV’s text. The ESV’s printed chapter lists are gone from the reading; they show when “Use pop-up navigation” is No.' }
     ],
     fixes:[] },
+  { v:'2026.12.30.7', d:'Dec 30, 2026', items:[],
+    fixes:['Opening another page of the eReader site can’t replace the app’s offline copy.'] },
+  { v:'2026.12.30.6', d:'Dec 30, 2026', items:[],
+    fixes:['Read aloud has its sound back: the new way of playing from 2026.12.30.4 is switched off. With the phone locked, live reading may still stop after a stretch.'] },
   { v:'2026.12.30.5', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'A book’s own links work', snip:'booklinks',

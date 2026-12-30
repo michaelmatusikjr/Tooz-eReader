@@ -5,13 +5,22 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-30
 
-- **Mick: the chapter list should pop up from the book's name at the top, not be a page you read through (2026.12.30.6).**
+- **Mick: the chapter list should pop up from the book's name at the top, not be a page you read through (2026.12.30.8).**
   The ESV's "How to Use" page agrees: tapping the book's name where a chapter begins opens the chapters, with the way to other
   books; the printed list is for readers without pop-ups. Now the name at the top (controls shown or hidden, any Bible with
   chapters) and "JEREMIAH 3" in the text open the chapter grid alone, no search or pills; a chapter goes straight there (no
   verse step, unlike Contents). Claude's calls: with pop-ups on, the printed list is left out of pages, read aloud and
   Speed, and the title sits above chapter 1; with "Use pop-up navigation: No" the list shows and the name goes to it.
   Tapping a verse number, which also opens a menu in Crossway's design, was not added. Test: `links.js`; checked on his file.
+- **Mick, feel check: "It's all working now including when the phone is locked"** (after 2026.12.30.6: clips, stream off; he
+  didn't say for how long it was locked). So the stream isn't needed unless a long locked stretch turns out to stop. If it
+  does, have him run `books/sound-test.html` first; if it never does, delete that page, its .mp3 and `h_stream.js`' stream.
+- **Claude: a sound test page, `books/sound-test.html` (temporary).** Five ways of playing, each with its own number of beeps, to
+  find on Mick's iPhone why the stream was silent. One lead: his phone was in silent mode at 13:50. Delete it (and its .mp3)
+  when done. The service worker saved any page of the site as the app's own copy; fixed (2026.12.30.7).
+- **Mick: "Now I don't hear the playback at all when I play" (after 2026.12.30.4).** The stream and the joined chapters are
+  switched off (`stOn`, 2026.12.30.6); sound plays as clips and single parts again. Kept: eReader no longer stops read aloud on
+  lock. The cause of the silence isn't known yet. Don't switch the stream on again without a check on his iPhone first.
 - **Mick: the "Jeremiah 1 • Jeremiah 2 …" page that opens each ESV book is just plain text (2026.12.30.5).** They are the
   book's own links; import only kept note links. Now `text.links` keeps every link to a place in the book, for any EPUB
   (not in titles, not web links, not Crossway's script-only `.pop-link`). A tap goes there with the usual "‹ Back to …".
