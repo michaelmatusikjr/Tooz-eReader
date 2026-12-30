@@ -1,3 +1,4 @@
+// Mick, Dec 30: Contents starts with one more level: front matter, Old Testament, New Testament, back matter.
 // Mick, Dec 17: his Crossway ESV (1) read verse numbers aloud, (2) paused at every poetry line, (3) let him pick only the
 // book in Contents, (4) showed footnotes and cross references in the middle of the text. Cause of (4): every chapter file
 // ends with a hidden copy of its notes (<section class="hidden">) and the book's script-only menus (<div class="hide">),
@@ -85,8 +86,14 @@ async function epub(){
     ok(tag+'poetry lines read as one sentence', r.ck[3]==='block|PSALM 1. Blessed is the man who walks not in the counsel, nor stands in the way.', r.ck[3]);
     ok(tag+'chapters and verses for every book', JSON.stringify(r.chs)===JSON.stringify(['Genesis:12,9,7','Psalms:6,12','John:20,11,36']), r.chs);
   }
-  /* Contents: book → chapter grid → verse grid → lands on the verse */
+  /* Contents: part → book → chapter grid → verse grid → lands on the verse */
+  const rowsNow=()=>pg.$$eval('#tocOut .li .grow', x=>x.map(e=>e.textContent));
   await pg.evaluate(()=>openToc('toc')); await sleep(500);
+  let rw=await rowsNow(); ok('Contents opens on the testaments; parts with nothing in them are left out', JSON.stringify(rw)==='["Old Testament","New Testament"]', rw);
+  await pg.click('#tocOut [data-s=ot]'); await sleep(400);
+  rw=await rowsNow(); ok('Old Testament lists only its books', JSON.stringify(rw)==='["Genesis","Psalms"]', rw);
+  await pg.click('#tocOut [data-act=sback]'); await sleep(300); await pg.click('#tocOut [data-s=nt]'); await sleep(400);
+  rw=await rowsNow(); ok('back, then New Testament lists only its books', JSON.stringify(rw)==='["John"]', rw);
   await pg.click('#tocOut .li[data-act=bk]:has-text("John")'); await sleep(400);
   const nch=await pg.$$eval('#tocOut .vgrid button', x=>x.length);
   ok('John shows 3 chapter numbers', nch===3, nch);
@@ -96,9 +103,30 @@ async function epub(){
   await pg.click('#tocOut .vgrid button:text-is("16")'); await sleep(1200);
   const at=await pg.evaluate(()=>({w:R.words.slice(R.pos,R.pos+9).join(' '), ref:verseRef(R.pos,R.pos+1), sheet:!$('#sheet').hidden}));
   ok('tapping 16 goes to John 3:16', at.ref==='John 3:16' && /Words of John 3 verse 16/.test(at.w) && !at.sheet, at);
-  await pg.evaluate(()=>openToc('toc')); await sleep(800); await pg.click('#tocOut .li.on'); await pg.waitForSelector('#tocOut [data-act=gback]',{timeout:5000}).catch(()=>{});
+  await pg.evaluate(()=>openToc('toc')); await sleep(800);
+  ok('the part you are reading in is marked', await pg.$eval('#tocOut .li.on',x=>x.dataset.s)==='nt');
+  await pg.click('#tocOut .li.on'); await sleep(300); await pg.click('#tocOut .li.on'); await pg.waitForSelector('#tocOut [data-act=gback]',{timeout:5000}).catch(()=>{});
   await pg.click('#tocOut [data-act=gback]'); await sleep(300);
-  ok('back returns to the books', await pg.$$eval('#tocOut .li[data-act=bk]', x=>x.length)===3);
+  rw=await rowsNow(); ok('back returns to that part’s books', JSON.stringify(rw)==='["John"]', rw);
+  /* the ways other Bibles list their contents: extra pages around the books, testament lines, books named again at the back */
+  const sx=await pg.evaluate(()=>{ const ch0=R.meta.chapters, at=t=>ch0.find(c=>c.t===t).i, g=at('Genesis'), p=at('Psalms'), j=at('John');
+    const run=ch=>{ R.meta.chapters=ch; R.gridC=R.secC=null; const v=bibleSections(); return v&&v.map(x=>x.key+':'+ch.slice(x.k0,x.k1).filter((c,q)=>!x.skip.has(x.k0+q)).map(c=>c.t).join(',')).join(' | '); };
+    const o={
+      pages: run([{t:'Preface',i:0},{t:'Genesis',i:g},{t:'Psalms',i:p},{t:'John',i:j},{t:'Concordance',i:R.n-9}]),
+      heads: run([{t:'Title',i:0},{t:'Old Testament',i:g,d:0},{t:'Genesis',i:g,d:1},{t:'Psalms',i:p,d:1},{t:'The New Testament',i:j,d:0},{t:'John',i:j,d:1},{t:'Footnotes',i:R.n-9,d:0},{t:'Genesis',i:R.n-9,d:1},{t:'John',i:R.n-5,d:1}]),
+      ntOnly: run([{t:'Preface',i:0},{t:'John',i:j}]) };
+    R.meta.chapters=ch0; R.gridC=R.secC=null; return o; });
+  ok('pages before and after the books', sx.pages==='front:Preface | ot:Genesis,Psalms | nt:John | back:Concordance', sx.pages);
+  ok('testament lines and books named again', sx.heads==='front:Title | ot:Genesis,Psalms | nt:John | back:Footnotes,Genesis,John', sx.heads);
+  ok('a New Testament on its own keeps the plain list', sx.ntOnly===null, sx.ntOnly);
+  await pg.evaluate(()=>{ R.meta.bookmarks=[{i:R.meta.chapters.find(c=>c.t==='Psalms').i+3, t:Date.now()}]; openToc('toc'); }); await sleep(500);
+  const bmAt=()=>pg.$$eval('#tocOut .li', x=>x.map(e=>e.classList.contains('bmli')?'BM':e.querySelector('.grow').textContent).join());
+  ok('a bookmark shows under its testament', await bmAt()==='Old Testament,BM,New Testament', await bmAt());
+  await pg.click('#tocOut [data-s=ot]'); await sleep(300); ok('and under its book', await bmAt()==='Genesis,Psalms,BM', await bmAt());
+  /* a long part scrolls to the book you're in, with its back arrow still in reach; the next level starts at its top */
+  const far=await pg.evaluate(async()=>{ const o=$('#tocOut'); o.insertAdjacentHTML('beforeend','<div style="height:3000px"></div>'); o.scrollTop=900; await new Promise(r=>setTimeout(r,60));
+    const h=o.querySelector('.gridhd').getBoundingClientRect(), t=o.getBoundingClientRect(); const near=Math.abs(h.top-t.top)<2; o.querySelector('[data-act=bk]').click(); return {near, top:o.scrollTop}; });
+  ok('the back arrow stays while the list scrolls; chapters open at the top', far.near && far.top===0, far);
   ok('no page errors', !errs.length, errs);
   await b.close();
   console.log(fails? `${fails} FAILED` : 'ALL PASS'); process.exit(fails?1:0);

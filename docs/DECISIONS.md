@@ -5,6 +5,11 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-30
 
+- **Mick: one more, higher level in a Bible's Contents: front matter, Old Testament, New Testament, back matter
+  (2026.12.30.2).** `bibleSections` works it out from the book names, so it needs no testament lines in the file (the ESV has
+  none). Claude's calls: Contents always opens on this level with your part marked; a part with nothing in it is left out
+  (the KJV and WEB have no back matter); bookmarks show under their part, and again under their book; a Bible without both
+  testaments keeps the plain list; the search still covers everything. Test: `esvread.js`.
 - **Mick: fix all 18 flaws from the review of 2026.12.17.2, plus A (Undo for a removed highlight) and B ("Already in your
   library") (2026.12.30.1).** Test: `flaws.js`, numbered like the review.
 - **Mick: a quick look moves your place only once you read on** (over asking on leaving). `goTo(i, jump, peek)` sets

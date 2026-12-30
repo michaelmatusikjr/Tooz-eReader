@@ -1590,18 +1590,51 @@ function tocList(){
     open = (R.tocOpen&&R.tocOpen.id===R.meta.id)? R.tocOpen.k : (curK>=0&&(cur.d||0)===maxD? parentOf(curK) : curK);
     if(maxD>0) rows=rows.filter(k=>(ch[k].d||0)<maxD || (!bib && parentOf(k)===open));
   }
+  /* a Bible opens on its parts: front matter, Old Testament, New Testament, back matter; tap one for what's in it */
+  const secs=bib? bibleSections() : null, sec=secs && R.tocSec&&R.tocSec.id===R.meta.id? secs.find(x=>x.key===R.tocSec.key) : null;
+  let from=lo, to=hi, head='', deep=0;
+  if(sec){ from=sec.a; to=sec.b; rows=rows.filter(k=>k>=sec.k0 && k<sec.k1 && !sec.skip.has(k)); deep=Math.min(...rows.map(k=>ch[k].d||0));
+    head=`<div class="gridhd"><button class="icon-btn" type="button" data-act="sback" aria-label="All parts of this Bible">${ICON.back}</button><b>${sec.t}</b></div>`; }
   const isBk=k=>bib && bookChapters(k).length>0, curBk=bib? ch.findIndex((c,k)=>{ if(!isBookTitle(c.t)) return false; const [a,b]=tocSpan(k); return R.pos>=a && R.pos<b; }) : -1;
   rows=rows.filter(k=>inScope(ch[k].i));
-  let h='', bj=0; const marks=wantBm? bm.filter(b=>inScope(b.i)) : [];
+  let h='', bj=0; const marks=wantBm? bm.filter(b=>b.i>=from && b.i<to) : [];
+  if(secs && !sec){
+    for(const x of secs){ h+=`<button class="li${R.pos>=x.a&&R.pos<x.b?' on':''}" type="button" data-act="sec" data-s="${x.key}" style="padding-left:14px"><span class="grow">${x.t}</span><span class="small">${esc(placeLabel(x.a))}</span></button>`;
+      while(bj<marks.length && marks[bj].i<x.b) h+=bmRow(marks[bj++]); }
+    return `<div class="list">${h}</div>`+notes();
+  }
   while(bj<marks.length && rows.length && marks[bj].i<ch[rows[0]].i) h+=bmRow(marks[bj++]);
   rows.forEach((k,x)=>{ const c=ch[k], bk=isBk(k), par=!bk && kids.has(k), nextI= x+1<rows.length? ch[rows[x+1]].i : Infinity;
-    h+=`<button class="li${c===cur||k===curBk?' on':''}${k===open&&!bib?' open':''}" type="button" data-act="${bk?'bk':par?'tocx':'go'}" data-k="${k}" data-i="${c.i}" style="padding-left:${14+(c.d||0)*16}px"${par?` aria-expanded="${k===open}"`:''}><span class="grow">${par?(k===open?'▾ ':'▸ '):''}${esc(c.t)}</span><span class="small">${esc(placeLabel(c.i))}</span></button>`;
+    h+=`<button class="li${c===cur||k===curBk?' on':''}${k===open&&!bib?' open':''}" type="button" data-act="${bk?'bk':par?'tocx':'go'}" data-k="${k}" data-i="${c.i}" style="padding-left:${14+((c.d||0)-deep)*16}px"${par?` aria-expanded="${k===open}"`:''}><span class="grow">${par?(k===open?'▾ ':'▸ '):''}${esc(c.t)}</span><span class="small">${esc(placeLabel(c.i))}</span></button>`;
     while(bj<marks.length && marks[bj].i<nextI) h+=bmRow(marks[bj++]); });
   while(bj<marks.length) h+=bmRow(marks[bj++]);
-  return `<div class="list">${h}</div>`+notes();
+  return head+`<div class="list">${h}</div>`+notes();
 }
-/* ---------- a Bible's contents as number grids: book → chapters → verses ---------- */
+/* ---------- a Bible's contents: its parts → books → chapters → verses (the last two as number grids) ---------- */
 const isBookTitle=t=>{ const x=BK_KEY(t); return !!(BIBLE_BOOKS[x.replace(/^[1-3]/,'')] || /^(songofsolomon|songofsongs|canticles|psalms)$/.test(x)); };
+const NT_BOOKS=new Set('Matthew Mark Luke John Acts Romans Corinthians Galatians Ephesians Philippians Colossians Thessalonians Timothy Titus Philemon Hebrews James Peter Jude Revelation'.split(' '));
+/* 'ot', 'nt' or '' for a contents title */
+const testamentOf=t=>!isBookTitle(t)? '' : NT_BOOKS.has(BIBLE_BOOKS[BK_KEY(t).replace(/^[1-3]/,'')])? 'nt' : 'ot';
+/* the parts of a Bible: contents rows k0–k1, words a–b. null unless it has Old Testament books followed by New Testament
+   ones. The contents' own "Old Testament" line is left out (skip) unless it leads to a page of its own. Books named again
+   after the New Testament (footnotes, a concordance sorted by book) are back matter. */
+function bibleSections(){
+  const ch=R.meta.chapters||[]; if(R.secC&&R.secC.id===R.meta.id&&R.secC.n===R.n&&R.secC.ch===ch) return R.secC.v;
+  const find=(w,from)=>{ for(let k=from;k<ch.length;k++) if(testamentOf(ch[k].t)===w && bookChapters(k).length) return k; return -1; };
+  const make=()=>{
+    const ot=find('ot',0), nt=ot<0? -1 : find('nt',ot+1); if(nt<0) return null;
+    const skip=new Set(), start=(k,re)=>{ const h=k-1; if(h<0 || !re.test(ch[h].t.trim())) return k; if(ch[h].i===ch[k].i) skip.add(h); return h; };
+    const o0=start(ot,/^(the )?old testament$/i), n0=start(nt,/^(the )?new testament$/i);
+    let last=nt; const seen=new Set();
+    for(let k=nt;k<ch.length;k++){ const w=testamentOf(ch[k].t); if(!w) continue; const key=BK_KEY(ch[k].t); if(w==='ot' || seen.has(key)) break; seen.add(key); last=k; }
+    let end=last+1; while(end<ch.length && (ch[end].d||0)>(ch[last].d||0)) end++;
+    const at=k=>k<ch.length? ch[k].i : R.n;
+    return [{key:'front',t:'Front matter',k0:0,k1:o0,a:0,b:at(o0)}, {key:'ot',t:'Old Testament',k0:o0,k1:n0,a:at(o0),b:at(n0)},
+      {key:'nt',t:'New Testament',k0:n0,k1:end,a:at(n0),b:at(end)}, {key:'back',t:'Back matter',k0:end,k1:ch.length,a:at(end),b:R.n}]
+      .filter(x=>x.k1>x.k0).map(x=>({...x, skip}));
+  };
+  const v=make(); R.secC={id:R.meta.id, n:R.n, ch, v}; return v;
+}
 /* chapters of the book at contents row k: from the contents ("John 3", "Chapter 3"), else read from the text */
 function bookChapters(k){
   const ch=R.meta.chapters||[]; if(!ch[k] || !isBookTitle(ch[k].t)) return [];
@@ -1682,7 +1715,7 @@ function tocPills(){ const v=LS.get('tocPills',null)||{}; return {toc:v.toc!==fa
 function openToc(tab, inPlace){
   if(R.mode==='speed' && R.playing) pause();
   if(R.tocFor!==R.meta.id){ R.tocFor=R.meta.id; R.tocQ=''; }
-  if(tab && !inPlace) R.tocGrid=null;
+  if(tab && !inPlace) R.tocGrid=R.tocSec=null;
   if(tab==='marks') R.tocOn={toc:false,marks:true,notes:false};
   else if(tab==='hls') R.tocOn={toc:false,marks:false,notes:true};
   else if(tab||!R.tocOn) R.tocOn=tocPills();
@@ -1696,6 +1729,8 @@ function openToc(tab, inPlace){
     unscope:()=>{ R.tocScope=null; openToc(); },
     tocx:(b)=>{ const k=+b.dataset.k; const was=R.tocOpen&&R.tocOpen.id===R.meta.id&&R.tocOpen.k===k; R.tocOpen={id:R.meta.id, k: was? -1 : k}; $('#tocOut').innerHTML=tocList(); setTimeout(()=>{ const o=$('#sheet .li.open'); o&&o.scrollIntoView({block:'start'}); },40); },
     go:(b)=>{ closeSheet(); goTo(+b.dataset.i, true, !!b.dataset.peek); },
+    sec:(b)=>{ R.tocSec={id:R.meta.id, key:b.dataset.s}; gridShow(1); const r=$('#tocOut .li.on'); r&&r.scrollIntoView({block:'center'}); },
+    sback:()=>{ R.tocSec=null; gridShow(-1); },
     bk:(b)=>{ R.tocGrid={id:R.meta.id, k:+b.dataset.k}; gridShow(1); },
     gch:(b)=>{ R.tocGrid.x=+b.dataset.x; gridShow(1); },
     gback:()=>{ if(R.tocGrid.x!=null){ R.tocGrid.x=null; gridShow(-1); } else { const k=R.tocGrid.k; R.tocGrid=null; gridShow(-1); const r=$('#tocOut .li[data-k="'+k+'"]'); r&&r.scrollIntoView({block:'center'}); } },
@@ -1720,7 +1755,7 @@ function openToc(tab, inPlace){
 }
 
 /* deeper (a book's chapters, a chapter's verses) slides in from the right; back slides in from the left */
-function gridShow(dir){ const o=$('#tocOut'); if(!o) return; o.innerHTML=tocList(); const sb=o.closest('.sheet-body'); if(sb) sb.scrollTop=0;
+function gridShow(dir){ const o=$('#tocOut'); if(!o) return; o.innerHTML=tocList(); o.scrollTop=0;
   if(!reducedMotion()){ o.classList.remove('gin','gout'); void o.offsetWidth; o.classList.add(dir>0?'gin':'gout'); } }
 
 /* ---------- search ---------- */
