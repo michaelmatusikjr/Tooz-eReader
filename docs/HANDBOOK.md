@@ -32,6 +32,7 @@ whole.**
 | Listen offline | `j_audiobook.js` | `AB`, `abStart`, `abPlayFrom`, `abJoin` (parts played as one file), `abShareSheet` |
 | Where you were (ghost drop, same book); return link (other book) | `e_reader.js`, `k_blob.js` | `setBack`, `showGhost`, `Drop.ghost`, `#dropGhost`; `jumpDoc`, `RT`, `showReturnLink`, `endReturnLink`, `returnBack`, `#rCrumb`, `.crumbing` |
 | A book's own preference switches (Crossway ESV) | `c_js1.js` import → `text.marks` {woc,xr,fn,vn: word ranges} (`bp.nav` false = notes open in the book: `openFootnote`/`openRefPeek` → `goFlash`), `text.acts` [[s,e,'crossrefs.hide']]; `e_reader.js` `loadMarks`, `R.mk`, `R.acts`, `tapBookPref`, per-book `meta.bp`; older copies repaired on open by `oldPrefs` (switches found by wording, marks from flags; no red letters); CSS `#v-reader.bp-no*` | 
+| A book's own links (contents page, chapter lists) | `c_js1.js` `ctx.links`, `resolveLinks` → `text.links` [[a,b,target]]; `e_reader.js` `loadLinks`, `oldLinks` (copies added before), `R.links`, `w.lk` |
 | Scroll mode keeps a jump's word on screen while things settle | `e_reader.js` `scSettle` (called from `scShow`); lands below the back toast (`scGap`) |
 | Where you were: "‹ Back to …" toast (replaced the hollow drop) | `e_reader.js` `setBack`, `showBackToast`, `clearBack`, `ghostBack`; re-shown in `setChrome`; swipe → `R.backGone` (`f_js3.js` toast swipe) |
 | Verses tinted after Read it in context | `R.flash` {s,e} set in the peek's ctx handler, drawn in `decorate`, cleared by `clearFlash`/`openDoc`/closing |

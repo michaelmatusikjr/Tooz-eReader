@@ -234,6 +234,8 @@ details.yr{margin-top:10px}
 #v-reader.bp-nowoc .book w.woc{color:inherit}
 #v-reader.bp-noxr .book w.xr,#v-reader.bp-nofn .book w.fnm,#v-reader.bp-novn .book w.vn{display:none}
 .book w.pa{color:var(--page-link);cursor:pointer}
+.book w.lk{color:var(--page-link);cursor:pointer}
+.book w.lk.nw{white-space:nowrap;-webkit-hyphens:manual;hyphens:manual}   /* a short link stays on one line */
 .book w.pa.on{color:var(--page-ink);font-weight:700}
 .book w.sref{text-decoration:underline dotted;text-decoration-color:color-mix(in srgb,var(--page-link) 70%,transparent);text-underline-offset:3px;cursor:pointer}
 .peek{font-family:var(--bfont);font-size:1.05rem;line-height:1.55;overflow-wrap:anywhere}
@@ -1142,7 +1144,7 @@ function indentLevel(n, tag){
   return lv;
 }
 const INLINE_FLAG={em:F_I,i:F_I,cite:F_I,dfn:F_I,var:F_I,strong:F_B,b:F_B,code:F_C,kbd:F_C,samp:F_C,tt:F_C,sup:F_P,sub:F_S,u:F_U,ins:F_U};
-function newCtx(withAnchors){ return {words:[], ends:[], blocks:[], wf:[], notes:[], breaks:[], marks:{}, acts:[], anchors:withAnchors?{}:null, firstHeading:withAnchors?{}:null, images:withAnchors?[]:null}; }
+function newCtx(withAnchors){ return {words:[], ends:[], blocks:[], wf:[], notes:[], breaks:[], marks:{}, acts:[], links:[], anchors:withAnchors?{}:null, firstHeading:withAnchors?{}:null, images:withAnchors?[]:null}; }
 /* Some books mark section titles as ordinary paragraphs and make them look like headings with their stylesheet.
    Read the stylesheet for classes that look like headings (bold, larger, centred, or named head/title), and classes that are bold. */
 function cssClasses(css){
@@ -1225,7 +1227,7 @@ function walkHTML(root, ctx, path){
     /* marked runs (words of Christ, cross-reference letters, verse numbers, preference links) → word ranges */
     for(const pm of pend){ const mb=pm.b==null? buf.length : pm.b; let lo=-1, hi=-1;
       for(const [a,b,w] of pieces) if(a<mb && b>pm.a){ if(lo<0) lo=w; hi=w+1; }
-      if(lo>=0){ if(pm.act) ctx.acts.push([lo,hi,pm.act]); else { const L=ctx.marks[pm.k]||(ctx.marks[pm.k]=[]); const z=L[L.length-1]; if(z && z[1]===lo) z[1]=hi; else L.push([lo,hi]); } } }
+      if(lo>=0){ if(pm.lk) ctx.links.push([lo,hi,pm.lk]); else if(pm.act) ctx.acts.push([lo,hi,pm.act]); else { const L=ctx.marks[pm.k]||(ctx.marks[pm.k]=[]); const z=L[L.length-1]; if(z && z[1]===lo) z[1]=hi; else L.push([lo,hi]); } } }
     closeMarks();
     buf=''; segs=[];
     if(ctx.words.length>s){ ctx.ends.push(ctx.words.length-1); if(rich){ const b={s, e:ctx.words.length, t:curType()}; if(quote) b.q=1; if(hLeft && /^h/.test(b.t)) b.l=1; if(ctx.gap){ b.g=1; ctx.gap=false; }
@@ -1274,7 +1276,7 @@ function walkHTML(root, ctx, path){
       const il=indentLevel(n, tag); if(il){ myInd=il; ind=Math.min(3,ind+il); }
       if(MATH_TOK.has(tag)){ myMath=true; addText(' '); }
     }
-    const saveFlags=flags; let isNote=false, ptag=tag, left=false, myMark=null;
+    const saveFlags=flags; let isNote=false, ptag=tag, left=false, myMark=null, myLink=null;
     if(rich && (tag==='p'||tag==='div') && !stack.some(x=>/^h[1-6]$/.test(x))){
       const hd=headingOf(n, ctx); if(hd){ ptag=hd.tag; left=!hd.center; }
     }
@@ -1297,6 +1299,12 @@ function walkHTML(root, ctx, path){
           const full=href.startsWith('#')? path+href : resolvePath(dirOf(path), href);
           ctx.notes.push({at:ctx.words.length, buf:buf, full});
         }
+        /* any other link to a place in this book (its contents page, a list of chapters, "see chapter 4"). Not in titles,
+           which often link back to the contents, and not a Bible's script-only pop-ups (.pop-link) */
+        else if(href && !/^[a-z][a-z0-9+.-]*:/i.test(href) && !/ pop-link /.test(' '+(n.getAttribute('class')||'')+' ') && !stack.some(x=>/^h[1-6]$/.test(x))){
+          const full=href.startsWith('#')? path+href : resolvePath(dirOf(path), href);
+          if(full!==path){ myLink={lk:full, a:buf.length, b:null}; pend.push(myLink); }
+        }
       }
       if(tag==='blockquote') quote++;
       stack.push(ptag); if(left) hLeft++;
@@ -1304,7 +1312,7 @@ function walkHTML(root, ctx, path){
     for(let c=n.firstChild;c;c=c.nextSibling) visit(c);
     if(rich){ if(myList){ lists.pop(); pendLabel=null; } if(myInd) ind=Math.max(0,ind-myInd); if(myMath) addText(' '); }
     if(isB) flush(); /* before leaving the element, so the paragraph keeps its type */
-    if(rich){ stack.pop(); if(left) hLeft--; if(tag==='blockquote') quote--; flags=saveFlags; if(myMark) myMark.b=buf.length; }
+    if(rich){ stack.pop(); if(left) hLeft--; if(tag==='blockquote') quote--; flags=saveFlags; if(myMark) myMark.b=buf.length; if(myLink) myLink.b=buf.length; }
   };
   visit(root); flush();
 }
@@ -1319,6 +1327,10 @@ function resolveNotes(ctx, lookup){
     if(i<ctx.words.length && t!==undefined && t!==i) out.push([i,t]);
   }
   return out;
+}
+/* links to other places in the book: [first word, after the last word, where it goes] */
+function resolveLinks(ctx, lookup){
+  const out=[]; for(const [a,b,full] of ctx.links){ const t=lookup(full); if(t!==undefined && t<ctx.words.length && !(t>=a && t<b)) out.push([a,b,t]); } return out;
 }
 /* books imported before formatting was kept: rebuild simple paragraphs (and headings from the chapter list) */
 function deriveBlocks(text, chapters){
@@ -1452,7 +1464,7 @@ async function parseEpub(buf, fname, onP){
   if(!chapters.length){ fileStarts.forEach((f,k)=>{ if(k===0||f.i!==fileStarts[k-1].i) chapters.push({t:ctx.firstHeading[f.path]||('Section '+(chapters.length+1)), i:f.i, d:0}); }); }
   { const n=ctx.words.length; if(ctx.images.some(im=>im.i>=n)) for(const c of chapters) if(c.i===n) c.i=n-1; }   /* a last chapter that is only a picture still gets its entry */
   chapters=chapters.filter(c=>c.i<ctx.words.length).sort((a,b)=>a.i-b.i);
-  const notes=resolveNotes(ctx, lookup);
+  const notes=resolveNotes(ctx, lookup), links=resolveLinks(ctx, lookup);
   /* images: each picture file once (kept as a Blob, not text), plus every place it appears */
   const typeByHref={}; for(const k in items) typeByHref[items[k].href]=items[k].type;
   const imgFiles=[], fidx={}, at=[]; let missing=0, n=0;
@@ -1470,7 +1482,7 @@ async function parseEpub(buf, fname, onP){
   P('Looking for the book’s font…', 92);
   let font=null; try{ font=await epubFont(items, read, files, encSet); }catch(e){ font=null; }
   const secs=[...new Set(fileStarts.map(f=>f.i))].filter(i=>i>0&&i<ctx.words.length);
-  return {title, author, category, subjects, lang, kind:'epub', words:ctx.words, ends:ctx.ends, chapters, blocks:ctx.blocks, wf:ctx.wf, notes, breaks:ctx.breaks, secs, font, marks:Object.keys(ctx.marks).length?ctx.marks:null, acts:ctx.acts.length?ctx.acts:null, images: at.length?{files:imgFiles, at}:null, imagesMissing:missing};
+  return {title, author, category, subjects, lang, kind:'epub', words:ctx.words, ends:ctx.ends, chapters, blocks:ctx.blocks, wf:ctx.wf, notes, links, breaks:ctx.breaks, secs, font, marks:Object.keys(ctx.marks).length?ctx.marks:null, acts:ctx.acts.length?ctx.acts:null, images: at.length?{files:imgFiles, at}:null, imagesMissing:missing};
 }
 /* the font the book's own stylesheet uses for body text, if it ships one */
 async function epubFont(items, read, files, encSet){
@@ -1784,7 +1796,7 @@ let LIB=[];
 async function addDoc(d){
   if(!d.words.length) throw new Error('There’s no text to read.');
   const id='d'+uid();
-  const text={id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null};
+  const text={id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, links:d.links||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null};
   await Store.put('texts',text);
   const now=Date.now();
   const meta={id, title:d.title||'Untitled', kind:d.kind, source:d.source||null, count:d.words.length, pos:0, added:now, lastRead:0, mod:now, chapters:d.chapters||[], bookmarks:[], highlights:[], author:(d.author||'').trim(), tags:[], subjects:(d.subjects||[]).slice(0,20), finished:false, imageCount:d.images?d.images.at.length:0};
@@ -2322,6 +2334,7 @@ function blockHTML(blk,s,e,cont){
     if(R.back && R.back.has(k) && !(f&F_N)) c+=' nb';
     const mk=R.mk? R.mk[k] : 0; if(mk){ if(mk&1)c+=' woc'; if(mk&2)c+=' xr'; if(mk&4)c+=' fnm'; if(mk&8)c+=' vn'; }
     if(R.acts && R.acts.has(k)) c+=' pa'+(prefOn(R.acts.get(k))?' on':'');
+    else if(R.links.has(k) && !(f&F_N) && !(R.back && R.back.has(k))) c+=' lk'+(R.links.get(k).nw?' nw':'');
     const sp=(k<e-1 && !(wf && (wf[k+1]&F_GLUE)))?' ':'';
     /* a dash at the end of a word sits just outside the word, so a highlight can stop before it */
     const dm=(f&(F_C|F_N|F_P|F_S))?null:/^(.*[^—–\-\s])((?:[—–]|-{2,})["”’)\]]*)$/.exec(W[k]);
@@ -2695,6 +2708,7 @@ function readerTap(e){
   if(w && w.classList.contains('pa')){ tapBookPref(idxOf(w)); return; }
   if(w && w.classList.contains('n')){ openFootnote(idxOf(w)); return; }
   if(w && w.classList.contains('sref')){ openRefPeek(idxOf(w)); return; }
+  if(w && w.classList.contains('lk')){ const l=R.links.get(idxOf(w)); if(l){ goTo(l.t, true); return; } }
   if(w && /\bhl[1-4]\b/.test(w.className)){ const h=hlAt(idxOf(w)); if(h){ openHlMenu(h); return; } }
   if(R.mode==='pages'){
     const r=pgView.getBoundingClientRect(); const x=(e.clientX-r.left)/r.width, y=(e.clientY-r.top)/r.height;
@@ -3079,6 +3093,7 @@ function remapWords(text, meta, words, wf, WF, M, MI, flag){
   if(text.notes) text.notes=text.notes.map(([a,b])=>[M(a),M(b)]);
   if(text.breaks) text.breaks=text.breaks.map(M);
   if(text.marks) for(const k in text.marks) text.marks[k]=text.marks[k].map(([a,b])=>[M(a),MI(b-1)+1]);
+  if(text.links) text.links=text.links.map(([a,b,t])=>[M(a),MI(b-1)+1,M(t)]);
   if(text.acts) text.acts=text.acts.map(([a,b,x])=>[M(a),MI(b-1)+1,x]);
   if(text.secs) text.secs=text.secs.map(M);
   if(text.images && text.images.at) text.images.at=text.images.at.map(a=>Object.assign({},a,{i:M(a.i)}));
@@ -3143,6 +3158,7 @@ function hiddenCopiesText(text, meta){
   if(text.ends) text.ends=text.ends.filter(k=>!del[k]);
   if(text.notes) text.notes=text.notes.filter(([a,b])=>!del[a] && !del[b]);
   if(text.marks) for(const k in text.marks) text.marks[k]=text.marks[k].filter(([a,b])=>{ for(let q=a;q<b;q++) if(!del[q]) return true; return false; });
+  if(text.links) text.links=text.links.filter(([a,b,t])=>!del[a] && !del[t]);
   if(text.acts) text.acts=text.acts.filter(([a])=>!del[a]);
   remapWords(text, meta, words, wf, WF, M, M, 'hidCopiesPos');
   return true;
@@ -3181,7 +3197,7 @@ async function openDoc(id){
   R.n=text.words.length; R.ends=new Set(text.ends);
   R.wf=(text.wf && text.wf.length===R.n)? text.wf : null;
   R.blocks=deriveBlocks(text, meta.chapters);
-  R.notes=new Map(text.notes||[]); R.breaks=new Set(text.breaks||[]); buildBacklinks(); loadMarks(text);
+  R.notes=new Map(text.notes||[]); R.breaks=new Set(text.breaks||[]); buildBacklinks(); loadMarks(text); R.links=new Map();
   if(!Array.isArray(meta.highlights)) meta.highlights=[]; if(!Array.isArray(meta.bookmarks)) meta.bookmarks=[];
   (R.imgUrls||[]).forEach(u=>{ if(u&&u.startsWith('blob:')) try{ URL.revokeObjectURL(u); }catch(e){} });
   R.imgUrls=[]; R.imgList=[]; R.imgAt=new Map(); R.imgBefore=new Map(); R.imgAfter=new Map(); R.imgEnd=[];
@@ -3195,6 +3211,7 @@ async function openDoc(id){
     });
   }
   buildSections(); R.sIdx=null; clearBack(); R.flash=null; goalRing(); diffCache={s:-1,e:-1,f:1};
+  loadLinks(text);
   R.peek=null; R.justFin=false; setBookEnd();
   R.pos=clamp(meta.finished && meta.pos>=0.98*(docEnd(meta)-1)? 0 : meta.pos,0,R.n-1);   /* a finished book stays finished; it opens at the start, or where a re-read got to */
   R.tear=LS.get('tear.'+meta.id,null); if(R.tear!=null && !(R.tear>0 && R.tear<R.n)) R.tear=null;
@@ -3527,6 +3544,43 @@ function oldPrefs(){
   if(!R.mk && R.wf){ R.mk=new Uint8Array(R.n);
     for(const [k] of R.notes){ const w=R.words[k]; if(/^[a-z]{1,2}$/.test(w)) R.mk[k]|=MK_BIT.xr; else if(/^\[\d{1,3}\]$/.test(w)) R.mk[k]|=MK_BIT.fn; }
     for(let k=0;k<R.n;k++) if((R.wf[k]&F_P) && /^\d{1,3}$/.test(R.words[k])) R.mk[k]|=MK_BIT.vn; }
+}
+/* ---------- links inside a book ----------
+   A book's own links to its other pages: its contents page, the "Jeremiah 1 • Jeremiah 2" list that opens each book of the
+   ESV, "(return to table of contents)". A tap goes there; "‹ Back to …" returns. R.links: word → {t: where it goes, nw}. */
+function loadLinks(text){
+  R.links=new Map(); scanRefs();
+  next: for(const [a,b,t] of text.links||oldLinks()){
+    for(let i=a;i<b;i++) if(R.refMap.has(i)) continue next;   /* a Bible reference opens its verses on a card instead */
+    const nw=b-a<=4 && R.words.slice(a,b).join(' ').length<=24, l={t, nw}; for(let i=a;i<b&&i<R.n;i++) R.links.set(i,l); }
+}
+/* a book added before links were kept: find the printed contents page and a Bible's chapter lists by their wording */
+function oldLinks(){
+  const out=[], ch=R.meta.chapters||[], B=R.blocks||[], key=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const said=b=>b.e-b.s>30? '' : R.words.slice(b.s,b.e).join(' ');
+  let toc=-1, heads=null;
+  for(let k=0;k<B.length && k<3000 && toc<0;k++){ if(!/^h/.test(B[k].t) || !/(^| )contents$/.test(key(said(B[k])))) continue;
+    const got=[]; let last=B[k].s, miss=0;
+    for(let j=k+1;j<B.length && miss<12;j++){ if(ch.some(c=>c.i===B[j].s)) break; if(/^h/.test(B[j].t)) continue;
+      const t=key(said(B[j])); if(!t){ miss++; continue; }
+      /* a chapter of that name, else a title in the text that is or starts with it ("Preface": "Preface to the …") */
+      heads=heads||B.filter(b=>/^h/.test(b.t)).map(b=>({i:b.s, t:key(said(b))}));
+      const c=ch.find(c=>c.i>last && key(c.t)===t) || ch.find(c=>key(c.t)===t && !(c.i>=B[k].s && c.i<=B[j].s)) || heads.find(h=>h.i>B[j].s && h.t===t) || heads.find(h=>h.i>B[j].s && h.t.startsWith(t+' '));
+      if(!c){ miss++; continue; }
+      miss=0; if(c.i>last && ch.includes(c)) last=c.i; got.push([B[j].s,B[j].e,c.i]); }
+    if(got.length>=3){ toc=B[k].s; out.push(...got); } }
+  if(!bibleSections()) return out;
+  ch.forEach((c,k)=>{ if(!isBookTitle(c.t)) return;
+    const name=key(c.t.replace(/^Psalms$/,'Psalm')); let chs=null;
+    for(let q=blockAt(c.i), end=q+4; q<end && q<B.length; q++){ const b=B[q]; if(/^h/.test(b.t)) continue;
+      if(toc>=0 && key(said(b))==='return to table of contents'){ out.push([b.s,b.e,toc]); continue; }
+      /* "Jeremiah 1 • Jeremiah 2 • …", or just "Obadiah" */
+      const it=[]; let s=b.s; for(let i=b.s;i<=b.e;i++) if(i===b.e || R.words[i]==='•'){ it.push([s,i]); s=i+1; }
+      if(!it.every(([x,y],n)=>{ const w=key(R.words.slice(x,y).join(' ')); return w===name+' '+(n+1) || (it.length===1 && w===name); })) continue;
+      chs=chs||bookChapters(k); if(chs.length===it.length) it.forEach(([x,y],n)=>{ let t=blockAt(chs[n].i); if(B[t].s<chs[n].i-3){ out.push([x,y,chs[n].i]); return; }   /* John 8 starts inside a paragraph */
+        while(/^h/.test(B[t-1].t) && t-1>q) t--;   /* from the section title above the chapter */
+        out.push([x,y,B[t].s]); }); break; } });
+  return out;
 }
 function bookPrefs(){ return Object.assign({woc:true, xr:true, fn:true, vn:true, nav:true}, (R.meta&&R.meta.bp)||{}); }
 function applyBookPrefs(){ const p=bookPrefs(), v=$('#v-reader'); for(const k of ['woc','xr','fn','vn']) v.classList.toggle('bp-no'+k, !p[k]); }
@@ -5309,11 +5363,17 @@ async function shareFiles(fs){
 }
 
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.30.4';
+const APP_VERSION='2026.12.30.5';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.30.5', d:'Dec 30, 2026',
+    items:[
+      { k:'change', h:'A book’s own links work', snip:'booklinks',
+        t:'The chapter list that opens each book of the ESV, “return to table of contents”, and printed contents pages in any book can be tapped. “‹ Back to …” returns.' }
+    ],
+    fixes:[] },
   { v:'2026.12.30.4', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'Lock the phone, keep listening', snip:'lockplay',
@@ -5432,6 +5492,12 @@ const TOUR_SNIPS={
   popno:()=>`<div class="snip" style="--snt:4.4s">
     <div class="sn-card">
       <div class="sn-row"><span>Use pop-up navigation</span><span class="sn-btns"><span class="sn-btn">Yes</span><span class="sn-btn sn-hit">No<i class="sn-tap"></i></span></span></div>
+    </div>
+  </div>`,
+  booklinks:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card" style="color:var(--page-link)">
+      <div class="sn-row"><span>Jeremiah 1</span><span>Jeremiah 2</span></div>
+      <div class="sn-row"><span class="sn-btn sn-hit">Jeremiah 3<i class="sn-tap"></i></span><span>Jeremiah 4</span></div>
     </div>
   </div>`,
   bibsec:()=>`<div class="snip" style="--snt:4.4s">
@@ -6890,7 +6956,7 @@ async function fetchShelfBook(meta){
   if(!buf){ toast('Couldn’t download “'+meta.title+'”. Check your internet connection and try again.', null, 7000); return false; }
   let d; try{ d=await parseFile(new File([buf], meta.title+'.epub'), (m,p)=>P(m, p==null?null:65+p*0.3)); }catch(e){ toast(e&&e.message||'That book couldn’t be opened.', null, 7000); return false; }
   P('Saving to your library…', 97);
-  const text={id:meta.id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null};
+  const text={id:meta.id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, links:d.links||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null};
   /* give the fresh copy the same word numbers as the one the saved places were made in (dashes split, number ranges joined) */
   text.chapters=d.chapters||[];
   const kept=!!(meta.pos || (meta.highlights||[]).length || (meta.bookmarks||[]).length);

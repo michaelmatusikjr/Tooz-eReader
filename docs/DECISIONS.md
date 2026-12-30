@@ -5,6 +5,12 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-30
 
+- **Mick: the "Jeremiah 1 • Jeremiah 2 …" page that opens each ESV book is just plain text (2026.12.30.5).** They are the
+  book's own links; import only kept note links. Now `text.links` keeps every link to a place in the book, for any EPUB
+  (not in titles, not web links, not Crossway's script-only `.pop-link`). A tap goes there with the usual "‹ Back to …".
+  Claude's calls: link colour, no underline; a short link never breaks over two lines; a Bible reference still opens its
+  card. Copies added before get the chapter lists and the contents page by their wording (`oldLinks`), nothing to add
+  again; links in running text need the book added again. Test: `links.js`; checked on his file (all 1,189 chapters).
 - **Mick: "Locking the phone during read aloud still stops the playback" (2026.12.30.4).** Two causes. (1) eReader stopped it
   itself: the `visibilitychange` handler called `stopActivity`, which ends read aloud, for live and downloaded audio alike. Now
   only Speed, auto-scroll and iPhone voices stop there. (2) iOS suspends a locked web app once its audio stops, so changing

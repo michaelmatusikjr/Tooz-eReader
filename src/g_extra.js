@@ -1,9 +1,15 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.30.4';
+const APP_VERSION='2026.12.30.5';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.30.5', d:'Dec 30, 2026',
+    items:[
+      { k:'change', h:'A book’s own links work', snip:'booklinks',
+        t:'The chapter list that opens each book of the ESV, “return to table of contents”, and printed contents pages in any book can be tapped. “‹ Back to …” returns.' }
+    ],
+    fixes:[] },
   { v:'2026.12.30.4', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'Lock the phone, keep listening', snip:'lockplay',
@@ -122,6 +128,12 @@ const TOUR_SNIPS={
   popno:()=>`<div class="snip" style="--snt:4.4s">
     <div class="sn-card">
       <div class="sn-row"><span>Use pop-up navigation</span><span class="sn-btns"><span class="sn-btn">Yes</span><span class="sn-btn sn-hit">No<i class="sn-tap"></i></span></span></div>
+    </div>
+  </div>`,
+  booklinks:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card" style="color:var(--page-link)">
+      <div class="sn-row"><span>Jeremiah 1</span><span>Jeremiah 2</span></div>
+      <div class="sn-row"><span class="sn-btn sn-hit">Jeremiah 3<i class="sn-tap"></i></span><span>Jeremiah 4</span></div>
     </div>
   </div>`,
   bibsec:()=>`<div class="snip" style="--snt:4.4s">

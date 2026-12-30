@@ -185,7 +185,7 @@ function indentLevel(n, tag){
   return lv;
 }
 const INLINE_FLAG={em:F_I,i:F_I,cite:F_I,dfn:F_I,var:F_I,strong:F_B,b:F_B,code:F_C,kbd:F_C,samp:F_C,tt:F_C,sup:F_P,sub:F_S,u:F_U,ins:F_U};
-function newCtx(withAnchors){ return {words:[], ends:[], blocks:[], wf:[], notes:[], breaks:[], marks:{}, acts:[], anchors:withAnchors?{}:null, firstHeading:withAnchors?{}:null, images:withAnchors?[]:null}; }
+function newCtx(withAnchors){ return {words:[], ends:[], blocks:[], wf:[], notes:[], breaks:[], marks:{}, acts:[], links:[], anchors:withAnchors?{}:null, firstHeading:withAnchors?{}:null, images:withAnchors?[]:null}; }
 /* Some books mark section titles as ordinary paragraphs and make them look like headings with their stylesheet.
    Read the stylesheet for classes that look like headings (bold, larger, centred, or named head/title), and classes that are bold. */
 function cssClasses(css){
@@ -268,7 +268,7 @@ function walkHTML(root, ctx, path){
     /* marked runs (words of Christ, cross-reference letters, verse numbers, preference links) → word ranges */
     for(const pm of pend){ const mb=pm.b==null? buf.length : pm.b; let lo=-1, hi=-1;
       for(const [a,b,w] of pieces) if(a<mb && b>pm.a){ if(lo<0) lo=w; hi=w+1; }
-      if(lo>=0){ if(pm.act) ctx.acts.push([lo,hi,pm.act]); else { const L=ctx.marks[pm.k]||(ctx.marks[pm.k]=[]); const z=L[L.length-1]; if(z && z[1]===lo) z[1]=hi; else L.push([lo,hi]); } } }
+      if(lo>=0){ if(pm.lk) ctx.links.push([lo,hi,pm.lk]); else if(pm.act) ctx.acts.push([lo,hi,pm.act]); else { const L=ctx.marks[pm.k]||(ctx.marks[pm.k]=[]); const z=L[L.length-1]; if(z && z[1]===lo) z[1]=hi; else L.push([lo,hi]); } } }
     closeMarks();
     buf=''; segs=[];
     if(ctx.words.length>s){ ctx.ends.push(ctx.words.length-1); if(rich){ const b={s, e:ctx.words.length, t:curType()}; if(quote) b.q=1; if(hLeft && /^h/.test(b.t)) b.l=1; if(ctx.gap){ b.g=1; ctx.gap=false; }
@@ -317,7 +317,7 @@ function walkHTML(root, ctx, path){
       const il=indentLevel(n, tag); if(il){ myInd=il; ind=Math.min(3,ind+il); }
       if(MATH_TOK.has(tag)){ myMath=true; addText(' '); }
     }
-    const saveFlags=flags; let isNote=false, ptag=tag, left=false, myMark=null;
+    const saveFlags=flags; let isNote=false, ptag=tag, left=false, myMark=null, myLink=null;
     if(rich && (tag==='p'||tag==='div') && !stack.some(x=>/^h[1-6]$/.test(x))){
       const hd=headingOf(n, ctx); if(hd){ ptag=hd.tag; left=!hd.center; }
     }
@@ -340,6 +340,12 @@ function walkHTML(root, ctx, path){
           const full=href.startsWith('#')? path+href : resolvePath(dirOf(path), href);
           ctx.notes.push({at:ctx.words.length, buf:buf, full});
         }
+        /* any other link to a place in this book (its contents page, a list of chapters, "see chapter 4"). Not in titles,
+           which often link back to the contents, and not a Bible's script-only pop-ups (.pop-link) */
+        else if(href && !/^[a-z][a-z0-9+.-]*:/i.test(href) && !/ pop-link /.test(' '+(n.getAttribute('class')||'')+' ') && !stack.some(x=>/^h[1-6]$/.test(x))){
+          const full=href.startsWith('#')? path+href : resolvePath(dirOf(path), href);
+          if(full!==path){ myLink={lk:full, a:buf.length, b:null}; pend.push(myLink); }
+        }
       }
       if(tag==='blockquote') quote++;
       stack.push(ptag); if(left) hLeft++;
@@ -347,7 +353,7 @@ function walkHTML(root, ctx, path){
     for(let c=n.firstChild;c;c=c.nextSibling) visit(c);
     if(rich){ if(myList){ lists.pop(); pendLabel=null; } if(myInd) ind=Math.max(0,ind-myInd); if(myMath) addText(' '); }
     if(isB) flush(); /* before leaving the element, so the paragraph keeps its type */
-    if(rich){ stack.pop(); if(left) hLeft--; if(tag==='blockquote') quote--; flags=saveFlags; if(myMark) myMark.b=buf.length; }
+    if(rich){ stack.pop(); if(left) hLeft--; if(tag==='blockquote') quote--; flags=saveFlags; if(myMark) myMark.b=buf.length; if(myLink) myLink.b=buf.length; }
   };
   visit(root); flush();
 }
@@ -362,6 +368,10 @@ function resolveNotes(ctx, lookup){
     if(i<ctx.words.length && t!==undefined && t!==i) out.push([i,t]);
   }
   return out;
+}
+/* links to other places in the book: [first word, after the last word, where it goes] */
+function resolveLinks(ctx, lookup){
+  const out=[]; for(const [a,b,full] of ctx.links){ const t=lookup(full); if(t!==undefined && t<ctx.words.length && !(t>=a && t<b)) out.push([a,b,t]); } return out;
 }
 /* books imported before formatting was kept: rebuild simple paragraphs (and headings from the chapter list) */
 function deriveBlocks(text, chapters){
@@ -468,7 +478,7 @@ async function parseEpub(buf, fname, onP){
   if(!chapters.length){ fileStarts.forEach((f,k)=>{ if(k===0||f.i!==fileStarts[k-1].i) chapters.push({t:ctx.firstHeading[f.path]||('Section '+(chapters.length+1)), i:f.i, d:0}); }); }
   { const n=ctx.words.length; if(ctx.images.some(im=>im.i>=n)) for(const c of chapters) if(c.i===n) c.i=n-1; }   /* a last chapter that is only a picture still gets its entry */
   chapters=chapters.filter(c=>c.i<ctx.words.length).sort((a,b)=>a.i-b.i);
-  const notes=resolveNotes(ctx, lookup);
+  const notes=resolveNotes(ctx, lookup), links=resolveLinks(ctx, lookup);
   /* images: each picture file once (kept as a Blob, not text), plus every place it appears */
   const typeByHref={}; for(const k in items) typeByHref[items[k].href]=items[k].type;
   const imgFiles=[], fidx={}, at=[]; let missing=0, n=0;
@@ -486,7 +496,7 @@ async function parseEpub(buf, fname, onP){
   P('Looking for the book’s font…', 92);
   let font=null; try{ font=await epubFont(items, read, files, encSet); }catch(e){ font=null; }
   const secs=[...new Set(fileStarts.map(f=>f.i))].filter(i=>i>0&&i<ctx.words.length);
-  return {title, author, category, subjects, lang, kind:'epub', words:ctx.words, ends:ctx.ends, chapters, blocks:ctx.blocks, wf:ctx.wf, notes, breaks:ctx.breaks, secs, font, marks:Object.keys(ctx.marks).length?ctx.marks:null, acts:ctx.acts.length?ctx.acts:null, images: at.length?{files:imgFiles, at}:null, imagesMissing:missing};
+  return {title, author, category, subjects, lang, kind:'epub', words:ctx.words, ends:ctx.ends, chapters, blocks:ctx.blocks, wf:ctx.wf, notes, links, breaks:ctx.breaks, secs, font, marks:Object.keys(ctx.marks).length?ctx.marks:null, acts:ctx.acts.length?ctx.acts:null, images: at.length?{files:imgFiles, at}:null, imagesMissing:missing};
 }
 /* the font the book's own stylesheet uses for body text, if it ships one */
 async function epubFont(items, read, files, encSet){
