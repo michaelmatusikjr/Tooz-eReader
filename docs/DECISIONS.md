@@ -5,6 +5,12 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-30
 
+- **Mick: "Use pop-up navigation" on the ESV's Preferences page is stuck on Yes; make it work (2026.12.30.3).** It had been
+  left on Yes on purpose (Nov 25). The ESV's own "How to Use" page says No means a tapped letter or marker opens the page
+  with its note. Now `meta.bp.nav` false does that (`goFlash`, tinted, reading place kept); a reference in the notes goes
+  straight to its verse; the toast goes back to the note, then to the verse (`R.backVia`). Yes is unchanged. In Apple Books
+  the switch also covers chapter menus on verse numbers and book names; eReader has no such menus, Contents does that.
+  Also: "ver. 2" / "ch. 3:16" are tappable in a Bible's notes section (`noteHome`). Test: `bibles.js`; checked on his file.
 - **Mick: one more, higher level in a Bible's Contents: front matter, Old Testament, New Testament, back matter
   (2026.12.30.2).** `bibleSections` works it out from the book names, so it needs no testament lines in the file (the ESV has
   none). Claude's calls: Contents always opens on this level with your part marked; a part with nothing in it is left out

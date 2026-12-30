@@ -1,9 +1,15 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.30.2';
+const APP_VERSION='2026.12.30.3';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.30.3', d:'Dec 30, 2026',
+    items:[
+      { k:'change', h:'Pop-up navigation can be off', snip:'popno',
+        t:'On the ESV’s Preferences page, “Use pop-up navigation” now takes No. A cross-reference letter or footnote marker then goes to its note in the book, and a reference there goes to its verse. “‹ Back to …” returns.' }
+    ],
+    fixes:['In a Bible’s printed cross references, “ver. 2” and “ch. 3:16” can be tapped too.'] },
   { v:'2026.12.30.2', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'A Bible opens on its parts', snip:'bibsec',
@@ -98,6 +104,11 @@ const TOUR_SNIPS={
   natjoin:()=>`<div class="snip" style="--snt:4s">
     <div class="sn-card"><div class="sn-row"><b>${ICON.speaker}</b><span></span></div>
       <div class="sn-wave"><i style="flex:5"></i><i style="flex:3"></i><i style="flex:6"></i><i style="flex:4"></i><span class="sn-head"></span></div>
+    </div>
+  </div>`,
+  popno:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card">
+      <div class="sn-row"><span>Use pop-up navigation</span><span class="sn-btns"><span class="sn-btn">Yes</span><span class="sn-btn sn-hit">No<i class="sn-tap"></i></span></span></div>
     </div>
   </div>`,
   bibsec:()=>`<div class="snip" style="--snt:4.4s">

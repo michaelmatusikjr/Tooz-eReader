@@ -114,7 +114,8 @@ and move items out of **Pending changes** once they're built.
   matter (empty parts left out); tap one → its books; tap a book → its chapter numbers → a chapter's verse numbers → go there
   (the verse flashes). Typing "jn 3:16" in the search still works.
 - **A Bible's own Preferences page** (Crossway ESV): its [Yes]/[No] links work, per book: words of Christ red/black,
-  cross-reference letters, footnote markers, verse numbers shown/hidden; the chosen option is bold. Pop-ups always on.
+  cross-reference letters, footnote markers, verse numbers shown/hidden; the chosen option is bold. Pop-up
+  navigation No: a letter or marker goes to its note in the book instead of opening a card (Dec 30).
   Tooz never runs a book's scripts; it recognises the links (Mick chose this over Aa switches or self-fading marks).
 - **Exact citations:** in a Bible, copy/share/quote cards cite "John 3:16–18 (KJV)" (across chapters
   "John 3:36–4:2"); other books "Author, Title, Book I, ch. XII". "Copy all highlights" adds each one's place.
