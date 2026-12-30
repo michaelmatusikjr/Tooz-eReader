@@ -197,6 +197,8 @@ and move items out of **Pending changes** once they're built.
   Live reading joins the sentences already made into one clip with the same pauses as saved audio (Dec 17), so a clip switch (the iPhone's own gap) comes only every ~20 s. Before that, live reading had no added pause between sentences; he found 350 ms and 180 ms too
   long. Long sentences are split at a comma, semicolon, colon or dash, never mid-phrase. Speed is applied when the
   voice makes the speech (not by speeding up playback). He declined reducing Piper's natural variation.
+- **Locked phone** (Dec 30): a natural voice reads on when the phone locks or he switches apps, live or downloaded. iPhone
+  voices can't (iOS stops them).
 - **Listen offline** (built Nov 13): download a book's audio with the chosen natural voice (made on the phone while
   Tooz is open; screen kept awake; resumes where it left off). Saved audio plays with the screen locked, with
   lock-screen controls, and highlights words. "Save as audio files" exports one MP3 per chapter through the share

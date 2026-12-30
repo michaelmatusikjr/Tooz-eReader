@@ -21,6 +21,7 @@ python3 assemble.py        # writes ../index.html
 | `e_reader.js` | The reader: Pages, Scroll, Speed, read aloud, selection, highlights, reading clock |
 | `i_speech.js` | What read-aloud says: scripture references and abbreviations in full, no "colon", notes skipped, paragraph and heading pauses |
 | `h_voice.js` | Natural read-aloud voices (Piper, via `../piper-worker.js`) and the iPhone voice list |
+| `h_stream.js` | Live reading as one unbroken stream (ManagedMediaSource), so it goes on with the phone locked |
 | `j_audiobook.js` | Listen offline: downloading a book's read-aloud audio, playing it, saving MP3s (encoder in `../mp3-worker.js`) |
 | `g_extra.js` | What's new and version, storage use, search inside books, export, year in books |
 | `f_js3.js` | Stats, settings, backup, library, tags, archive, notes tab, tutorial book, boot |

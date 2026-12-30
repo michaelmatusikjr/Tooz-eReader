@@ -1027,7 +1027,7 @@ function closeReader(quiet){
   if(m.finished){ if(!m.finishedAt){ m.finishedAt=Date.now(); touch(m); } if(R.justFin && !m.keepFinished) setTimeout(()=>finishPrompt(m.id), 350); }
 }
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden && R.meta && R.mode){ tearMark(); stopActivity(); noteProgress(); creditHold(); saveProgress(true); CLK.away=performance.now(); }
+  if(document.hidden && R.meta && R.mode){ tearMark(); if(TTS.on && TTS.nat){ if(R.playing) pause(); } else stopActivity(); /* a natural voice reads on with the phone locked; iPhone voices can't */ noteProgress(); creditHold(); saveProgress(true); CLK.away=performance.now(); }
   else if(!document.hidden && CLK.away){ const gone=performance.now()-CLK.away; CLK.away=0; if(R.meta && R.mode){ CLK.t+=gone; CLK.lastAct+=gone; } tearShowOnReturn(); }   /* time away from the app never counts */
 });
 const vr=document.getElementById('v-reader');
@@ -1813,6 +1813,7 @@ function ttsSpeakFrom(i, seq){
 let ttsMoveT=0;
 async function ttsMark(k){
   const prev=TTS.cur; TTS.cur=k;
+  if(document.hidden && k>=0){ R.pos=k; TTS.away=true; if(performance.now()-R.lastSave>3000) saveProgress(); return; }   /* locked: only the place moves; the page catches up on return (h_stream.js) */
   if(prev>=0){ const p=wordEl(prev); if(p) p.classList.remove('tts'); }
   if(k<0) return;
   R.pos=k;

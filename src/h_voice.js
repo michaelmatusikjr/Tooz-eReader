@@ -15,7 +15,9 @@ function natAudio(){
   if(!NAT.audio){ NAT.audio=new Audio(); NAT.audio.preload='auto'; NAT.audio.setAttribute('playsinline',''); }
   return NAT.audio;
 }
-function natUnlock(){ const a=natAudio(); try{ a.src=SILENT_WAV; const p=a.play(); p&&p.catch(()=>{}); }catch(e){} }
+function natUnlock(clip){ const a=natAudio();
+  if(!clip && stCan()){ const st=stOpen(); if(NAT.st===st) stReset(st); a.play().catch(()=>{}); return; }   /* the stream itself starts in the tap */
+  stDrop(); try{ a.src=SILENT_WAV; const p=a.play(); p&&p.catch(()=>{}); }catch(e){} }
 /* ---------- Piper (the default natural voice): fast enough for phones ----------
    piper-worker.js (built from src/piper) runs Piper voices with onnxruntime-web. Each voice downloads once
    from Hugging Face (about 60 MB) and is kept in the phone's private file storage, so it works offline. */
@@ -153,10 +155,11 @@ function wavJoin(parts, pads){
   return {buf:out, segs, dur:n/sr};
 }
 function natFill(seq){
-  while(TTS.on && seq===TTS.seq && TTS.kq.length<NAT_AHEAD && TTS.knext<R.n){
+  const live=TTS.clip && TTS.clip.stream && NAT.st;
+  while(TTS.on && seq===TTS.seq && TTS.kq.length<NAT_AHEAD && TTS.knext<R.n && !(live && stAheadS(NAT.st)>ST_AHEAD)){
     const c=natChunkAt(TTS.knext); TTS.knext=c.j; if(c.j<=c.i) break;
     c.p= !c.text ? Promise.resolve(c).then(()=>{ c.ready=true; return c; }) : natGen(c.text, 0).then(r=>{ URL.revokeObjectURL(r.url); c.buf=r.buf; c.sdur=r.sdur; c.ready=true; return c; });
-    c.p.catch(()=>{});
+    if(live) c.p.then(()=>stFeed(seq), e=>stError(e,c,seq)); else c.p.catch(()=>{});
     TTS.kq.push(c);
   }
 }
@@ -169,7 +172,8 @@ function natRateChanged(){
     if(TTS.ab){ if(NAT.audio){ NAT.audio.preservesPitch=true; NAT.audio.defaultPlaybackRate=NAT.audio.playbackRate=natRate(); } return; }   /* saved audio: just play it faster */
     if(!TTS.kq) return;
     let at=TTS.kq.length? TTS.kq[0].i : null; const K=TTS.clip;
-    if(K && K.seq===TTS.seq && NAT.audio){
+    if(K && K.stream){ const i=stCut(K); if(i!=null) at=i; else if(at==null) at=TTS.knext<R.n? TTS.knext : null; }
+    else if(K && K.seq===TTS.seq && NAT.audio){
       const t=NAT.audio.currentTime, L=K.segs.length; let q=0; while(q+1<L && K.segs[q+1].t0<=t) q++;
       if(q+2<L && K.segs[q].t0+K.segs[q].sdur-t<1.2) q++;   /* nearly at its end: play one more, so the next has time to be made */
       if(q+1<L){ K.cut=q; at=K.segs[q+1].c.i; }
@@ -180,30 +184,40 @@ function natRateChanged(){
     natFill(TTS.seq);
   },450);
 }
-function natClear(){
+function natClear(keep){   /* keep: more speech follows at once in the same stream, so don't stop the sound (a locked phone may not start it again) */
   ttsPart(); TTS.clip=null;
   clearInterval(TTS.kt); TTS.kt=0;
   TTS.kq=[];
   for(const M of [PIP]) try{ M.w && M.w.postMessage({type:'cancel'}); }catch(e){}
-  const a=NAT.audio; if(a){ a.onended=null; try{ a.pause(); }catch(e){} }
+  const a=NAT.audio; if(a && !(keep && NAT.st)){ a.onended=null; try{ a.pause(); }catch(e){} }
+  if(!TTS.on) natPlayState();
 }
 function natSpeakFrom(i, seq){
-  natClear();
+  natClear(true);
   if(abPlayFrom(i, seq)) return;   /* this part of the book is downloaded: play the saved audio */
-  TTS.ab=false; TTS.knext=i; natFill(seq); natPlayNext(seq);
+  if(stCan()){ stSpeakFrom(i, seq); return; }
+  stDrop(); TTS.ab=false; TTS.knext=i; natFill(seq); natPlayNext(seq);
 }
 /* lock-screen and headphone controls */
-function natMedia(sub){
+const natPlayState=()=>{ try{ navigator.mediaSession.playbackState=TTS.on?'playing':'paused'; }catch(e){} };
+function natMedia(){
   if(!('mediaSession' in navigator) || !R.meta) return;
+  const M=navigator.mediaSession;
   try{
-    const ch=currentChapter(R.pos);
-    navigator.mediaSession.metadata=new MediaMetadata({title:(ch&&ch.t)||R.meta.title, artist:R.meta.author||'', album:R.meta.title});
-    if(!NAT.msSet){ NAT.msSet=true;
-      const h={play:()=>{ if(!TTS.on && TTS.mode) ttsPlayPause(); }, pause:()=>{ if(TTS.on) ttsPlayPause(); },
-        previoustrack:()=>ttsSkip(-1), nexttrack:()=>ttsSkip(1), seekbackward:()=>ttsSkip(-1), seekforward:()=>ttsSkip(1)};
-      for(const k in h) try{ navigator.mediaSession.setActionHandler(k,h[k]); }catch(e){}
-    }
+    const ch=currentChapter(R.pos), title=(ch&&ch.t)||R.meta.title, key=R.meta.id+'|'+title;
+    if(NAT.msKey!==key || !M.metadata){ NAT.msKey=key; M.metadata=new MediaMetadata({title, artist:R.meta.author||'', album:R.meta.title}); }
+    if(!NAT.msSet){ NAT.msSet=true; natKeys(); natAudio().addEventListener('playing',()=>{ if(TTS.on && TTS.nat){ natKeys(); natMedia(); } }); }
+    natPlayState();
+    /* how far into the chapter: the audio's own clock says nothing useful */
+    const s=ch? ch.i : 0, nx=(R.meta.chapters||[]).find(c=>c.i>s), e=nx? nx.i : R.n, dur=(e-s)/ttsWpmNow()*60;
+    if(M.setPositionState && dur>0) M.setPositionState({duration:dur, playbackRate:1, position:Math.min(dur,Math.max(0,(R.pos-s)/ttsWpmNow()*60))});
   }catch(e){}
+}
+/* iOS ignores buttons set before the sound starts, so they are set again each time it does; without the 10-second ones it shows previous and next */
+function natKeys(){
+  const h={play:()=>{ if(!TTS.on){ if(TTS.mode) ttsPlayPause(); } else if(NAT.audio && NAT.audio.paused) NAT.audio.play().catch(()=>{}); }, pause:()=>{ if(TTS.on) ttsPlayPause(); },
+    previoustrack:()=>ttsSkip(-1), nexttrack:()=>ttsSkip(1), seekbackward:null, seekforward:null};
+  for(const k in h) try{ navigator.mediaSession.setActionHandler(k,h[k]); }catch(e){}
 }
 async function natPlayNext(seq){
   if(!TTS.on || seq!==TTS.seq) return;
@@ -247,6 +261,7 @@ async function natPlayNext(seq){
   try{ await a.play(); }catch(e){ if(seq===TTS.seq){ ttsStop(); toast('Couldn’t play the voice. Tap the speaker to try again.'); } }
 }
 async function natStart(){
+  if(abLoaded(R.pos)){ TTS.seq++; natSpeakFrom(R.pos, TTS.seq); return; }   /* the saved audio is still in the player: go on at once */
   natUnlock(); /* must happen during the tap */
   const seq=TTS.seq;
   await abManifest();
@@ -256,12 +271,13 @@ async function natStart(){
 }
 /* sample: also reports how fast this phone makes speech */
 async function natPreview(){
-  natUnlock();
+  natUnlock(true);
   if(!natReady() && !(await natEnsure())) return;
   const out=$('#kokSpeed'); if(out) out.textContent='Making a sample…';
   try{
     const r=await natGen('This is how your books will sound when eReader reads them aloud.');
-    const url=r.url, a=natAudio(); a.onended=()=>URL.revokeObjectURL(url); a.src=url; a.defaultPlaybackRate=a.playbackRate=1; a.play().catch(()=>{});
+    if(TTS.on){ URL.revokeObjectURL(r.url); return; }   /* reading has started meanwhile */
+    stDrop(); const url=r.url, a=natAudio(); a.onended=()=>URL.revokeObjectURL(url); a.src=url; a.defaultPlaybackRate=a.playbackRate=1; a.play().catch(()=>{});
     const dur=r.raw, x=dur/(r.ms/1000);
     const el=$('#kokSpeed'); if(el) el.textContent=`Made ${dur.toFixed(1)} seconds of speech in ${(r.ms/1000).toFixed(1)} seconds — ${x>=1.3?'fast enough for smooth reading.':x>=0.9?'just about fast enough; expect an occasional short pause.':'slower than real time on this phone, so there will be pauses between sentences.'}`;
   }catch(e){ const el=$('#kokSpeed'); if(el) el.textContent='Couldn’t make a sample: '+e.message; }
@@ -281,7 +297,7 @@ function systemVoices(lang){
 function voiceSectionHTML(lang){
   const e=S.ttsEngine==='system'?'system':'natural';
   const DESC={natural:'Natural-sounding voices that run on this phone. Each voice downloads once (about 60 MB), then works offline.',
-    system:'The voices your iPhone lets web apps use. They start instantly but sound more robotic.'};
+    system:'The voices your iPhone lets web apps use. They start instantly but sound more robotic. They stop when the phone locks.'};
   let h=`<div class="panel-sec"><div class="group">
     <div class="set"><div class="hd"><label>Voice type</label></div><div class="seg" data-set="ttsEngine" data-type="seg">
       <button type="button" data-v="natural" aria-pressed="${e==='natural'}">Natural</button><button type="button" data-v="system" aria-pressed="${e==='system'}">iPhone</button></div>

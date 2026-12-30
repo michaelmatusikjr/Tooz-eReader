@@ -1,9 +1,16 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.30.3';
+const APP_VERSION='2026.12.30.4';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.30.4', d:'Dec 30, 2026',
+    items:[
+      { k:'change', h:'Lock the phone, keep listening', snip:'lockplay',
+        t:'Read aloud with a natural voice goes on when the phone locks or you switch apps. The lock screen has pause, and back or forward a sentence.' }
+    ],
+    fixes:['Locking the phone no longer stops read aloud, live or from a downloaded book.',
+      'The gap when the natural voice moved to its next stretch is gone; only the normal pauses are left.'] },
   { v:'2026.12.30.3', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'Pop-up navigation can be off', snip:'popno',
@@ -99,6 +106,12 @@ const TOUR_SNIPS={
       <div class="sn-row sn-hit" style="position:relative"><span class="sn-dot"></span><div class="sn-line w80" style="flex:1"></div><i class="sn-tap"></i></div>
       <div class="sn-row"><b>Your place</b><span class="sn-mono">61%</span></div>
       <div class="sn-line" style="position:relative;margin:0"><span style="position:absolute;inset:0 39% 0 0;border-radius:3px;background:var(--accent)"></span></div>
+    </div>
+  </div>`,
+  lockplay:()=>`<div class="snip" style="--snt:4s">
+    <div class="sn-card"><div class="sn-row"><b>Chapter 3</b><span class="sn-mono">9:41</span></div>
+      <div class="sn-wave"><i style="flex:5"></i><i style="flex:3"></i><i style="flex:6"></i><i style="flex:4"></i><span class="sn-head"></span></div>
+      <div class="sn-row" style="justify-content:space-evenly"><b>${ICON.bsent}</b><b>${ICON.pause}</b><b>${ICON.fsent}</b></div>
     </div>
   </div>`,
   natjoin:()=>`<div class="snip" style="--snt:4s">

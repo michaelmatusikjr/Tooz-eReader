@@ -5,6 +5,14 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-30
 
+- **Mick: "Locking the phone during read aloud still stops the playback" (2026.12.30.4).** Two causes. (1) eReader stopped it
+  itself: the `visibilitychange` handler called `stopActivity`, which ends read aloud, for live and downloaded audio alike. Now
+  only Speed, auto-scroll and iPhone voices stop there. (2) iOS suspends a locked web app once its audio stops, so changing
+  clips while locked fails. Live reading is now one endless stream (`h_stream.js`, ManagedMediaSource, iOS 17.1+), a minute
+  ahead, with silence added if the voice falls behind; downloaded parts are joined into one file of up to 4 hours
+  (`abJoin`). If the stream won't start, clips are used as before (they may stop when locked).
+  Claude's calls: lock-screen buttons are previous/next sentence, not 10 seconds; its clock shows the time into the chapter.
+  Test: `lock.js` (simulated lock). Needs his check on the iPhone.
 - **Mick: "Use pop-up navigation" on the ESV's Preferences page is stuck on Yes; make it work (2026.12.30.3).** It had been
   left on Yes on purpose (Nov 25). The ESV's own "How to Use" page says No means a tapped letter or marker opens the page
   with its note. Now `meta.bp.nav` false does that (`goFlash`, tinted, reading place kept); a reference in the notes goes

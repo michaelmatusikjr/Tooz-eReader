@@ -28,7 +28,8 @@ whole.**
 | Word splitting migrations | `e_reader.js` | `dashSplitText`, `rangeJoinText`, `remapWords` |
 | What read aloud says | `i_speech.js` | `speechChunk`, `refPhrase`, `acronymSpoken`, `ellipsisPause` |
 | Natural voices (Piper), live playback (ready sentences joined into one clip) | `h_voice.js` | `PIP_VOICES`, `natSpeakFrom`, `natChunkAt`, `natPauseFor`, `natPlayNext`, `wavJoin`, `NAT_AHEAD`, `NAT_JOIN_S` |
-| Listen offline | `j_audiobook.js` | `AB`, `abStart`, `abPlayFrom`, `abShareSheet` |
+| Live reading as one stream, locked phone, fallback to clips | `h_stream.js` | `stCan`, `stSpeakFrom`, `stFeed`, `stTick`, `stCut`, `NAT.st`, `NAT.noStream`; lock-screen buttons: `natMedia`, `natKeys` in `h_voice.js` |
+| Listen offline | `j_audiobook.js` | `AB`, `abStart`, `abPlayFrom`, `abJoin` (parts played as one file), `abShareSheet` |
 | Where you were (ghost drop, same book); return link (other book) | `e_reader.js`, `k_blob.js` | `setBack`, `showGhost`, `Drop.ghost`, `#dropGhost`; `jumpDoc`, `RT`, `showReturnLink`, `endReturnLink`, `returnBack`, `#rCrumb`, `.crumbing` |
 | A book's own preference switches (Crossway ESV) | `c_js1.js` import → `text.marks` {woc,xr,fn,vn: word ranges} (`bp.nav` false = notes open in the book: `openFootnote`/`openRefPeek` → `goFlash`), `text.acts` [[s,e,'crossrefs.hide']]; `e_reader.js` `loadMarks`, `R.mk`, `R.acts`, `tapBookPref`, per-book `meta.bp`; older copies repaired on open by `oldPrefs` (switches found by wording, marks from flags; no red letters); CSS `#v-reader.bp-no*` | 
 | Scroll mode keeps a jump's word on screen while things settle | `e_reader.js` `scSettle` (called from `scShow`); lands below the back toast (`scGap`) |

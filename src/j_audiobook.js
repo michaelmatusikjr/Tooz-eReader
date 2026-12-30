@@ -97,7 +97,7 @@ async function abLoop(job){
     mf.parts.push({k, i:start, j:i, dur:+t.toFixed(3), size:res.size||0, sr, segs});
     mf.at=i; mf.done=i>=R.n; await abSaveMf(job.id, mf); abUI();
   }
-  if(job.run && mf.at>=R.n){ mf.done=true; await abSaveMf(job.id, mf); toast('This book’s audio is downloaded. It keeps playing with the screen locked.', null, 6000); }
+  if(job.run && mf.at>=R.n){ mf.done=true; await abSaveMf(job.id, mf); toast('This book’s audio is downloaded. ', null, 6000); }
 }
 async function abDelete(id){
   if(AB.job && AB.job.id===id) abPause();
@@ -106,21 +106,39 @@ async function abDelete(id){
 }
 
 /* ---- playing saved audio ---- */
+/* the parts from here on are played as one file (their MP3 data simply joined, up to AB_JOIN_S), because a locked phone
+   doesn't start a new file when a chapter ends. The parts have one steady bit rate, so their size tells where each starts. */
+const AB_JOIN_S=4*3600;
+const abLoaded=i=>{ const C=NAT.abC; return !!C && C.mf===abUsable() && i>=C.i && i<C.j && !!NAT.audio && NAT.audio.src===C.url && NAT.audio.readyState>0; };
 function abPlayFrom(i, seq){
-  const p=abPartAt(i); if(!p) return false;
-  TTS.ab=true; abPlayPart(p, i, seq); return true;
+  if(!abPartAt(i)) return false;
+  TTS.ab=true; if(abLoaded(i)) abPlay(NAT.abC, i, seq); else abLoad(i, seq); return true;
 }
-async function abPlayPart(p, i, seq){
-  let f=null; try{ f=await abFile(R.meta.id, 'p'+p.k+'.mp3'); }catch(e){}
+async function abJoin(i){
+  const mf=abUsable(), id=R.meta.id, L=[]; let sum=0;
+  for(let p=abPartAt(i); p && sum<AB_JOIN_S && L.length<80 && (!L.length || p.sr===L[0].sr); p=abPartAt(p.j)){ L.push(p); sum+=p.dur; }
+  const F=await Promise.all(L.map(p=>abFile(id,'p'+p.k+'.mp3').catch(()=>null)));
+  if(!F[0]) return null;
+  let n=F.findIndex(f=>!f||!f.size); if(n<0) n=F.length;
+  const bps=L[0].sr>32000? 64000 : 48000, segs=[]; let t=0;
+  for(let k=0;k<n;k++){ for(const g of L[k].segs) segs.push([g[0],g[1],g[2]+t,g[3],g[4]]); t+=F[k].size*8/bps; }
+  return n? {mf, i:L[0].i, j:L[n-1].j, segs, dur:t, blob:new Blob(F.slice(0,n),{type:'audio/mpeg'})} : null;
+}
+async function abLoad(i, seq){
+  let C=null; try{ C=await abJoin(i); }catch(e){}
   if(!TTS.on || seq!==TTS.seq) return;
-  if(!f){ TTS.ab=false; R.pos=i; natStart(); return; }
-  if(NAT.abUrl) URL.revokeObjectURL(NAT.abUrl);
-  const url=NAT.abUrl=URL.createObjectURL(f), a=natAudio();
+  if(!C){ TTS.ab=false; AB.mf=null; R.pos=i; natStart(); return; }
+  if(NAT.abC) URL.revokeObjectURL(NAT.abC.url);
+  C.url=URL.createObjectURL(C.blob); NAT.abC=C; abPlay(C, i, seq);
+}
+function abPlay(p, i, seq){
+  const a=natAudio();
   let s=0; while(s+1<p.segs.length && p.segs[s+1][0]<=i) s++;
   const t0=p.segs[s][2];
-  a.onended=null; a.src=url; a.preservesPitch=true; a.defaultPlaybackRate=a.playbackRate=natRate();
+  a.onended=null; if(a.src!==p.url){ stDrop(); a.disableRemotePlayback=false; a.src=p.url; }
+  a.preservesPitch=true; a.defaultPlaybackRate=a.playbackRate=natRate();
   ttsMark(p.segs[s][0]); natMedia();
-  const go=()=>{ if(seq!==TTS.seq) return; try{ if(t0>0) a.currentTime=t0; }catch(e){} a.playbackRate=natRate();
+  const go=()=>{ if(seq!==TTS.seq) return; try{ a.currentTime=t0; }catch(e){} a.playbackRate=natRate();
     a.play().catch(()=>{ if(seq===TTS.seq && TTS.on){ ttsStop(); toast('Couldn’t play the audio. Tap play to try again.'); } }); };
   if(t0>0 && a.readyState<1) a.addEventListener('loadedmetadata', go, {once:true}); else go();
   clearInterval(TTS.kt);
@@ -132,6 +150,7 @@ async function abPlayPart(p, i, seq){
     while(s+1<p.segs.length && p.segs[s+1][2]<=ct){ const g=p.segs[s], ms=(p.segs[s+1][2]-g[2])*1000/natRate(); recordStats(Math.max(300,ms), g[1]-g[0]); ttsLearn(g[1]-g[0], ms); s++; }
     const g=p.segs[s], f=Math.min(1,Math.max(0,(ct-g[2])/(g[3]||1))), cum=g[4];
     let k=0; while(k+1<cum.length && cum[k+1]<=f) k++;
+    if(p.at!==s){ p.at=s; natMedia(); }
     const w=g[0]+k; if(R.wf && (R.wf[w]&F_N)) return;
     if(w!==TTS.cur) ttsMark(w);
   },150);
@@ -140,10 +159,8 @@ async function abPlayPart(p, i, seq){
     if(seq!==TTS.seq || !TTS.on) return;
     const g=p.segs[p.segs.length-1]; recordStats(Math.max(300,(p.dur-g[2])*1000/natRate()), g[1]-g[0]);
     if(p.j>=R.n){ ttsStop(); toast('Finished reading aloud'); return; }
-    const nx=abPartAt(p.j);
-    if(nx){ abPlayPart(nx, p.j, seq); return; }
-    TTS.ab=false; R.pos=p.j;
-    if(natReady()){ TTS.knext=p.j; natFill(seq); natPlayNext(seq); } else natStart();   /* not saved yet: carry on live */
+    R.pos=p.j; if(abPartAt(p.j) || natReady()){ natSpeakFrom(p.j, seq); return; }
+    TTS.ab=false; natStart();   /* not saved yet: carry on live */
   };
 }
 
@@ -173,7 +190,7 @@ async function abUI(){
   } else if(mf && mf.n!==R.n){
     h=`<div>The saved audio no longer matches this book’s text.</div>${btn('abstart','Download again')}${btn('abdel','Remove','danger')}`;
   } else if(mf && mf.done){
-    h=`<div>Downloaded with <b>${esc(abVoiceName(mf.voice))}</b> · ${fmtHM(doneSecs)} · ${fmtBytes(doneBytes)}. It plays with the screen locked.</div>
+    h=`<div>Downloaded with <b>${esc(abVoiceName(mf.voice))}</b> · ${fmtHM(doneSecs)} · ${fmtBytes(doneBytes)}.</div>
       ${btn('abshare','Save as audio files')}${btn('abdel','Remove','danger')}`;
   } else if(mf && mf.parts.length){
     const pct=Math.floor(100*mf.at/R.n);
@@ -181,7 +198,7 @@ async function abUI(){
       ${btn('abstart','Continue downloading','primary')}${btn('abshare','Save as audio files')}${btn('abdel','Remove','danger')}`;
   } else {
     const secs=wordsLeft(0)/155*60;
-    h=`<div>Save this book’s audio on this phone so it plays with the screen locked, and so you can save it as audio files to play in other apps.</div>
+    h=`<div>Save this book’s audio on this phone so it’s ready to play at once, and so you can save it as audio files to play in other apps.</div>
       <div class="small muted" style="margin-top:6px">With <b>${esc(abVoiceName(voice))}</b>: about ${fmtHM(secs)} of listening, about ${Math.round(secs/3600*mbPerHour+1)} MB. The phone makes the audio while eReader is open (the screen stays on by itself); it picks up where it left off if you leave.</div>
       ${btn('abstart','Download this book’s audio','primary')}`;
   }

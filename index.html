@@ -3249,7 +3249,7 @@ function closeReader(quiet){
   if(m.finished){ if(!m.finishedAt){ m.finishedAt=Date.now(); touch(m); } if(R.justFin && !m.keepFinished) setTimeout(()=>finishPrompt(m.id), 350); }
 }
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden && R.meta && R.mode){ tearMark(); stopActivity(); noteProgress(); creditHold(); saveProgress(true); CLK.away=performance.now(); }
+  if(document.hidden && R.meta && R.mode){ tearMark(); if(TTS.on && TTS.nat){ if(R.playing) pause(); } else stopActivity(); /* a natural voice reads on with the phone locked; iPhone voices can't */ noteProgress(); creditHold(); saveProgress(true); CLK.away=performance.now(); }
   else if(!document.hidden && CLK.away){ const gone=performance.now()-CLK.away; CLK.away=0; if(R.meta && R.mode){ CLK.t+=gone; CLK.lastAct+=gone; } tearShowOnReturn(); }   /* time away from the app never counts */
 });
 const vr=document.getElementById('v-reader');
@@ -4035,6 +4035,7 @@ function ttsSpeakFrom(i, seq){
 let ttsMoveT=0;
 async function ttsMark(k){
   const prev=TTS.cur; TTS.cur=k;
+  if(document.hidden && k>=0){ R.pos=k; TTS.away=true; if(performance.now()-R.lastSave>3000) saveProgress(); return; }   /* locked: only the place moves; the page catches up on return (h_stream.js) */
   if(prev>=0){ const p=wordEl(prev); if(p) p.classList.remove('tts'); }
   if(k<0) return;
   R.pos=k;
@@ -4558,7 +4559,9 @@ function natAudio(){
   if(!NAT.audio){ NAT.audio=new Audio(); NAT.audio.preload='auto'; NAT.audio.setAttribute('playsinline',''); }
   return NAT.audio;
 }
-function natUnlock(){ const a=natAudio(); try{ a.src=SILENT_WAV; const p=a.play(); p&&p.catch(()=>{}); }catch(e){} }
+function natUnlock(clip){ const a=natAudio();
+  if(!clip && stCan()){ const st=stOpen(); if(NAT.st===st) stReset(st); a.play().catch(()=>{}); return; }   /* the stream itself starts in the tap */
+  stDrop(); try{ a.src=SILENT_WAV; const p=a.play(); p&&p.catch(()=>{}); }catch(e){} }
 /* ---------- Piper (the default natural voice): fast enough for phones ----------
    piper-worker.js (built from src/piper) runs Piper voices with onnxruntime-web. Each voice downloads once
    from Hugging Face (about 60 MB) and is kept in the phone's private file storage, so it works offline. */
@@ -4696,10 +4699,11 @@ function wavJoin(parts, pads){
   return {buf:out, segs, dur:n/sr};
 }
 function natFill(seq){
-  while(TTS.on && seq===TTS.seq && TTS.kq.length<NAT_AHEAD && TTS.knext<R.n){
+  const live=TTS.clip && TTS.clip.stream && NAT.st;
+  while(TTS.on && seq===TTS.seq && TTS.kq.length<NAT_AHEAD && TTS.knext<R.n && !(live && stAheadS(NAT.st)>ST_AHEAD)){
     const c=natChunkAt(TTS.knext); TTS.knext=c.j; if(c.j<=c.i) break;
     c.p= !c.text ? Promise.resolve(c).then(()=>{ c.ready=true; return c; }) : natGen(c.text, 0).then(r=>{ URL.revokeObjectURL(r.url); c.buf=r.buf; c.sdur=r.sdur; c.ready=true; return c; });
-    c.p.catch(()=>{});
+    if(live) c.p.then(()=>stFeed(seq), e=>stError(e,c,seq)); else c.p.catch(()=>{});
     TTS.kq.push(c);
   }
 }
@@ -4712,7 +4716,8 @@ function natRateChanged(){
     if(TTS.ab){ if(NAT.audio){ NAT.audio.preservesPitch=true; NAT.audio.defaultPlaybackRate=NAT.audio.playbackRate=natRate(); } return; }   /* saved audio: just play it faster */
     if(!TTS.kq) return;
     let at=TTS.kq.length? TTS.kq[0].i : null; const K=TTS.clip;
-    if(K && K.seq===TTS.seq && NAT.audio){
+    if(K && K.stream){ const i=stCut(K); if(i!=null) at=i; else if(at==null) at=TTS.knext<R.n? TTS.knext : null; }
+    else if(K && K.seq===TTS.seq && NAT.audio){
       const t=NAT.audio.currentTime, L=K.segs.length; let q=0; while(q+1<L && K.segs[q+1].t0<=t) q++;
       if(q+2<L && K.segs[q].t0+K.segs[q].sdur-t<1.2) q++;   /* nearly at its end: play one more, so the next has time to be made */
       if(q+1<L){ K.cut=q; at=K.segs[q+1].c.i; }
@@ -4723,30 +4728,40 @@ function natRateChanged(){
     natFill(TTS.seq);
   },450);
 }
-function natClear(){
+function natClear(keep){   /* keep: more speech follows at once in the same stream, so don't stop the sound (a locked phone may not start it again) */
   ttsPart(); TTS.clip=null;
   clearInterval(TTS.kt); TTS.kt=0;
   TTS.kq=[];
   for(const M of [PIP]) try{ M.w && M.w.postMessage({type:'cancel'}); }catch(e){}
-  const a=NAT.audio; if(a){ a.onended=null; try{ a.pause(); }catch(e){} }
+  const a=NAT.audio; if(a && !(keep && NAT.st)){ a.onended=null; try{ a.pause(); }catch(e){} }
+  if(!TTS.on) natPlayState();
 }
 function natSpeakFrom(i, seq){
-  natClear();
+  natClear(true);
   if(abPlayFrom(i, seq)) return;   /* this part of the book is downloaded: play the saved audio */
-  TTS.ab=false; TTS.knext=i; natFill(seq); natPlayNext(seq);
+  if(stCan()){ stSpeakFrom(i, seq); return; }
+  stDrop(); TTS.ab=false; TTS.knext=i; natFill(seq); natPlayNext(seq);
 }
 /* lock-screen and headphone controls */
-function natMedia(sub){
+const natPlayState=()=>{ try{ navigator.mediaSession.playbackState=TTS.on?'playing':'paused'; }catch(e){} };
+function natMedia(){
   if(!('mediaSession' in navigator) || !R.meta) return;
+  const M=navigator.mediaSession;
   try{
-    const ch=currentChapter(R.pos);
-    navigator.mediaSession.metadata=new MediaMetadata({title:(ch&&ch.t)||R.meta.title, artist:R.meta.author||'', album:R.meta.title});
-    if(!NAT.msSet){ NAT.msSet=true;
-      const h={play:()=>{ if(!TTS.on && TTS.mode) ttsPlayPause(); }, pause:()=>{ if(TTS.on) ttsPlayPause(); },
-        previoustrack:()=>ttsSkip(-1), nexttrack:()=>ttsSkip(1), seekbackward:()=>ttsSkip(-1), seekforward:()=>ttsSkip(1)};
-      for(const k in h) try{ navigator.mediaSession.setActionHandler(k,h[k]); }catch(e){}
-    }
+    const ch=currentChapter(R.pos), title=(ch&&ch.t)||R.meta.title, key=R.meta.id+'|'+title;
+    if(NAT.msKey!==key || !M.metadata){ NAT.msKey=key; M.metadata=new MediaMetadata({title, artist:R.meta.author||'', album:R.meta.title}); }
+    if(!NAT.msSet){ NAT.msSet=true; natKeys(); natAudio().addEventListener('playing',()=>{ if(TTS.on && TTS.nat){ natKeys(); natMedia(); } }); }
+    natPlayState();
+    /* how far into the chapter: the audio's own clock says nothing useful */
+    const s=ch? ch.i : 0, nx=(R.meta.chapters||[]).find(c=>c.i>s), e=nx? nx.i : R.n, dur=(e-s)/ttsWpmNow()*60;
+    if(M.setPositionState && dur>0) M.setPositionState({duration:dur, playbackRate:1, position:Math.min(dur,Math.max(0,(R.pos-s)/ttsWpmNow()*60))});
   }catch(e){}
+}
+/* iOS ignores buttons set before the sound starts, so they are set again each time it does; without the 10-second ones it shows previous and next */
+function natKeys(){
+  const h={play:()=>{ if(!TTS.on){ if(TTS.mode) ttsPlayPause(); } else if(NAT.audio && NAT.audio.paused) NAT.audio.play().catch(()=>{}); }, pause:()=>{ if(TTS.on) ttsPlayPause(); },
+    previoustrack:()=>ttsSkip(-1), nexttrack:()=>ttsSkip(1), seekbackward:null, seekforward:null};
+  for(const k in h) try{ navigator.mediaSession.setActionHandler(k,h[k]); }catch(e){}
 }
 async function natPlayNext(seq){
   if(!TTS.on || seq!==TTS.seq) return;
@@ -4790,6 +4805,7 @@ async function natPlayNext(seq){
   try{ await a.play(); }catch(e){ if(seq===TTS.seq){ ttsStop(); toast('Couldn’t play the voice. Tap the speaker to try again.'); } }
 }
 async function natStart(){
+  if(abLoaded(R.pos)){ TTS.seq++; natSpeakFrom(R.pos, TTS.seq); return; }   /* the saved audio is still in the player: go on at once */
   natUnlock(); /* must happen during the tap */
   const seq=TTS.seq;
   await abManifest();
@@ -4799,12 +4815,13 @@ async function natStart(){
 }
 /* sample: also reports how fast this phone makes speech */
 async function natPreview(){
-  natUnlock();
+  natUnlock(true);
   if(!natReady() && !(await natEnsure())) return;
   const out=$('#kokSpeed'); if(out) out.textContent='Making a sample…';
   try{
     const r=await natGen('This is how your books will sound when eReader reads them aloud.');
-    const url=r.url, a=natAudio(); a.onended=()=>URL.revokeObjectURL(url); a.src=url; a.defaultPlaybackRate=a.playbackRate=1; a.play().catch(()=>{});
+    if(TTS.on){ URL.revokeObjectURL(r.url); return; }   /* reading has started meanwhile */
+    stDrop(); const url=r.url, a=natAudio(); a.onended=()=>URL.revokeObjectURL(url); a.src=url; a.defaultPlaybackRate=a.playbackRate=1; a.play().catch(()=>{});
     const dur=r.raw, x=dur/(r.ms/1000);
     const el=$('#kokSpeed'); if(el) el.textContent=`Made ${dur.toFixed(1)} seconds of speech in ${(r.ms/1000).toFixed(1)} seconds — ${x>=1.3?'fast enough for smooth reading.':x>=0.9?'just about fast enough; expect an occasional short pause.':'slower than real time on this phone, so there will be pauses between sentences.'}`;
   }catch(e){ const el=$('#kokSpeed'); if(el) el.textContent='Couldn’t make a sample: '+e.message; }
@@ -4824,7 +4841,7 @@ function systemVoices(lang){
 function voiceSectionHTML(lang){
   const e=S.ttsEngine==='system'?'system':'natural';
   const DESC={natural:'Natural-sounding voices that run on this phone. Each voice downloads once (about 60 MB), then works offline.',
-    system:'The voices your iPhone lets web apps use. They start instantly but sound more robotic.'};
+    system:'The voices your iPhone lets web apps use. They start instantly but sound more robotic. They stop when the phone locks.'};
   let h=`<div class="panel-sec"><div class="group">
     <div class="set"><div class="hd"><label>Voice type</label></div><div class="seg" data-set="ttsEngine" data-type="seg">
       <button type="button" data-v="natural" aria-pressed="${e==='natural'}">Natural</button><button type="button" data-v="system" aria-pressed="${e==='system'}">iPhone</button></div>
@@ -4852,6 +4869,184 @@ async function natStateUI(){
   const have=natReady() || await natDownloaded();
   el.innerHTML= have ? `This voice is downloaded. <button class="linkbtn" type="button" data-act="kokdel">Remove download</button>` : `Not downloaded yet. It downloads the first time you play it (Wi-Fi recommended). <button class="linkbtn" type="button" data-act="kokget">Download now</button>`;
 }
+
+/* ---------- live reading as one unbroken stream (Dec 30) ----------
+   iOS stops a locked web app the moment its audio stops, so changing to the next clip from the page fails when the phone is
+   locked. Here one <audio> element plays a ManagedMediaSource (iOS 17.1 and later) that never ends: each sentence is added
+   behind the last while it plays, up to a minute ahead. If the voice falls behind, silence is added, so the sound never stops.
+   The speech goes in as uncompressed FLAC in fragmented MP4 (what Safari accepts there that needs no encoder).
+   Without ManagedMediaSource, or if the stream doesn't start on a phone, natPlayNext (h_voice.js) plays clips as before. */
+const ST_TYPE='audio/mp4; codecs="fLaC"', ST_BS=576, ST_AHEAD=60;
+function stCan(){ try{ return !NAT.noStream && !!window.ManagedMediaSource && ManagedMediaSource.isTypeSupported(ST_TYPE); }catch(e){ return false; } }
+
+/* ---- FLAC frames and MP4 boxes ---- */
+const CRC8=new Uint8Array(256), CRC16=new Uint16Array(256);
+for(let k=0;k<256;k++){ let a=k, b=k<<8; for(let q=0;q<8;q++){ a=a&128?(a<<1)^7:a<<1; b=b&32768?(b<<1)^0x8005:b<<1; } CRC8[k]=a; CRC16[k]=b; }
+/* n frames of ST_BS samples from x (silence once x runs out); returns the bytes and each frame's size */
+function flacFrames(x, n, no){
+  const out=new Uint8Array(n*(ST_BS*2+16)), sizes=[]; let o=0;
+  for(let f=0;f<n;f++){
+    const s=o, from=f*ST_BS, quiet=from>=x.length; let num=no+f;
+    out[o++]=0xFF; out[o++]=0xF8; out[o++]=0x20; out[o++]=0x08;   /* fixed size, 576 samples, rate from the header, mono, 16 bit */
+    if(num<0x80) out[o++]=num;
+    else { let len=2; while(num>=2**(5*len+1)) len++; out[o++]=((0xFF00>>len)&0xFF)|Math.floor(num/2**(6*(len-1))); for(let q=len-2;q>=0;q--) out[o++]=0x80|(Math.floor(num/2**(6*q))&63); }
+    let c=0; for(let q=s;q<o;q++) c=CRC8[c^out[q]]; out[o++]=c;
+    if(quiet){ out[o++]=0; out[o++]=0; out[o++]=0; }
+    else { out[o++]=2; for(let q=0;q<ST_BS;q++){ const v=from+q<x.length? x[from+q] : 0; out[o++]=(v>>8)&255; out[o++]=v&255; } }
+    let d=0; for(let q=s;q<o;q++) d=((d<<8)&0xFFFF)^CRC16[(d>>8)^out[q]]; out[o++]=d>>8; out[o++]=d&255;
+    sizes.push(o-s);
+  }
+  return {data:out.subarray(0,o), sizes};
+}
+const u16=v=>[(v>>8)&255,v&255], u32=v=>[(v>>>24)&255,(v>>>16)&255,(v>>>8)&255,v&255], zeros=n=>new Array(n).fill(0);
+function box(type,...parts){ const b=parts.flat(); return [...u32(b.length+8), ...[...type].map(c=>c.charCodeAt(0)), ...b]; }
+function stInit(sr){
+  const M=[...u32(65536),...zeros(12),...u32(65536),...zeros(12),...u32(0x40000000)];
+  const info=[...u16(ST_BS),...u16(ST_BS),...zeros(6),(sr>>12)&255,(sr>>4)&255,(sr&15)<<4,0xF0,...zeros(4),...zeros(16)];
+  const entry=box('fLaC',zeros(6),u16(1),zeros(8),u16(1),u16(16),zeros(4),u32(sr*65536),box('dfLa',zeros(4),[0x80,0,0,34],info));
+  return new Uint8Array([
+    ...box('ftyp',[...'iso5'].map(c=>c.charCodeAt(0)),u32(512),[...'iso5iso6mp41'].map(c=>c.charCodeAt(0))),
+    ...box('moov',
+      box('mvhd',zeros(12),u32(sr),u32(0),u32(65536),u16(256),zeros(10),M,zeros(24),u32(2)),
+      box('trak',
+        box('tkhd',[0,0,0,7],zeros(8),u32(1),zeros(4),u32(0),zeros(8),zeros(4),u16(256),zeros(2),M,zeros(8)),
+        box('mdia',
+          box('mdhd',zeros(12),u32(sr),u32(0),u16(0x55C4),u16(0)),
+          box('hdlr',zeros(8),[...'soun'].map(c=>c.charCodeAt(0)),zeros(12),[0]),
+          box('minf',box('smhd',zeros(8)),box('dinf',box('dref',zeros(4),u32(1),box('url ',[0,0,0,1]))),
+            box('stbl',box('stsd',zeros(4),u32(1),entry),box('stts',zeros(8)),box('stsc',zeros(8)),box('stsz',zeros(12)),box('stco',zeros(8)))))),
+      box('mvex',box('trex',zeros(4),u32(1),u32(1),u32(ST_BS),u32(0),u32(0))))]);
+}
+function stFrag(F, at, no){   /* at: where it starts, in samples */
+  const moof=off=>box('moof',box('mfhd',zeros(4),u32(no)),box('traf',box('tfhd',[0,2,0,0],u32(1)),
+    box('tfdt',[1,0,0,0],u32(Math.floor(at/2**32)),u32(at>>>0)),box('trun',[0,0,2,1],u32(F.sizes.length),u32(off),F.sizes.flatMap(u32))));
+  const h=moof(moof(0).length+8), out=new Uint8Array(h.length+8+F.data.length);
+  out.set(h); out.set([...u32(F.data.length+8),109,100,97,116],h.length); out.set(F.data,h.length+8); return out;
+}
+
+/* ---- the stream ---- */
+function stDrop(){ const st=NAT.st; NAT.st=null; if(st) try{ URL.revokeObjectURL(st.url); }catch(e){} }
+function stOpen(){
+  if(NAT.st) return NAT.st;
+  const a=natAudio(), ms=new ManagedMediaSource(), st=NAT.st={ms, sb:null, q:[], sr:0, at:0, no:0, dirty:false, from:0, moved:false, last:-1, still:0, tries:0};
+  st.url=URL.createObjectURL(ms);
+  ms.addEventListener('sourceopen',()=>{ if(st.sb||NAT.st!==st) return;
+    try{ ms.duration=360000; st.sb=ms.addSourceBuffer(ST_TYPE); st.sb.addEventListener('updateend',()=>stPump(st)); stPump(st); }catch(e){ stFail(st,true); } });
+  ms.addEventListener('sourceclose',()=>{ if(NAT.st===st && st.sb) stFail(st); });
+  a.onended=null; a.disableRemotePlayback=true;   /* a managed source only opens with this */
+  a.src=st.url; a.defaultPlaybackRate=a.playbackRate=1;
+  if(!NAT.stEv){ NAT.stEv=true; for(const ev of ['timeupdate','waiting']) a.addEventListener(ev,()=>stTick());
+    a.addEventListener('error',()=>{ if(NAT.st && a.error) stFail(NAT.st); }); }
+  return st;
+}
+/* the phone wouldn't play it: open it again, or go back to clips if it never played at all */
+function stFail(st, never){
+  if(NAT.st!==st) return;
+  if(never || !st.moved || ++NAT.stFails>3) NAT.noStream=true;
+  stDrop(); const i=TTS.cur>=0?TTS.cur:R.pos;
+  if(TTS.on && TTS.nat && !TTS.ab && TTS.clip){ TTS.seq++; natSpeakFrom(i, TTS.seq); }
+}
+NAT.stFails=0;
+function stPump(st){
+  if(NAT.st!==st || !st.sb || st.sb.updating || st.ms.readyState!=='open') return;
+  const op=st.q[0]; if(!op) return;
+  try{ if(op.b) st.sb.appendBuffer(op.b); else st.sb.remove(op.from, op.to); st.q.shift(); }
+  catch(e){
+    if(e.name==='QuotaExceededError'){ const t=NAT.audio.currentTime; if(t-st.from>3){ st.from=t-1; st.q.unshift({from:0,to:t-1}); stPump(st); } return; }   /* full: drop what was heard; else try again on the next tick */
+    stFail(st);
+  }
+}
+/* add samples (Int16) and then silence, up to len samples in all; returns how much it came to */
+function stAdd(st, x, len){
+  const n=Math.max(1,Math.ceil(len/ST_BS));
+  if(!st.no) st.q.push({b:stInit(st.sr)});
+  st.q.push({b:stFrag(flacFrames(x,n,st.at/ST_BS), st.at, ++st.no), t:st.at}); st.at+=n*ST_BS; st.dirty=true; stPump(st);
+}
+/* forget what is waiting and carry on further along the same stream (a skip, a jump, play after pause) */
+function stReset(st){
+  TTS.clip=null; if(!st.dirty) return;
+  const a=NAT.audio; st.dirty=false; st.q=st.q.filter(op=>op.b && op.t===undefined);   /* the header still has to go in */
+  st.q.push({from:0,to:Infinity}); st.at=(Math.ceil(Math.max(st.at, a.currentTime*st.sr)/ST_BS)+1)*ST_BS; st.from=st.at/st.sr; st.still=0;
+  try{ a.currentTime=st.at/st.sr+0.001; }catch(e){}
+  stPump(st);
+}
+const stAheadS=st=> st.sr? st.at/st.sr-NAT.audio.currentTime : 0;
+const stHidden=()=>document.hidden;
+function stPlay(seq){ const p=NAT.audio.play(); p&&p.catch(e=>{ if(e.name==='NotAllowedError' && seq===TTS.seq && TTS.on){ ttsStop(); toast('Couldn’t play the voice. Tap the speaker to try again.'); } }); }
+function stSpeakFrom(i, seq){
+  const st=stOpen(); if(NAT.st!==st) return;
+  stReset(st); TTS.ab=false; TTS.kq=[]; TTS.knext=i;
+  TTS.clip={seq, segs:[], q:0, done:0, stream:true, cut:null};
+  TTS.part=()=>{ const K=TTS.clip; if(!K||!K.segs.length) return; stCount(K,K.q); const g=K.segs[K.q], ms=(Math.min(NAT.audio.currentTime,g.end)-g.t0)*1000; if(ms>0) recordStats(ms, Math.max(0,TTS.cur-g.c.i)); };
+  ttsMark(i); natMedia(); clearInterval(TTS.kt); TTS.kt=setInterval(()=>{ if(seq!==TTS.seq){ clearInterval(TTS.kt); return; } stTick(true); },100);
+  natFill(seq); stFeed(seq); stPlay(seq); stTick();
+}
+function stCount(K, upTo){ while(K.done<upTo){ const g=K.segs[K.done++], ms=(g.end-g.t0)*1000, w=g.c.j-g.c.i; recordStats(Math.max(500,ms), w); ttsLearn(w, ms); } }
+/* every sentence that is ready goes into the stream; called as each one is made, so it doesn't wait on slowed-down timers */
+function stFeed(seq){
+  const K=TTS.clip; if(!TTS.on || seq!==TTS.seq || !K || !K.stream || !NAT.st) return;
+  const st=NAT.st;
+  while(TTS.kq.length && TTS.kq[0].ready && (!st.sr || stAheadS(st)<ST_AHEAD)){
+    const c=TTS.kq[0]; if(abPartAt(c.i) && !stHidden()) break;   /* downloaded from here: change over when the voice gets there (not while locked) */
+    TTS.kq.shift(); if(!c.buf) continue;
+    const sr=new DataView(c.buf).getUint32(24,true)||22050;
+    if(st.sr && st.sr!==sr){ stDrop(); natSpeakFrom(c.i, seq); return; }   /* a voice with another sample rate needs its own stream */
+    st.sr=sr; NAT.sr=sr; const x=new Int16Array(c.buf,44,Math.floor((c.buf.byteLength-44)/2)), t0=st.at/sr;
+    stAdd(st, x, x.length+sr*natPauseFor(c)/natRate()/1000);
+    K.segs.push({c, t0, sdur:x.length/sr, end:st.at/sr}); c.buf=null;
+  }
+  natFill(seq);
+}
+function stError(e, c, seq){
+  if(!TTS.on || seq!==TTS.seq || !TTS.clip || !TTS.clip.stream) return;
+  const q=TTS.kq.indexOf(c); if(q<0) return;   /* replaced after a speed change */
+  const st=NAT.st; if((e.message==='cancelled'||e.message==='stopped') && st && ++st.tries<4){ TTS.kq.length=q; TTS.knext=c.i; natFill(seq); return; }
+  ttsStop(); toast('The natural voice stopped: '+e.message);
+}
+function stTick(timer){
+  const K=TTS.clip, st=NAT.st, a=NAT.audio; if(!TTS.on || !K || !K.stream || K.seq!==TTS.seq || !st) return;
+  const seq=TTS.seq, t=a.currentTime, S_=K.segs;
+  stFeed(seq); if(TTS.clip!==K) return;
+  if(!st.sr && stHidden()) st.sr=NAT.sr||22050;
+  const more=TTS.kq.length && !(abPartAt(TTS.kq[0].i) && !stHidden()), low=stHidden()?2.5:0.3;
+  if(st.sr && more && !a.paused && (S_.length||stHidden()) && stAheadS(st)<low) stAdd(st, new Int16Array(0), st.sr*(stHidden()?2:0.4));
+  if(t-st.from>45){ st.from=t-10; st.q.push({from:0,to:t-10}); }
+  stPump(st);
+  if(t!==st.last){ if(st.last>=0 && t-st.last>0 && t-st.last<3) st.moved=true; st.last=t; st.still=0; }
+  else if(timer && S_.length && (!a.paused||!st.moved) && ++st.still>(stHidden()?6:50)){ st.still=0;
+    if(st.moved && ++NAT.stFails<4){ TTS.seq++; natSpeakFrom(TTS.cur>=0?TTS.cur:R.pos, TTS.seq); } else stFail(st,!st.moved); return; }   /* sound was dropped (short of memory), or never started */
+  if(!S_.length){ if(!TTS.kq.length && TTS.knext>=R.n){ ttsStop(); toast('Finished reading aloud'); } else if(TTS.kq.length && !more) natSpeakFrom(TTS.kq[0].i, seq); return; }
+  let q=K.q; while(q+1<S_.length && S_[q+1].t0<=t) q++;
+  if(q!==K.q){ K.q=q; stCount(K,q); natMedia(); }
+  const g=S_[q], f=g.sdur? Math.min(1,Math.max(0,(t-g.t0)/g.sdur)) : 0, cum=g.c.cum;
+  if(q===S_.length-1 && !more && t>=g.t0+g.sdur-0.03 && (!TTS.kq.length || TTS.kq[0].ready)){
+    stCount(K,q+1); TTS.part=null;
+    if(TTS.kq.length) natSpeakFrom(TTS.kq[0].i, seq); else { ttsStop(); toast('Finished reading aloud'); }
+    return;
+  }
+  let k=0; while(k+1<cum.length && cum[k+1]<=f) k++;
+  if(R.wf && (R.wf[g.c.i+k]&F_N)) return;
+  if(g.c.i+k!==TTS.cur) ttsMark(g.c.i+k);
+}
+/* a new speed: take out what was made at the old one, after the sentence being read (or the next, when it is nearly over) */
+function stCut(K){
+  const st=NAT.st, S_=K.segs; if(!st) return null;
+  const t=NAT.audio.currentTime; let q=0; while(q+1<S_.length && S_[q+1].t0<=t) q++;
+  if(q+2<S_.length && S_[q].end-t<1.2) q++;
+  if(q+1>=S_.length) return null;
+  const nx=S_[q+1], at=Math.round(nx.t0*st.sr);
+  S_.length=q+1; st.q=st.q.filter(op=>!(op.b && op.t>=at)); st.q.push({from:nx.t0,to:Infinity}); st.at=at; stPump(st);
+  return nx.c.i;
+}
+/* back in the app: show the word being read, or where it got to; if a call or another app stopped the sound for good, show it as paused */
+document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden || !R.meta || !R.mode) return;
+  if(TTS.away){ TTS.away=false; for(const w of document.querySelectorAll('#v-reader .tts')) w.classList.remove('tts');
+    if(TTS.on && TTS.cur>=0) ttsMark(TTS.cur); else if(R.mode==='pages') await pgShow(R.pos); else if(R.mode==='scroll') await scShow(R.pos); }
+  if(!TTS.on || !TTS.nat) return;
+  requestWake();
+  if(TTS.ab || (TTS.clip&&TTS.clip.stream)) setTimeout(()=>{ if(TTS.on && !document.hidden && NAT.audio.paused && !NAT.audio.ended) ttsPlayPause(); },1200);
+});
 
 /* ---------- Listen offline: download a book's read-aloud audio (Nov 2026) ----------
    While the book is open, eReader makes the audio with the chosen natural voice, a sentence at a time, and saves it as MP3
@@ -4952,7 +5147,7 @@ async function abLoop(job){
     mf.parts.push({k, i:start, j:i, dur:+t.toFixed(3), size:res.size||0, sr, segs});
     mf.at=i; mf.done=i>=R.n; await abSaveMf(job.id, mf); abUI();
   }
-  if(job.run && mf.at>=R.n){ mf.done=true; await abSaveMf(job.id, mf); toast('This book’s audio is downloaded. It keeps playing with the screen locked.', null, 6000); }
+  if(job.run && mf.at>=R.n){ mf.done=true; await abSaveMf(job.id, mf); toast('This book’s audio is downloaded. ', null, 6000); }
 }
 async function abDelete(id){
   if(AB.job && AB.job.id===id) abPause();
@@ -4961,21 +5156,39 @@ async function abDelete(id){
 }
 
 /* ---- playing saved audio ---- */
+/* the parts from here on are played as one file (their MP3 data simply joined, up to AB_JOIN_S), because a locked phone
+   doesn't start a new file when a chapter ends. The parts have one steady bit rate, so their size tells where each starts. */
+const AB_JOIN_S=4*3600;
+const abLoaded=i=>{ const C=NAT.abC; return !!C && C.mf===abUsable() && i>=C.i && i<C.j && !!NAT.audio && NAT.audio.src===C.url && NAT.audio.readyState>0; };
 function abPlayFrom(i, seq){
-  const p=abPartAt(i); if(!p) return false;
-  TTS.ab=true; abPlayPart(p, i, seq); return true;
+  if(!abPartAt(i)) return false;
+  TTS.ab=true; if(abLoaded(i)) abPlay(NAT.abC, i, seq); else abLoad(i, seq); return true;
 }
-async function abPlayPart(p, i, seq){
-  let f=null; try{ f=await abFile(R.meta.id, 'p'+p.k+'.mp3'); }catch(e){}
+async function abJoin(i){
+  const mf=abUsable(), id=R.meta.id, L=[]; let sum=0;
+  for(let p=abPartAt(i); p && sum<AB_JOIN_S && L.length<80 && (!L.length || p.sr===L[0].sr); p=abPartAt(p.j)){ L.push(p); sum+=p.dur; }
+  const F=await Promise.all(L.map(p=>abFile(id,'p'+p.k+'.mp3').catch(()=>null)));
+  if(!F[0]) return null;
+  let n=F.findIndex(f=>!f||!f.size); if(n<0) n=F.length;
+  const bps=L[0].sr>32000? 64000 : 48000, segs=[]; let t=0;
+  for(let k=0;k<n;k++){ for(const g of L[k].segs) segs.push([g[0],g[1],g[2]+t,g[3],g[4]]); t+=F[k].size*8/bps; }
+  return n? {mf, i:L[0].i, j:L[n-1].j, segs, dur:t, blob:new Blob(F.slice(0,n),{type:'audio/mpeg'})} : null;
+}
+async function abLoad(i, seq){
+  let C=null; try{ C=await abJoin(i); }catch(e){}
   if(!TTS.on || seq!==TTS.seq) return;
-  if(!f){ TTS.ab=false; R.pos=i; natStart(); return; }
-  if(NAT.abUrl) URL.revokeObjectURL(NAT.abUrl);
-  const url=NAT.abUrl=URL.createObjectURL(f), a=natAudio();
+  if(!C){ TTS.ab=false; AB.mf=null; R.pos=i; natStart(); return; }
+  if(NAT.abC) URL.revokeObjectURL(NAT.abC.url);
+  C.url=URL.createObjectURL(C.blob); NAT.abC=C; abPlay(C, i, seq);
+}
+function abPlay(p, i, seq){
+  const a=natAudio();
   let s=0; while(s+1<p.segs.length && p.segs[s+1][0]<=i) s++;
   const t0=p.segs[s][2];
-  a.onended=null; a.src=url; a.preservesPitch=true; a.defaultPlaybackRate=a.playbackRate=natRate();
+  a.onended=null; if(a.src!==p.url){ stDrop(); a.disableRemotePlayback=false; a.src=p.url; }
+  a.preservesPitch=true; a.defaultPlaybackRate=a.playbackRate=natRate();
   ttsMark(p.segs[s][0]); natMedia();
-  const go=()=>{ if(seq!==TTS.seq) return; try{ if(t0>0) a.currentTime=t0; }catch(e){} a.playbackRate=natRate();
+  const go=()=>{ if(seq!==TTS.seq) return; try{ a.currentTime=t0; }catch(e){} a.playbackRate=natRate();
     a.play().catch(()=>{ if(seq===TTS.seq && TTS.on){ ttsStop(); toast('Couldn’t play the audio. Tap play to try again.'); } }); };
   if(t0>0 && a.readyState<1) a.addEventListener('loadedmetadata', go, {once:true}); else go();
   clearInterval(TTS.kt);
@@ -4987,6 +5200,7 @@ async function abPlayPart(p, i, seq){
     while(s+1<p.segs.length && p.segs[s+1][2]<=ct){ const g=p.segs[s], ms=(p.segs[s+1][2]-g[2])*1000/natRate(); recordStats(Math.max(300,ms), g[1]-g[0]); ttsLearn(g[1]-g[0], ms); s++; }
     const g=p.segs[s], f=Math.min(1,Math.max(0,(ct-g[2])/(g[3]||1))), cum=g[4];
     let k=0; while(k+1<cum.length && cum[k+1]<=f) k++;
+    if(p.at!==s){ p.at=s; natMedia(); }
     const w=g[0]+k; if(R.wf && (R.wf[w]&F_N)) return;
     if(w!==TTS.cur) ttsMark(w);
   },150);
@@ -4995,10 +5209,8 @@ async function abPlayPart(p, i, seq){
     if(seq!==TTS.seq || !TTS.on) return;
     const g=p.segs[p.segs.length-1]; recordStats(Math.max(300,(p.dur-g[2])*1000/natRate()), g[1]-g[0]);
     if(p.j>=R.n){ ttsStop(); toast('Finished reading aloud'); return; }
-    const nx=abPartAt(p.j);
-    if(nx){ abPlayPart(nx, p.j, seq); return; }
-    TTS.ab=false; R.pos=p.j;
-    if(natReady()){ TTS.knext=p.j; natFill(seq); natPlayNext(seq); } else natStart();   /* not saved yet: carry on live */
+    R.pos=p.j; if(abPartAt(p.j) || natReady()){ natSpeakFrom(p.j, seq); return; }
+    TTS.ab=false; natStart();   /* not saved yet: carry on live */
   };
 }
 
@@ -5028,7 +5240,7 @@ async function abUI(){
   } else if(mf && mf.n!==R.n){
     h=`<div>The saved audio no longer matches this book’s text.</div>${btn('abstart','Download again')}${btn('abdel','Remove','danger')}`;
   } else if(mf && mf.done){
-    h=`<div>Downloaded with <b>${esc(abVoiceName(mf.voice))}</b> · ${fmtHM(doneSecs)} · ${fmtBytes(doneBytes)}. It plays with the screen locked.</div>
+    h=`<div>Downloaded with <b>${esc(abVoiceName(mf.voice))}</b> · ${fmtHM(doneSecs)} · ${fmtBytes(doneBytes)}.</div>
       ${btn('abshare','Save as audio files')}${btn('abdel','Remove','danger')}`;
   } else if(mf && mf.parts.length){
     const pct=Math.floor(100*mf.at/R.n);
@@ -5036,7 +5248,7 @@ async function abUI(){
       ${btn('abstart','Continue downloading','primary')}${btn('abshare','Save as audio files')}${btn('abdel','Remove','danger')}`;
   } else {
     const secs=wordsLeft(0)/155*60;
-    h=`<div>Save this book’s audio on this phone so it plays with the screen locked, and so you can save it as audio files to play in other apps.</div>
+    h=`<div>Save this book’s audio on this phone so it’s ready to play at once, and so you can save it as audio files to play in other apps.</div>
       <div class="small muted" style="margin-top:6px">With <b>${esc(abVoiceName(voice))}</b>: about ${fmtHM(secs)} of listening, about ${Math.round(secs/3600*mbPerHour+1)} MB. The phone makes the audio while eReader is open (the screen stays on by itself); it picks up where it left off if you leave.</div>
       ${btn('abstart','Download this book’s audio','primary')}`;
   }
@@ -5097,11 +5309,18 @@ async function shareFiles(fs){
 }
 
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.30.3';
+const APP_VERSION='2026.12.30.4';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.30.4', d:'Dec 30, 2026',
+    items:[
+      { k:'change', h:'Lock the phone, keep listening', snip:'lockplay',
+        t:'Read aloud with a natural voice goes on when the phone locks or you switch apps. The lock screen has pause, and back or forward a sentence.' }
+    ],
+    fixes:['Locking the phone no longer stops read aloud, live or from a downloaded book.',
+      'The gap when the natural voice moved to its next stretch is gone; only the normal pauses are left.'] },
   { v:'2026.12.30.3', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'Pop-up navigation can be off', snip:'popno',
@@ -5197,6 +5416,12 @@ const TOUR_SNIPS={
       <div class="sn-row sn-hit" style="position:relative"><span class="sn-dot"></span><div class="sn-line w80" style="flex:1"></div><i class="sn-tap"></i></div>
       <div class="sn-row"><b>Your place</b><span class="sn-mono">61%</span></div>
       <div class="sn-line" style="position:relative;margin:0"><span style="position:absolute;inset:0 39% 0 0;border-radius:3px;background:var(--accent)"></span></div>
+    </div>
+  </div>`,
+  lockplay:()=>`<div class="snip" style="--snt:4s">
+    <div class="sn-card"><div class="sn-row"><b>Chapter 3</b><span class="sn-mono">9:41</span></div>
+      <div class="sn-wave"><i style="flex:5"></i><i style="flex:3"></i><i style="flex:6"></i><i style="flex:4"></i><span class="sn-head"></span></div>
+      <div class="sn-row" style="justify-content:space-evenly"><b>${ICON.bsent}</b><b>${ICON.pause}</b><b>${ICON.fsent}</b></div>
     </div>
   </div>`,
   natjoin:()=>`<div class="snip" style="--snt:4s">
@@ -6893,7 +7118,7 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=36;
+const SAMPLE_V=37;
 const SAMPLE_HTML=`
 <h2>Welcome to eReader</h2>
 <p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
@@ -6936,7 +7161,7 @@ const SAMPLE_HTML=`
 <p>Tap the speaker at the bottom to open the audio controls. Nothing plays yet: tap a word to choose where to start, then press <strong>play</strong>. Each word is marked as it is spoken and the page turns by itself. Tap another word while it plays to jump there. The arrows go back or forward a sentence, and the slider sets the speed. The controls stay on screen until you tap the speaker again to close them.</p>
 <p>Read aloud skips footnote numbers and the notes themselves, pauses a little longer before a new heading, and reads Bible references in full: Rom. 8:28 is read as “Romans chapter 8 verse 28”, and 1 Cor. 10:31 as “First Corinthians chapter 10 verse 31”. Abbreviations like e.g. and Dr. are read as words. While it reads in Scroll, the page moves so the spoken word stays near the middle of the screen.</p>
 <p>Tap the <strong>voice</strong> button on the audio controls to choose a voice. There are two kinds. <strong>Natural</strong> voices sound like a person reading and run on your phone; each one downloads once (about 60 MB) and then works offline. <strong>Lessac</strong> is a good place to start; tap <strong>Hear this voice</strong> to try others. <strong>iPhone</strong> voices start instantly but sound more robotic. To free up space, Settings → Storage has <strong>Remove all downloaded voices</strong>.</p>
-<p>To listen with the screen locked, open the voice settings and tap <strong>Download this book’s audio</strong> under <strong>Listen offline</strong>. eReader makes the audio while the app is open and saves it on your phone, then plays it from the saved copy with the screen locked, with play, pause and skip on the lock screen. <strong>Save as audio files</strong> exports one MP3 per chapter, so you can play the book in the Files app or another audio app even with eReader closed.</p>
+<p>With a <strong>Natural</strong> voice you can lock the phone or switch apps and it reads on, with pause and skip on the lock screen. iPhone voices stop when the phone locks. To have a whole book ready ahead of time, open the voice settings and tap <strong>Download this book’s audio</strong> under <strong>Listen offline</strong>; eReader makes it while the app is open. <strong>Save as audio files</strong> exports one MP3 per chapter, so you can play the book in the Files app or another audio app even with eReader closed.</p>
 <h2>Helpful extras</h2>
 <ul><li><strong>Word-start emphasis</strong> bolds the first part of each word, which helps some readers move faster.</li><li><strong>Adaptive pacing</strong> slows Speed and Auto-scroll a little on long sentences and long words, and speeds up on easy stretches.</li><li><strong>Daily reading goal</strong> lives on the Stats tab. Pick a number of minutes and watch your streak grow. Once you’ve set one, a small circle at the bottom right of the page fills as you read, and only closes when you reach your goal; tap it for your minutes today.</li><li><strong>Your year in books</strong>, also on Stats, lists the books you finished each year, your longest streak, and a goal for how many books to finish this year.</li></ul>
 <h2>How reading time is counted</h2>
