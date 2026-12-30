@@ -5,6 +5,9 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-30
 
+- **Mick: "Now I don't hear the playback at all when I play" (after 2026.12.30.4).** The stream and the joined chapters are
+  switched off (`stOn`, 2026.12.30.6); sound plays as clips and single parts again. Kept: eReader no longer stops read aloud on
+  lock. The cause of the silence isn't known yet. Don't switch the stream on again without a check on his iPhone first.
 - **Mick: the "Jeremiah 1 • Jeremiah 2 …" page that opens each ESV book is just plain text (2026.12.30.5).** They are the
   book's own links; import only kept note links. Now `text.links` keeps every link to a place in the book, for any EPUB
   (not in titles, not web links, not Crossway's script-only `.pop-link`). A tap goes there with the usual "‹ Back to …".

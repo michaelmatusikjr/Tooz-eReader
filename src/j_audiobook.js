@@ -116,13 +116,13 @@ function abPlayFrom(i, seq){
 }
 async function abJoin(i){
   const mf=abUsable(), id=R.meta.id, L=[]; let sum=0;
-  for(let p=abPartAt(i); p && sum<AB_JOIN_S && L.length<80 && (!L.length || p.sr===L[0].sr); p=abPartAt(p.j)){ L.push(p); sum+=p.dur; }
+  for(let p=abPartAt(i); p && sum<AB_JOIN_S && L.length<(stOn()?80:1) && (!L.length || p.sr===L[0].sr); p=abPartAt(p.j)){ L.push(p); sum+=p.dur; }
   const F=await Promise.all(L.map(p=>abFile(id,'p'+p.k+'.mp3').catch(()=>null)));
   if(!F[0]) return null;
   let n=F.findIndex(f=>!f||!f.size); if(n<0) n=F.length;
   const bps=L[0].sr>32000? 64000 : 48000, segs=[]; let t=0;
   for(let k=0;k<n;k++){ for(const g of L[k].segs) segs.push([g[0],g[1],g[2]+t,g[3],g[4]]); t+=F[k].size*8/bps; }
-  return n? {mf, i:L[0].i, j:L[n-1].j, segs, dur:t, blob:new Blob(F.slice(0,n),{type:'audio/mpeg'})} : null;
+  return n? {mf, i:L[0].i, j:L[n-1].j, segs, dur:t, blob:n===1? F[0] : new Blob(F.slice(0,n),{type:'audio/mpeg'})} : null;
 }
 async function abLoad(i, seq){
   let C=null; try{ C=await abJoin(i); }catch(e){}

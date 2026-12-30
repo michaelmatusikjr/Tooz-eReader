@@ -1,9 +1,11 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.30.5';
+const APP_VERSION='2026.12.30.6';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.30.6', d:'Dec 30, 2026', items:[],
+    fixes:['Read aloud has its sound back: the new way of playing from 2026.12.30.4 is switched off. With the phone locked, live reading may still stop after a stretch.'] },
   { v:'2026.12.30.5', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'A book’s own links work', snip:'booklinks',

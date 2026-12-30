@@ -16,8 +16,8 @@ const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(x!==undefined?' '+JSON.stri
   ok('no tour on first run', await pg.evaluate(()=>$('#sheet').hidden || !document.querySelector('#tourTrack')));
   // came from the version before tours existed -> tour with this release's cards
   await pg.evaluate(()=>LS.set('seenVer',RELEASES[1].v)); await pg.reload(); await sleep(2300);
-  const t=await pg.evaluate(()=>({open:!$('#sheet').hidden, cards:document.querySelectorAll('#tourTrack .tcard2').length, snip:!!document.querySelector('#tourTrack .snip'), want:RELEASES[0].items.length+(RELEASES[0].fixes.length?1:0)}));
-  ok('tour shown after update with one card per item (+fixes)', t.open && t.cards===t.want && t.snip, t);
+  const t=await pg.evaluate(()=>({open:!$('#sheet').hidden, cards:document.querySelectorAll('#tourTrack .tcard2').length, snip:!!document.querySelector('#tourTrack .snip'), snips:RELEASES[0].items.some(x=>x.snip), want:RELEASES[0].items.length+(RELEASES[0].fixes.length?1:0)}));
+  ok('tour shown after update with one card per item (+fixes)', t.open && t.cards===t.want && t.snip===t.snips, t);
   // a much older version: tour still only covers releases after it (initial release has no cards)
   const n=await pg.evaluate(()=>{ closeSheet(); whatsNewTour(RELEASES.filter(r=>!r.initial)); return document.querySelectorAll('#tourTrack .tcard2').length; });
   ok('initial release adds no cards', n>=1);
@@ -31,7 +31,7 @@ const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(x!==undefined?' '+JSON.stri
   // Settings: replay + release notes
   await pg.evaluate(()=>showView('settings')); await sleep(800);
   await pg.evaluate(()=>$('#wnBtn').click()); await sleep(500);
-  ok('What’s new replays the tour', await pg.evaluate(()=>!$('#sheet').hidden && !!document.querySelector('#tourTrack .snip')));
+  ok('What’s new replays the tour', await pg.evaluate(()=>!$('#sheet').hidden && !!document.querySelector('#tourTrack .tcard2')));
   await pg.screenshot({path:__E.SCRATCH+'tour.png'});
   await pg.evaluate(()=>closeSheet());
   await pg.evaluate(()=>$('#relBtn').click()); await sleep(500);

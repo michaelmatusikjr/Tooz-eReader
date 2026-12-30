@@ -5,7 +5,9 @@
    The speech goes in as uncompressed FLAC in fragmented MP4 (what Safari accepts there that needs no encoder).
    Without ManagedMediaSource, or if the stream doesn't start on a phone, natPlayNext (h_voice.js) plays clips as before. */
 const ST_TYPE='audio/mp4; codecs="fLaC"', ST_BS=576, ST_AHEAD=60;
-function stCan(){ try{ return !NAT.noStream && !!window.ManagedMediaSource && ManagedMediaSource.isTypeSupported(ST_TYPE); }catch(e){ return false; } }
+/* off since Dec 30: on Mick's iPhone it played without any sound. Tests turn it on. */
+const stOn=()=>!!window.__toozStream;
+function stCan(){ try{ return stOn() && !NAT.noStream && !!window.ManagedMediaSource && ManagedMediaSource.isTypeSupported(ST_TYPE); }catch(e){ return false; } }
 
 /* ---- FLAC frames and MP4 boxes ---- */
 const CRC8=new Uint8Array(256), CRC16=new Uint16Array(256);
