@@ -548,17 +548,17 @@ function stopActivity(){ if(R.playing) pause(); if(SC.auto) asStop(true); if(TTS
    tap it and you flow back (and it moves to where you'd jumped to, so you can go back and forth).
    Across books (a scripture peek) it waits at the start of the line and takes you back to the other book.
    It fades away after a few minutes of not being needed. ---------- */
-function setBack(prev){ R.backPos=prev; R.backGone=false; showBackToast(); }
+function setBack(prev, name){ R.backPos=prev; R.backName=name||null; R.backVia=null; R.backGone=false; showBackToast(); }
 /* a toast at the top: "‹ Back to Genesis". It stays until it's swiped away; after 3 minutes it tucks itself away and
    comes back the next time the controls are shown (Mick, Nov 25: replaces the hollow drop on the progress line) */
-function backLabel(){ const c=currentChapter(R.backPos); return c? c.t : placeLabel(R.backPos); }
+function backLabel(){ if(R.backName) return R.backName; const c=currentChapter(R.backPos); return c? c.t : placeLabel(R.backPos); }
 function showBackToast(){
   if(R.backPos==null || R.backGone || !R.meta) return;
   toast('', {label:'‹ Back to '+backLabel(), fn:ghostBack}, 0); $('#toast').dataset.back='1';
   clearTimeout(R.backT); R.backT=setTimeout(()=>{ const t=$('#toast'); if(t.dataset.back) t.hidden=true; }, 180000);
 }
-function clearBack(){ R.backPos=null; clearTimeout(R.backT); const t=$('#toast'); if(t.dataset.back){ t.hidden=true; delete t.dataset.back; } }
-async function ghostBack(){ const p=R.backPos; if(p==null) return; clearFlash(); await goTo(p,true); clearBack(); }
+function clearBack(){ R.backPos=null; R.backName=null; R.backVia=null; clearTimeout(R.backT); const t=$('#toast'); if(t.dataset.back){ t.hidden=true; delete t.dataset.back; } }
+async function ghostBack(){ const p=R.backPos, via=R.backVia; if(p==null) return; clearFlash(); await goTo(p,true,via!=null); clearBack(); if(via!=null) setBack(via); }
 /* the verses a reference took you to stay tinted until you go back or leave the book */
 function clearFlash(){ if(R.flash){ R.flash=null; redecorate(); } }
 /* a link into another book (a scripture peek → the Bible): the back arrow becomes "‹ <book you came from>", like the
@@ -1281,7 +1281,8 @@ function openHlMenu(h, focusNote){
 /* ---------- a Bible's own preference switches ----------
    The Crossway ESV has a Preferences page ([Red] [Black], cross-references [Yes] [No]…) worked by its own scripts,
    which eReader never runs. eReader recognises those links and applies them itself, for that book: words of Christ in red,
-   cross-reference letters, footnote markers and verse numbers shown or hidden. Pop-ups are always on. */
+   cross-reference letters, footnote markers and verse numbers shown or hidden. "Use pop-up navigation: No"
+   makes a tapped letter or marker go to its note in the book (and a reference there to its verse) instead of opening a card. */
 const BP_KEY={redletter:'woc', crossrefs:'xr', footnotes:'fn', versenums:'vn', usenavigation:'nav'}, MK_BIT={woc:1, xr:2, fn:4, vn:8};
 function loadMarks(text){
   R.mk=null; R.acts=null;
@@ -1307,11 +1308,12 @@ function oldPrefs(){
 }
 function bookPrefs(){ return Object.assign({woc:true, xr:true, fn:true, vn:true, nav:true}, (R.meta&&R.meta.bp)||{}); }
 function applyBookPrefs(){ const p=bookPrefs(), v=$('#v-reader'); for(const k of ['woc','xr','fn','vn']) v.classList.toggle('bp-no'+k, !p[k]); }
-function prefOn(act){ const [n,verb]=act.split('.'), k=BP_KEY[n]; return k==='nav'? verb==='use' : bookPrefs()[k]===(verb==='show'); }
+const verbOn=verb=>verb==='show' || verb==='use';
+function prefOn(act){ const [n,verb]=act.split('.'); return bookPrefs()[BP_KEY[n]]===verbOn(verb); }
 function tapBookPref(i){
   const act=R.acts&&R.acts.get(i); if(!act) return; const [n,verb]=act.split('.'), k=BP_KEY[n];
-  if(k==='nav' || prefOn(act)) return;
-  R.meta.bp=Object.assign({}, R.meta.bp, {[k]: verb==='show'}); touch(R.meta); applyBookPrefs();
+  if(prefOn(act)) return;
+  R.meta.bp=Object.assign({}, R.meta.bp, {[k]: verbOn(verb)}); touch(R.meta); applyBookPrefs();
   document.querySelectorAll('#v-reader w.pa').forEach(w=>{ const x=R.acts.get(idxOf(w)); if(x) w.classList.toggle('on', prefOn(x)); });
   relayoutSoon();
 }
@@ -1348,15 +1350,19 @@ function refsIn(W, a, b, out, home){
 }
 /* the Bible book a place in a Bible belongs to, from its contents ("1 John" → {book:'John', ord:'1'}) */
 function bookAt(i){
-  const ch=R.meta.chapters||[]; let hit=null;
-  for(const x of ch){ if(x.i>i) break; const m=/^([1-3])?\s*(.+?)(?:\s+\d+)?$/.exec((x.t||'').trim()); const bk=m&&BIBLE_BOOKS[m[2].toLowerCase()]; if(bk) hit={book:bk, ord:m[1]||''}; }
-  return hit;
+  const ch=R.meta.chapters||[]; let hit=null, end=Infinity; const L=bookAt.last;
+  if(L && L.ch===ch && i>=L.i && i<L.end) return L.hit&&Object.assign({}, L.hit);   /* same stretch as last time: scanRefs asks for tens of thousands of notes in order */
+  for(const x of ch){ if(x.i>i){ end=x.i; break; } const m=/^([1-3])?\s*(.+?)(?:\s+\d+)?$/.exec((x.t||'').trim()); const bk=m&&BIBLE_BOOKS[m[2].toLowerCase()]; if(bk) hit={book:bk, ord:m[1]||''}; }
+  bookAt.last={ch, i, end, hit};
+  return hit&&Object.assign({}, hit);
 }
 function scanRefs(){
   if(R.refFor===R.meta.id) return R.refIdx;
   R.refFor=R.meta.id; R.refMap=new Map(); R.refIdx=[];
   /* in a Bible, only its notes and cross references (paragraphs without verse numbers), never the verse text */
-  if(hasVerses()){ for(const bl of R.blocks||[]) if(!/^h/.test(bl.t) && !versesIn(bl.s,bl.e).length) refsIn(R.words, bl.s, bl.e, R.refMap); }
+  if(hasVerses()){ for(const bl of R.blocks||[]) if(!/^h/.test(bl.t) && !versesIn(bl.s,bl.e).length) refsIn(R.words, bl.s, bl.e, R.refMap);
+    /* "ver. 2" and "ch. 3:16" inside a note count from the verse the note belongs to */
+    for(const [i,t] of R.notes) if(t>i){ const [s,e]=noteSpan(t); refsIn(R.words, s, Math.min(e, s+200)+1, R.refMap, noteHome(i, t, s)); } }
   else refsIn(R.words, 0, R.n, R.refMap);
   R.refIdx=[...R.refMap.keys()].sort((a,b)=>a-b);
   return R.refIdx;
@@ -1468,7 +1474,12 @@ function versesHTML(t, s, e, vs){
     h+= (f&F_P) && /^\d{1,3}$/.test(t.words[k]) ? `${sp}<sup>${w}</sup>` : m? `${sp}<sup>${at.get(k)}</sup>${m[2]?(/^[.,:\])]$/.test(m[2])?'':' ')+esc(m[2].replace(/^[.,:\])]$/,'')):''}` : sp+w; }
   return h;
 }
-async function openRefPeek(i){ scanRefs(); const r=R.refMap.get(i); if(r) return peekRef(r); }
+async function openRefPeek(i){ scanRefs(); const r=R.refMap.get(i); if(!r) return;
+  if(!bookPrefs().nav){ const v=findVerses(R.meta, R.text, r); if(v && v.s>=0) return goFlash(v.i, v.s, v.e, true); }   /* pop-ups off: straight to the verse */
+  return peekRef(r); }
+/* go somewhere in this book for a look: the spot is tinted, "‹ Back to …" returns, the saved place stays */
+async function goFlash(i, s, e, fromNote){ const at=R.pos, via=R.backPos; R.flash={s, e}; await goTo(i, true, true); redecorate();
+  if(fromNote && R.backPos===at){ setBack(at, 'the note'); R.backVia=via; } }   /* verse → note → another verse: back to the note, then to the verse */
 async function peekRef(r){
   const m=pickBible(); const name=refName(r);
   if(!m){ openSheet(name, '<p class="note">Add a Bible to your library to see verses here.</p>', {}, 'short'); return; }
@@ -1480,17 +1491,25 @@ async function peekRef(r){
     ctx:()=>{ closeSheet(); jumpDoc(m.id, ()=>{ const v=findVerses(R.meta, R.text, r); R.flash= v&&v.s>=0? {s:v.s, e:v.e} : null; return v? v.i : at.i; }).then(()=>redecorate()); }   /* found again once open: opening can renumber words */
   }, 'short');
 }
-function openFootnote(i){
-  if(i==null) return; if(R.backTo && R.backTo.has(i)){ goTo(R.backTo.get(i), true); return; }
-  const t=R.notes.get(i); if(t==null) return;
+/* the words of the note at t, first to last */
+function noteSpan(t){
   const B=R.blocks; let bi=blockAt(t); let s=B[bi].s, e=B[bi].e-1;
   if(e-s<4 && bi+1<B.length) e=B[bi+1].e-1;
   /* several notes can share a paragraph (a study Bible's cross references): show only this one */
   if(!R.noteT || R.noteT.id!==R.meta.id){ R.noteT={id:R.meta.id, a:[...new Set(R.notes.values())].sort((x,y)=>x-y)}; }
   { const A=R.noteT.a; let lo=0, hi=A.length; while(lo<hi){ const m=(lo+hi)>>1; if(A[m]<=t) lo=m+1; else hi=m; } if(lo<A.length && A[lo]>t && A[lo]<=e) e=A[lo]-1; if(t>s && t<=e) s=t; }
+  return [s,e];
+}
+/* the book and chapter a Bible's note belongs to: i the letter in the text, t the note, s its first word ("5:2") */
+function noteHome(i, t, s){ if(!hasVerses()) return null; const b=bookAt(i)||bookAt(t), v=/^(\d{1,3}):\d{1,3}$/.exec(coreOf(R.words[s])||''); return b? Object.assign(b, {c: v? +v[1] : 0}) : null; }
+function openFootnote(i){
+  if(i==null) return; if(R.backTo && R.backTo.has(i)){ goTo(R.backTo.get(i), true); return; }
+  const t=R.notes.get(i); if(t==null) return;
+  const [s,e]=noteSpan(t);
+  if(!bookPrefs().nav){ goFlash(s, s, e+1); return; }
   const z=Math.min(e, s+200);
   /* scripture references in the note (cross references in a study Bible) can be tapped for the verses */
-  let home=null; if(hasVerses()){ const b=bookAt(i)||bookAt(t), v=/^(\d{1,3}):\d{1,3}$/.exec(coreOf(R.words[s])||''); if(b) home=Object.assign(b, {c: v? +v[1] : 0}); }
+  const home=noteHome(i, t, s);
   const refs=refsIn(R.words, s, z+1, new Map(), home); let h='', open=null;
   for(let k=s;k<=z;k++){ const r=refs.get(k), sp=k>s && !glued(k) ? ' ' : '';
     if(open && r!==open){ h+='</button>'; open=null; }

@@ -42,7 +42,7 @@ function styleE(book){ let h=`<h1>${book}</h1>`;
 const R_CSS='span.verse-num{font-weight:bold;font-size:75%;vertical-align:super} span.crossref{font-size:75%;vertical-align:super;font-style:italic} b{font-weight:bold}';
 let XRR='';
 function styleR(book){ let h=`<h1>${book}</h1><p>${CHS[book].join(' ')}</p>`;
-  if(book==='Genesis') h=`<h1>Preferences</h1><p id="crossrefs-pref">Display cross-references: [<span class="crossrefs-show"><a href="#crossrefs-pref" onclick="crossrefs.show(true); return false;">Yes</a></span>] [<span class="crossrefs-hide"><a href="#crossrefs-pref" onclick="crossrefs.hide(true); return false;">No</a></span>]</p><p id="woc-pref">Words of Christ: [<span><a href="#woc-pref" onclick="redletter.show(true); return false;">Red</a></span>] [<span><a href="#woc-pref" onclick="redletter.hide(true); return false;">Black</a></span>]</p>`+h;
+  if(book==='Genesis') h=`<h1>Preferences</h1><p id="crossrefs-pref">Display cross-references: [<span class="crossrefs-show"><a href="#crossrefs-pref" onclick="crossrefs.show(true); return false;">Yes</a></span>] [<span class="crossrefs-hide"><a href="#crossrefs-pref" onclick="crossrefs.hide(true); return false;">No</a></span>]</p><p id="woc-pref">Words of Christ: [<span><a href="#woc-pref" onclick="redletter.show(true); return false;">Red</a></span>] [<span><a href="#woc-pref" onclick="redletter.hide(true); return false;">Black</a></span>]</p><p id="usenavigation-pref">Use pop-up navigation: [<span><a href="#usenavigation-pref" onclick="usenavigation.use(); return false;">Yes</a>]</span> [<span><a href="#usenavigation-pref" onclick="usenavigation.skip(); return false;">No</a></span>]</p>`+h;
   for(const c of CHS[book]){ const vs=VERSES[book][c]; const id=`${fid(book)}-${c}`;
     h+=`<p class="normal"><b>Heading ${c}</b> <b>${book.toUpperCase()}</b> <b>${c}</b> <span class="crossref"><a class="pop-link" href="crossrefs.xhtml#rr-${id}.a">a</a></span>${vs[0]} <span class="crossref"><a class="pop-link" href="crossrefs.xhtml#rr-${id}.b">b</a></span>`;
     vs.slice(1).forEach((v,k)=>{ h+=` <span class="verse-num"><a class="pop-link">${k+2}</a></span>${k+2===16&&book==='John'?'<span class="woc">'+v+'</span>':v}`; if(k===1) h+='</p><p class="normal">'; }); h+='</p>';
@@ -146,8 +146,26 @@ async function epub(title, style, chapterNav, extra){
     const j=R.meta.chapters.find(c=>c.t==='John'); await goTo(j.i+40,true); await new Promise(r=>setTimeout(r,600));
     const xr=[...document.querySelectorAll('#v-reader w.xr')], woc=[...document.querySelectorAll('#v-reader w.woc')];
     return {pa, bp:R.meta.bp, xrShown:xr.filter(w=>w.offsetParent!==null).length, xrAll:xr.length, wocRed:woc.some(w=>getComputedStyle(w).color!==getComputedStyle(w.parentNode).color), wocAll:woc.length}; });
-  ok('preference links are recognised (not notes), with the current choice marked', pf.pa.length===4 && pf.pa.every(p=>!p[3]) && pf.pa.filter(p=>p[2]).map(p=>p[0]).join()==='[Yes],[Red]', pf.pa);
+  ok('preference links are recognised (not notes), with the current choice marked', pf.pa.length===6 && pf.pa.every(p=>!p[3]) && pf.pa.filter(p=>p[2]).map(p=>p[0]).join()==='[Yes],[Red],[Yes]', pf.pa);
   ok('tapping [No] hides the cross-reference letters, [Black] the red letters, for this book', pf.bp && pf.bp.xr===false && pf.bp.woc===false && pf.xrAll>0 && pf.xrShown===0 && pf.wocAll>0 && !pf.wocRed, pf);
+  // "Use pop-up navigation" (Mick, Dec 30: "stuck on Yes"): No goes to the note in the book, Yes opens the card again
+  const nav=await pg.evaluate(async()=>{ const wait=ms=>new Promise(r=>setTimeout(r,ms)), o={}; const m=R.meta; m.bp=null; applyBookPrefs();
+    const sw=async v=>{ const k=[...R.acts].find(([,x])=>x==='usenavigation.'+v)[0]; await goTo(k); await wait(400); tapBookPref(k); await wait(300);
+      return [...document.querySelectorAll('#v-reader w.pa.on')].map(w=>R.acts.get(idxOf(w))).filter(x=>/^usenav/.test(x)).join(); };
+    const j=m.chapters.find(c=>c.t==='John'), n=[...R.notes.keys()].filter(i=>i>=j.i).sort((a,b)=>a-b)[0];
+    o.no=await sw('skip'); await goTo(n); await wait(500); const from=R.pos;
+    openFootnote(n); await wait(700);
+    o.card=!$('#sheet').hidden; o.at=R.pos===R.notes.get(n); o.tint=document.querySelectorAll('w.flash').length>0; o.kept=R.peek&&R.peek.pos===from; o.back=$('#toast').textContent;
+    const ref=scanRefs().find(i=>i>R.pos); await openRefPeek(ref); await wait(700);
+    o.verse=$('#sheet').hidden && R.words.slice(R.pos,R.pos+6).join(' '); o.back2=$('#toast').textContent;
+    await ghostBack(); await wait(400); o.note2=R.pos===R.notes.get(n); o.back3=$('#toast').textContent;
+    await ghostBack(); await wait(400); o.home=R.pos===from; o.toastGone=$('#toast').hidden;
+    o.yes=await sw('use'); await goTo(n); await wait(400); openFootnote(n); await wait(500); o.card2=!$('#sheet').hidden; closeSheet(); await wait(500); return o; });
+  ok('pop-up navigation: No takes, and Yes takes again', nav.no==='usenavigation.skip' && nav.yes==='usenavigation.use', nav);
+  ok('No: a letter goes to its note in the book, tinted, no card, reading place kept', !nav.card && nav.at && nav.tint && nav.kept, nav);
+  ok('No: a reference in the note goes to its verse', /He was in the beginning/.test(nav.verse), nav.verse);
+  ok('No: back to the note, then back to the verse', nav.back2==='‹ Back to the note' && nav.note2 && nav.back3===nav.back && nav.home && nav.toastGone, nav);
+  ok('Yes: the card opens again', nav.card2);
   // a copy added before .14 (no marks or switch list, "No" taken for a note link) is repaired on open
   const old=await pg.evaluate(async()=>{ const m=LIB.find(m=>m.title==='ESV Bible R'); m.bp=null; const t=await Store.get('texts',m.id); delete t.acts; delete t.marks;
     const no=t.words.findIndex(w=>/^\[?No\]?$/.test(w)); t.wf[no]|=F_N; t.notes=(t.notes||[]).concat([[no, no-3]]); await Store.put('texts',t);
