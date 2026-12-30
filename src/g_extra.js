@@ -1,9 +1,15 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.30.5';
+const APP_VERSION='2026.12.30.6';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.30.6', d:'Dec 30, 2026',
+    items:[
+      { k:'change', h:'Tap a Bible book’s name for its chapters', snip:'bookname',
+        t:'In a Bible, the book’s name at the top opens its chapters. So does “JEREMIAH 3” in the ESV’s text. The ESV’s printed chapter lists are gone from the reading; they show when “Use pop-up navigation” is No.' }
+    ],
+    fixes:[] },
   { v:'2026.12.30.5', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'A book’s own links work', snip:'booklinks',
@@ -129,6 +135,10 @@ const TOUR_SNIPS={
     <div class="sn-card">
       <div class="sn-row"><span>Use pop-up navigation</span><span class="sn-btns"><span class="sn-btn">Yes</span><span class="sn-btn sn-hit">No<i class="sn-tap"></i></span></span></div>
     </div>
+  </div>`,
+  bookname:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card"><div class="sn-row" style="justify-content:center"><span class="sn-btn sn-hit">Jeremiah ⌄<i class="sn-tap"></i></span></div><div class="sn-line w80"></div></div>
+    <div class="sn-sheet"><div class="sn-grab"></div><div class="sn-grid">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<span class="sn-n">${n}</span>`).join('')}</div></div>
   </div>`,
   booklinks:()=>`<div class="snip" style="--snt:4.4s">
     <div class="sn-card" style="color:var(--page-link)">

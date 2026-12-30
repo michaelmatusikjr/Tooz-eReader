@@ -112,6 +112,8 @@ and move items out of **Pending changes** once they're built.
   "Rev. 1:4, 8" = Rev. 1:8 too. A bare "12:1" counts as a follow-on reference only after ";", ",", "and", "cf.".
 - **A book's own links work (Dec 30):** contents pages, a Bible's chapter lists and links in the text go to their place;
   "‹ Back to …" returns.
+- **A Bible book's name opens its chapters (Dec 30):** at the top of the screen and where a chapter begins. The ESV's printed
+  chapter lists show only with "Use pop-up navigation: No".
 - **Bible contents (Dec 17, parts added Dec 30):** a Bible opens on front matter / Old Testament / New Testament / back
   matter (empty parts left out); tap one → its books; tap a book → its chapter numbers → a chapter's verse numbers → go there
   (the verse flashes). Typing "jn 3:16" in the search still works.

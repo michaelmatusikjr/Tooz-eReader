@@ -5,6 +5,13 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-30
 
+- **Mick: the chapter list should pop up from the book's name at the top, not be a page you read through (2026.12.30.6).**
+  The ESV's "How to Use" page agrees: tapping the book's name where a chapter begins opens the chapters, with the way to other
+  books; the printed list is for readers without pop-ups. Now the name at the top (controls shown or hidden, any Bible with
+  chapters) and "JEREMIAH 3" in the text open the chapter grid alone, no search or pills; a chapter goes straight there (no
+  verse step, unlike Contents). Claude's calls: with pop-ups on, the printed list is left out of pages, read aloud and
+  Speed, and the title sits above chapter 1; with "Use pop-up navigation: No" the list shows and the name goes to it.
+  Tapping a verse number, which also opens a menu in Crossway's design, was not added. Test: `links.js`; checked on his file.
 - **Mick: the "Jeremiah 1 • Jeremiah 2 …" page that opens each ESV book is just plain text (2026.12.30.5).** They are the
   book's own links; import only kept note links. Now `text.links` keeps every link to a place in the book, for any EPUB
   (not in titles, not web links, not Crossway's script-only `.pop-link`). A tap goes there with the usual "‹ Back to …".

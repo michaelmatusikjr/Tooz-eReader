@@ -112,6 +112,7 @@ function acronymSpoken(raw){
 function noteBlocks(){
   if(R._nb && R._nbFor===R.meta) return R._nb;
   const s=new Set(); if(R.notes && R.blocks) for(const [ref,t] of R.notes){ if(t>ref) s.add(blockAt(t)); }
+  if(R.menus && popNav()) for(const m of R.menus.values()) for(let q=m.bi;q<m.be;q++) s.add(q);   /* a Bible's printed chapter lists */
   R._nb=s; R._nbFor=R.meta; return s;
 }
 const isHeadBlock=b=>!!b && /^h\d/.test(b.t||'');

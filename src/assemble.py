@@ -66,6 +66,8 @@ def fill(s):
             assert t.count(o)==1, 'fin'; t=t.replace(o,"pause(); markFinished();")
             o="    if(!R.playing) return;\n    R.runWords+=j-i;"
             assert t.count(o)==1, 'tick'; t=t.replace(o,"    if(!R.playing) return;\n    { const P=dashParts(i), sub=R.subFor===i?R.sub:0; if(P && sub<P.length-1){ R.sub=sub+1; R.subFor=i; tick(); return; } }\n    R.subFor=-1; R.runWords+=j-i;")
+            o="    R.pos=j; tick();"
+            assert t.count(o)==1, 'skip'; t=t.replace(o,"    R.pos=Math.min(R.n-1, shownAt(j,true)); tick();")
         if (a,b)==(1104,1113):
             o="el.stage.addEventListener('keydown',e=>{ if(e.key===' '||e.key==='Enter'){ e.preventDefault(); toggle(); } });\n"
             assert t.count(o)==1, 'kd'; t=t.replace(o,"")

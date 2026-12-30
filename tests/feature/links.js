@@ -45,6 +45,7 @@ const novel=()=>{ const f={'c.xhtml':'<h1>Contents</h1>'+[1,2,3].map(n=>`<p><a h
   const open=(bytes,old)=>pg.evaluate(async({bytes,old})=>{ let m=old&&LIB.find(x=>x.title===old);
     if(!m) m=await addDoc(await parseFile(new File([new Uint8Array(bytes)],'b.epub')));
     if(old){ await closeReader(); const t=await Store.get('texts',m.id); delete t.links; await Store.put('texts',t); }
+    m.bp=Object.assign({},m.bp,{nav:false});   /* the printed lists show only with pop-ups off (tested below) */
     await openDoc(m.id); const g=[]; let last=null;
     for(const [i,l] of R.links){ if(l!==last){ g.push([i,i,l.t]); last=l; } else g[g.length-1][1]=i; }
     return g.map(([a,b,t])=>R.words.slice(a,b+1).join(' ')+' > '+R.words.slice(t,t+4).join(' ')); }, {bytes,old});
@@ -67,6 +68,36 @@ const novel=()=>{ const f={'c.xhtml':'<h1>Contents</h1>'+[1,2,3].map(n=>`<p><a h
   let L=await open(nb,null);
   ok('any book: contents page and links in the text; titles stay plain', JSON.stringify(L)===JSON.stringify(['Chapter 1 > Chapter 1 Story words','Chapter 2 > Chapter 2 Story words','Chapter 3 > Chapter 3 Story words','the third chapter > Chapter 3 Story words']), L);
   L=await open(nb,'A Novel'); ok('any book, old copy: its contents page', L.length===3 && L[1]==='Chapter 2 > Chapter 2 Story words', L);
+  /* the ESV's own design (Mick, Dec 30): the book's name opens its chapters; the printed list shows only with pop-ups off */
+  await pg.evaluate(async()=>{ const m=LIB.find(x=>x.title==='ESV Bible'); delete m.bp; m.pos=0; await openDoc(m.id); });
+  const jn='R.meta.chapters.find(c=>c.t==="John").i', at=()=>pg.evaluate(()=>R.words.slice(R.pos,R.pos+2).join(' '));
+  await pg.evaluate(()=>goTo(R.meta.chapters[1].i)); await sleep(400);
+  ok('front matter: the title at the top isn’t a button', !await pg.evaluate(()=>$('#v-reader').classList.contains('inbook')));
+  for(const mode of ['pages','scroll']){
+    await pg.evaluate(async([mode,jn])=>{ await switchMode(mode); await goTo(eval(jn)+4); setChrome(true); }, [mode,jn]); await sleep(700);
+    const v=await pg.evaluate(()=>{ const t=wordEl(R.pos), m=[...document.querySelectorAll('#v-reader .bmenu')].filter(x=>x.getClientRects().length).length, n=[...document.querySelectorAll('#v-reader w.bkn')].filter(x=>x.getClientRects().length && idxOf(x)>R.pos); return {t:t.textContent.trim(), m, n:n[0]&&n[0].textContent.trim(), gap:n[0]? n[0].getBoundingClientRect().top-t.getBoundingClientRect().bottom : null}; });
+    ok(mode+': title, then chapter 1 right under it, no printed list; a place inside the list is the title', v.t==='John' && !v.m && v.n==='JOHN' && v.gap>0 && v.gap<80, v);
+    await pg.locator('#rTop .title').tap(); await sleep(600);
+    let g=await pg.evaluate(()=>({t:$('#tocOut .gridhd b').textContent, n:$('#tocOut .vgrid').children.length, bar:$('.tocbar').offsetHeight}));
+    ok(mode+': the name at the top opens that book’s chapters, nothing else', g.t==='John' && g.n===3 && !g.bar, g);
+    await pg.click('#tocOut .vgrid button:text-is("2")'); await sleep(800);
+    ok(mode+': a chapter goes straight there, from its section title', await at()==='A Section' && await pg.evaluate(()=>$('#sheet').hidden && /Back to John/.test($('#toast').innerText)), await at());
+    await pg.evaluate(()=>setChrome(false)); await sleep(400); await pg.locator('#runBook').tap(); await sleep(600);
+    ok(mode+': with the controls hidden too', await pg.evaluate(()=>!$('#sheet').hidden && $('#tocOut .vgrid button.on').textContent==='2'));
+    await pg.click('#tocOut [data-act=gback]'); await sleep(300); const bk=await pg.$$eval('#tocOut .li .grow',x=>x.map(e=>e.textContent).join()); await pg.click('#tocOut [data-act=sback]'); await sleep(300); await pg.click('#tocOut [data-s=ot]'); await sleep(300); await pg.click('#tocOut .li:has-text("Genesis")'); await sleep(300); await pg.click('#tocOut .vgrid button:text-is("3")'); await sleep(800);
+    ok(mode+': back leads to the other books', bk==='John' && await at()==='GENESIS 3', [bk, await at()]);
+    await pg.evaluate(()=>{ clearBack(); setChrome(false); }); await sleep(400);
+    { const r=await pg.evaluate(()=>{ const x=wordEl(R.pos).getBoundingClientRect(); return [x.left+x.width/2, x.top+x.height/2]; }); await pg.touchscreen.tap(...r); } await sleep(600);
+    ok(mode+': “GENESIS 3” in the text opens them too', await pg.evaluate(()=>!$('#sheet').hidden && $('#tocOut .gridhd b').textContent==='Genesis')); await pg.evaluate(()=>closeSheet()); await sleep(200);
+  }
+  const sp=await pg.evaluate(jn=>{ const i=eval(jn), a=speechChunk(i,60,1), b=speechChunk(a.j,60,1); return {a:a.text, b:b.text, fwd:R.words.slice(shownAt(i+4,true),shownAt(i+4,true)+2).join(' ')}; }, jn);
+  ok('read aloud and Speed go from the title to chapter 1', sp.a==='John' && /^JOHN chapter 1/.test(sp.b) && sp.fwd==='JOHN 1', sp);
+  await pg.evaluate(async()=>{ await switchMode('pages'); await goTo(R.meta.chapters.find(c=>c.t==='John').i); }); await sleep(400);
+  const walk=await pg.evaluate(async()=>{ setChrome(false); const o=[]; for(let i=0;i<5;i++){ o.push([R.pos,P.rangeEnd]); await pgTurn(1); await new Promise(r=>setTimeout(r,450)); setChrome(false); } return o; });
+  ok('pages follow on without a gap', walk.every((x,i)=>!i || x[0]===walk[i-1][1]), walk);
+  await pg.evaluate(()=>{ R.acts=new Map([[0,'usenavigation.skip']]); tapBookPref(0); }); await sleep(700);
+  await pg.evaluate(async()=>{ await goTo(R.meta.chapters.find(c=>c.t==='John').i+80); setChrome(true); }); await sleep(400); await pg.locator('#rTop .title').tap(); await sleep(800);
+  ok('pop-ups off: the name goes to the printed list', await at()==='John (return' && await pg.evaluate(()=>$('#sheet').hidden && [...document.querySelectorAll('#v-reader .bmenu')].some(x=>x.getClientRects().length)), await at());
   ok('no page errors', !errs.length, errs);
   await b.close();
   console.log(fails? `${fails} FAILED` : 'ALL PASS'); process.exit(fails?1:0);

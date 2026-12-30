@@ -237,7 +237,7 @@ details.yr{margin-top:10px}
 .book w.lk{color:var(--page-link);cursor:pointer}
 .book w.lk.nw{white-space:nowrap;-webkit-hyphens:manual;hyphens:manual}   /* a short link stays on one line */
 .book w.pa.on{color:var(--page-ink);font-weight:700}
-.book w.sref{text-decoration:underline dotted;text-decoration-color:color-mix(in srgb,var(--page-link) 70%,transparent);text-underline-offset:3px;cursor:pointer}
+.book w.bkn,.book w.sref{text-decoration:underline dotted;text-decoration-color:color-mix(in srgb,var(--page-link) 70%,transparent);text-underline-offset:3px;cursor:pointer}
 .peek{font-family:var(--bfont);font-size:1.05rem;line-height:1.55;overflow-wrap:anywhere}
 .peek sup{font-size:.68em;color:var(--muted);font-family:var(--f-ui);margin-right:1px}
 .book w.nb{color:var(--link,var(--accent));text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
@@ -305,7 +305,15 @@ input,textarea,[contenteditable],#pagesView,#scFlow,.lookup,#sheet .quote{-webki
 #rMark.on .bmi text{fill:var(--page-bg)}
 #rTts.on{color:var(--page-link)}
 .run{position:absolute;left:0;right:0;z-index:4;text-align:center;font-size:.72rem;color:var(--page-muted);opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 56px;font-variant-numeric:tabular-nums}
-#runHead{top:16px}
+#runHead{top:0}
+#runBook{display:inline-block;padding:16px 22px 12px}
+/* in a Bible the book's name at the top opens its chapters */
+#v-reader.inbook.chrome-off #runBook{pointer-events:auto;cursor:pointer}
+#v-reader.inbook #runBook::after,#v-reader.inbook #rSub::after{content:"";display:inline-block;width:5px;height:5px;margin:0 0 2px 6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+#v-reader.inbook #rTop .title{cursor:pointer}
+#v-reader.inbook #rSub{color:var(--page-link)}
+#v-reader:not(.bp-nonav) .book .bmenu{display:none}
+#sheet.chaps .tocpills,#sheet.chaps .tocbar{display:none}
 /* "‹ <book>": the way back after a link into another book. Its own row under the header that stays put when the
    controls hide; the text starts below it, so it never covers the page. */
 #rCrumb{flex:none;display:flex;align-items:center;gap:2px;height:32px;padding:0 max(12px,env(safe-area-inset-right,0px)) 0 max(8px,env(safe-area-inset-left,0px));margin:0;border:0;border-bottom:1px solid var(--page-line);background:var(--page-bg);color:var(--page-link,var(--accent));font:inherit;font-weight:700;font-size:.92rem;text-align:left;cursor:pointer;position:relative;z-index:6;min-width:0}

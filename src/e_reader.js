@@ -58,6 +58,8 @@ function buildSections(){
   const snap=(i)=>B.length? B[blockAt(i)].s : i;
   for(const s of (R.text.secs||[])) if(s>0&&s<n) starts.add(snap(s));
   for(const c of (R.meta.chapters||[])) if((c.d||0)===0 && c.i>0 && c.i<n) starts.add(snap(c.i));
+  /* with its printed chapter list left out, a book's title stands right above its first chapter */
+  if(R.menus && popNav()) for(const m of R.menus.values()) if(B[m.be]) starts.delete(B[m.be].s);
   const arr=[...starts].sort((a,b)=>a-b); const out=[];
   for(let k=0;k<arr.length;k++){
     let a=arr[k]; const b=k+1<arr.length?arr[k+1]:n; if(b<=a) continue;
@@ -90,7 +92,7 @@ function wsHTML(w){
 }
 function blockHTML(blk,s,e,cont){
   const t=blk.t; const tag=/^h[1-6]$/.test(t)?t:'p';
-  let cls=(cont?'cont ':'')+(t==='li'?'bli':t==='pre'?'pre':t==='cap'?'cap':''); /* 'bli', not 'li': that class styles the app's menu rows */ if(blk.q) cls+=(cls?' ':'')+'bq'; if(blk.g) cls+=(cls?' ':'')+'gap'; if(blk.l && tag!=='p') cls+=(cls?' ':'')+'hl'; if(blk.d) cls+=(cls?' ':'')+'in'+Math.min(3,blk.d); if(blk.o) cls+=' ol'; if(blk.v) cls+=' vs';
+  let cls=(cont?'cont ':'')+(t==='li'?'bli':t==='pre'?'pre':t==='cap'?'cap':''); /* 'bli', not 'li': that class styles the app's menu rows */ if(blk.q) cls+=(cls?' ':'')+'bq'; if(blk.g) cls+=(cls?' ':'')+'gap'; if(blk.l && tag!=='p') cls+=(cls?' ':'')+'hl'; if(blk.d) cls+=(cls?' ':'')+'in'+Math.min(3,blk.d); if(blk.o) cls+=' ol'; if(blk.v) cls+=' vs'; if(R.menus && R.menus.size && menuAt(blk.s)) cls+=' bmenu';
   let h='<'+tag+(cls?' class="'+cls+'"':'')+'>';
   const wf=R.wf, W=R.words, ws=S.wordStart && t!=='pre';
   for(let k=s;k<e;k++){
@@ -101,6 +103,7 @@ function blockHTML(blk,s,e,cont){
     const mk=R.mk? R.mk[k] : 0; if(mk){ if(mk&1)c+=' woc'; if(mk&2)c+=' xr'; if(mk&4)c+=' fnm'; if(mk&8)c+=' vn'; }
     if(R.acts && R.acts.has(k)) c+=' pa'+(prefOn(R.acts.get(k))?' on':'');
     else if(R.links.has(k) && !(f&F_N) && !(R.back && R.back.has(k))) c+=' lk'+(R.links.get(k).nw?' nw':'');
+    if(R.bkn && R.bkn.has(k)) c+=' bkn';
     const sp=(k<e-1 && !(wf && (wf[k+1]&F_GLUE)))?' ':'';
     /* a dash at the end of a word sits just outside the word, so a highlight can stop before it */
     const dm=(f&(F_C|F_N|F_P|F_S))?null:/^(.*[^—–\-\s])((?:[—–]|-{2,})["”’)\]]*)$/.exec(W[k]);
@@ -238,7 +241,9 @@ function pgFirstWord(page){
   const sec=pgFlow.firstElementChild; if(!sec||!sec._ws.length) return sec?sec._a:0;
   const ws=sec._ws; let lo=0, hi=ws.length-1, ans=ws.length-1;
   if(page<=0) return sec._a;
-  while(lo<=hi){ const m=(lo+hi)>>1; if(pgPageOfEl(ws[m])>=page){ ans=m; hi=m-1; } else lo=m+1; }
+  while(lo<=hi){ const m=(lo+hi)>>1; let q=m; while(q<hi && !ws[q].getClientRects().length) q++;   /* a word that isn't shown has no page: ask the next one */
+    if(q>=hi && !ws[q].getClientRects().length){ hi=m-1; continue; }
+    if(pgPageOfEl(ws[q])>=page){ ans=q; hi=m-1; } else lo=q+1; }
   return sec._a+ans;
 }
 async function pgLoad(k){
@@ -474,6 +479,7 @@ function readerTap(e){
   if(w && w.classList.contains('pa')){ tapBookPref(idxOf(w)); return; }
   if(w && w.classList.contains('n')){ openFootnote(idxOf(w)); return; }
   if(w && w.classList.contains('sref')){ openRefPeek(idxOf(w)); return; }
+  if(w && w.classList.contains('bkn')){ openBook(R.bkn.get(idxOf(w))); return; }
   if(w && w.classList.contains('lk')){ const l=R.links.get(idxOf(w)); if(l){ goTo(l.t, true); return; } }
   if(w && /\bhl[1-4]\b/.test(w.className)){ const h=hlAt(idxOf(w)); if(h){ openHlMenu(h); return; } }
   if(R.mode==='pages'){
@@ -610,7 +616,7 @@ async function goTo(i, jump, peek){
   R.anchor=null; creditLastPage();
   const prev=R.pos; stopActivity(); selClear();
   const keep=R.peek? R.peek.pos : prev;
-  R.pos=clamp(i|0,0,R.n-1); R.lastNav=true;
+  R.pos=shownAt(clamp(i|0,0,R.n-1)); R.lastNav=true;
   R.peek= peek && Math.abs(keep-R.pos)>30 ? {pos:keep, at:R.pos, w:300} : null;
   if(jump && Math.abs(prev-R.pos)>30) setBack(prev);
   if(jump) setChrome(true);
@@ -757,11 +763,11 @@ for(const host of [pgView, scView]){
 }
 function updateChrome(){
   if(!R.meta) return;
-  const ch=currentChapter(R.pos); $('#rSub').textContent=ch?ch.t:(KIND[R.meta.kind]||'');
+  const ch=currentChapter(R.pos); $('#rSub').textContent=ch?ch.t:(KIND[R.meta.kind]||''); { const v=$('#v-reader'), on=!!bibBook(R.pos); if(on!==v.classList.contains('inbook')){ v.classList.toggle('inbook',on); placeToast(); } }
   Drop.progress(R.n>1?R.pos/(R.n-1):0);
   if(R.mode==='speed'||!R.mode) return;
   const sc=$('#rScrub'); sc.max=Math.max(1,R.n-1); if(!scrubbing) sc.value=R.pos;
-  const info=infoText(); $('#rInfo').textContent=info; $('#runFoot').textContent=info; $('#runHead').textContent=ch?ch.t:R.meta.title;
+  const info=infoText(); $('#rInfo').textContent=info; $('#runFoot').textContent=info; $('#runBook').textContent=ch?ch.t:R.meta.title;
   $('#rAs').hidden=R.mode!=='scroll'; $('#rAs').classList.toggle('on', !!S.autoScroll && !TTS.mode); $('#rAs').setAttribute('aria-label',S.autoScroll?'Close auto-scroll controls':'Auto-scroll');
   $('#rTts').classList.toggle('on', !!TTS.mode); $('#rTts').innerHTML=ICON.speaker; $('#rTts').setAttribute('aria-label',TTS.mode?'Close read-aloud controls':'Read aloud'); ttsBarUI();
 }
@@ -976,10 +982,11 @@ async function openDoc(id){
       if(!m.has(bi)) m.set(bi,[]); m.get(bi).push(idx);
     });
   }
-  buildSections(); R.sIdx=null; clearBack(); R.flash=null; goalRing(); diffCache={s:-1,e:-1,f:1};
+  loadBooks(); buildSections(); R.sIdx=null; clearBack(); R.flash=null; goalRing(); diffCache={s:-1,e:-1,f:1};
   loadLinks(text);
   R.peek=null; R.justFin=false; setBookEnd();
   R.pos=clamp(meta.finished && meta.pos>=0.98*(docEnd(meta)-1)? 0 : meta.pos,0,R.n-1);   /* a finished book stays finished; it opens at the start, or where a re-read got to */
+  R.pos=shownAt(R.pos);
   R.tear=LS.get('tear.'+meta.id,null); if(R.tear!=null && !(R.tear>0 && R.tear<R.n)) R.tear=null;
   R.tearCenter= R.tear!=null && Math.abs(R.tear-R.pos)<400; R.tearShow=false;
   R.lastNav=false; R.playing=false; R.hasPlayed=false;
@@ -1335,27 +1342,62 @@ function oldLinks(){
       if(!c){ miss++; continue; }
       miss=0; if(c.i>last && ch.includes(c)) last=c.i; got.push([B[j].s,B[j].e,c.i]); }
     if(got.length>=3){ toc=B[k].s; out.push(...got); } }
-  if(!bibleSections()) return out;
-  ch.forEach((c,k)=>{ if(!isBookTitle(c.t)) return;
-    const name=key(c.t.replace(/^Psalms$/,'Psalm')); let chs=null;
-    for(let q=blockAt(c.i), end=q+4; q<end && q<B.length; q++){ const b=B[q]; if(/^h/.test(b.t)) continue;
-      if(toc>=0 && key(said(b))==='return to table of contents'){ out.push([b.s,b.e,toc]); continue; }
-      /* "Jeremiah 1 • Jeremiah 2 • …", or just "Obadiah" */
-      const it=[]; let s=b.s; for(let i=b.s;i<=b.e;i++) if(i===b.e || R.words[i]==='•'){ it.push([s,i]); s=i+1; }
-      if(!it.every(([x,y],n)=>{ const w=key(R.words.slice(x,y).join(' ')); return w===name+' '+(n+1) || (it.length===1 && w===name); })) continue;
-      chs=chs||bookChapters(k); if(chs.length===it.length) it.forEach(([x,y],n)=>{ let t=blockAt(chs[n].i); if(B[t].s<chs[n].i-3){ out.push([x,y,chs[n].i]); return; }   /* John 8 starts inside a paragraph */
-        while(/^h/.test(B[t-1].t) && t-1>q) t--;   /* from the section title above the chapter */
-        out.push([x,y,B[t].s]); }); break; } });
+  for(const m of R.menus.values()){ if(toc>=0 && m.ret) out.push([...m.ret,toc]); out.push(...m.items); }
   return out;
 }
+/* ---------- a Bible's books: chapters from the book's name ----------
+   In the ESV's own design (its "How to Use" page), tapping the book's name where a chapter begins opens a pop-up of that
+   book's chapters; the printed "Jeremiah 1 • Jeremiah 2 …" page is only for readers without pop-ups. So: the name at the
+   top of the screen and "JEREMIAH 3" in the text open the chapter grid (openBook), and the printed list is left out of
+   the reading. With "Use pop-up navigation: No" the list is shown and the name goes there.
+   R.books: [{k: contents row, a, b}]; R.menus: k → {bi, be: its blocks, s, ret, items}; R.bkn: word → k. */
+const nameKey=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+/* a chapter opens at the section title above it */
+function chapStart(i){ const B=R.blocks; let t=blockAt(i); if(B[t].s<i-3) return i;   /* John 8 starts inside a paragraph */
+  while(t>0 && /^h/.test(B[t-1].t) && B[t-1].s>0 && !isBookTitle(R.words.slice(B[t-1].s,B[t-1].e).join(' '))) t--;
+  return B[t].s; }
+function loadBooks(){
+  R.books=[]; R.menus=new Map(); R.bkn=new Map(); R._nb=null;
+  const ch=R.meta.chapters||[], B=R.blocks||[]; if(!hasVerses()) return;
+  const secs=bibleSections(), said=b=>b.e-b.s>30? '' : nameKey(R.words.slice(b.s,b.e).join(' '));
+  ch.forEach((c,k)=>{ if(!isBookTitle(c.t) || (secs && !secs.some(x=>(x.key==='ot'||x.key==='nt') && k>=x.k0 && k<x.k1))) return;
+    const chs=bookChapters(k); if(!chs.length) return;
+    const [a,b]=tocSpan(k), name=nameKey(c.t.replace(/^Psalms$/,'Psalm')); R.books.push({k, a, b});
+    for(const x of chs) for(let q=x.i;q<x.i+5;q++) if(+R.words[q]===x.c && chapOpen(q)){ let s=q-1; const lo=R.blocks[blockAt(q)].s;
+      while(s>lo && q-s<3 && (R.wf[s-1]&F_B) && /^([A-Z]{2,}|[1-3])$/.test(R.words[s-1])) s--;
+      for(let w=s;w<=q;w++) R.bkn.set(w, k); break; }
+    let ret=null, from=-1;
+    for(let q=blockAt(c.i), end=q+4; q<end && q<B.length; q++){ const bl=B[q]; if(/^h/.test(bl.t)) continue;
+      if(said(bl)==='return to table of contents'){ ret=[bl.s,bl.e]; from=q; continue; }
+      /* "Jeremiah 1 • Jeremiah 2 • …", or just "Obadiah" */
+      const it=[]; let s=bl.s; for(let i=bl.s;i<=bl.e;i++) if(i===bl.e || R.words[i]==='•'){ it.push([s,i]); s=i+1; }
+      if(it.length!==chs.length || !it.every(([x,y],n)=>{ const w=nameKey(R.words.slice(x,y).join(' ')); return w===name+' '+(n+1) || (it.length===1 && w===name); })) continue;
+      R.menus.set(k, {bi:from>=0?from:q, be:q+1, s:c.i, ret, items:it.map(([x,y],n)=>[x,y,chapStart(chs[n].i)])}); break; } });
+}
+const popNav=()=>bookPrefs().nav;
+const menuAt=i=>{ const bk=R.books&&bibBook(i), m=bk&&R.menus.get(bk.k); return m && i>=R.blocks[m.bi].s && i<R.blocks[m.be-1].e? m : null; };
+/* the Bible book word i is in */
+function bibBook(i){ return (R.books||[]).find(x=>i>=x.a && i<x.b)||null; }
+/* a place inside a printed list that isn't shown: the book's title; when reading on (fwd), the word after it */
+function shownAt(i, fwd){ if(!R.menus || !R.menus.size || !popNav()) return i; const m=menuAt(i); return m? (fwd? R.blocks[m.be-1].e : m.s) : i; }
+function openBook(k){
+  const m=R.menus.get(k); if(m && !popNav()){ goTo(m.s, true); return; }
+  const secs=bibleSections(), x=secs&&secs.find(x=>k>=x.k0 && k<x.k1);
+  R.tocFor=R.meta.id; R.tocQ=''; R.tocScope=null; R.tocOn={toc:true,marks:false,notes:false};
+  R.tocSec=x? {id:R.meta.id, key:x.key} : null; R.tocGrid={id:R.meta.id, k};
+  openToc(null, false, true);
+}
+$('#rTop .title').addEventListener('click',()=>{ const b=R.meta&&bibBook(R.pos); if(b) openBook(b.k); });
+$('#runBook').addEventListener('click',e=>{ e.stopPropagation(); const b=R.meta&&bibBook(R.pos); if(b) openBook(b.k); });
 function bookPrefs(){ return Object.assign({woc:true, xr:true, fn:true, vn:true, nav:true}, (R.meta&&R.meta.bp)||{}); }
-function applyBookPrefs(){ const p=bookPrefs(), v=$('#v-reader'); for(const k of ['woc','xr','fn','vn']) v.classList.toggle('bp-no'+k, !p[k]); }
+function applyBookPrefs(){ const p=bookPrefs(), v=$('#v-reader'); for(const k of ['woc','xr','fn','vn','nav']) v.classList.toggle('bp-no'+k, !p[k]); }
 const verbOn=verb=>verb==='show' || verb==='use';
 function prefOn(act){ const [n,verb]=act.split('.'); return bookPrefs()[BP_KEY[n]]===verbOn(verb); }
 function tapBookPref(i){
   const act=R.acts&&R.acts.get(i); if(!act) return; const [n,verb]=act.split('.'), k=BP_KEY[n];
   if(prefOn(act)) return;
   R.meta.bp=Object.assign({}, R.meta.bp, {[k]: verbOn(verb)}); touch(R.meta); applyBookPrefs();
+  if(k==='nav'){ R._nb=null; buildSections(); }
   document.querySelectorAll('#v-reader w.pa').forEach(w=>{ const x=R.acts.get(idxOf(w)); if(x) w.classList.toggle('on', prefOn(x)); });
   relayoutSoon();
 }
@@ -1696,7 +1738,7 @@ function capChapters(a, b){ const out=[]; let next=1;
 function chapterVerses(k, x){ const c=bookChapters(k)[x]; if(!c) return []; if(!c.vs) c.vs=textVerses(R.text, c.i, c.e, c.c); return c.vs; }
 function gridHTML(){
   const ch=R.meta.chapters, g=R.tocGrid, nm=ch[g.k].t, chs=bookChapters(g.k), name=nm.replace(/^Psalms$/,'Psalm');
-  const curX=chs.findIndex(c=>R.pos>=c.i && R.pos<c.e);
+  let curX=-1; if(R.pos>=tocSpan(g.k)[0] && R.pos<tocSpan(g.k)[1]) chs.forEach((c,x)=>{ if(chapStart(c.i)<=R.pos) curX=x; });
   if(g.x==null){
     return `<div class="gridhd"><button class="icon-btn" type="button" data-act="gback" aria-label="All books">${ICON.back}</button><b>${esc(nm)}</b></div>`
       +`<div class="vgrid" data-k="${g.k}">${chs.map((c,x)=>`<button type="button" class="${x===curX?'on':''}" data-act="gch" data-x="${x}">${c.c}</button>`).join('')}</div>`;
@@ -1754,7 +1796,7 @@ function refTarget(q){
 }
 const TOC_PILLS=[['toc','Contents'],['marks','Bookmarks'],['notes','Notes']];
 function tocPills(){ const v=LS.get('tocPills',null)||{}; return {toc:v.toc!==false, marks:v.marks!==false, notes:!!v.notes}; }
-function openToc(tab, inPlace){
+function openToc(tab, inPlace, pop){
   if(R.mode==='speed' && R.playing) pause();
   if(R.tocFor!==R.meta.id){ R.tocFor=R.meta.id; R.tocQ=''; }
   if(tab && !inPlace) R.tocGrid=R.tocSec=null;
@@ -1774,7 +1816,8 @@ function openToc(tab, inPlace){
     sec:(b)=>{ R.tocSec={id:R.meta.id, key:b.dataset.s}; gridShow(1); const r=$('#tocOut .li.on'); r&&r.scrollIntoView({block:'center'}); },
     sback:()=>{ R.tocSec=null; gridShow(-1); },
     bk:(b)=>{ R.tocGrid={id:R.meta.id, k:+b.dataset.k}; gridShow(1); },
-    gch:(b)=>{ R.tocGrid.x=+b.dataset.x; gridShow(1); },
+    gch:(b)=>{ if($('#sheet').classList.contains('chaps')){ const c=bookChapters(R.tocGrid.k)[+b.dataset.x]; R.tocGrid=null; closeSheet(); goTo(chapStart(c.i), true); return; }   /* from the book's name: straight to the chapter */
+      R.tocGrid.x=+b.dataset.x; gridShow(1); },
     gback:()=>{ if(R.tocGrid.x!=null){ R.tocGrid.x=null; gridShow(-1); } else { const k=R.tocGrid.k; R.tocGrid=null; gridShow(-1); const r=$('#tocOut .li[data-k="'+k+'"]'); r&&r.scrollIntoView({block:'center'}); } },
     gv:(b)=>{ const g=R.tocGrid, vs=chapterVerses(g.k, g.x), q=+b.dataset.q, c=bookChapters(g.k)[g.x], v=vs[q]||{i:c.i}, e=vs[q+1]? vs[q+1].i : c.e;
       R.tocGrid=null; closeSheet(); goTo(v.i, true).then(()=>flashFound(v.i, Math.min(60, Math.max(1,e-v.i)))); },
@@ -1787,7 +1830,7 @@ function openToc(tab, inPlace){
   };
   /* already open: swap the contents in place, so quick taps inside the sheet aren't eaten as ghost taps */
   const sh=$('#sheet'); if(!sh.hidden && sh.classList.contains('toc') && (!tab||inPlace)){ sheetActs=acts; sh.querySelector('.sheet-body').innerHTML=body; }
-  else openSheet(R.meta.title, body, acts, 'toc');
+  else openSheet(R.meta.title, body, acts, pop? 'toc chaps' : 'toc');
   const out=$('#tocOut'), inp=$('#tocQ'); let tm=null;
   inp.addEventListener('input',()=>{ clearTimeout(tm); tm=setTimeout(()=>{ R.tocQ=inp.value; const q=norm(R.tocQ), fl=$('#tocFlt'), se=$('#tocScope');
     if(fl){ fl.hidden=!q; if(q&&se){ se.innerHTML=tocScopeOpts(q); se.value=String(R.tocScope&&R.tocScope.id===R.meta.id? R.tocScope.k : -1); } }

@@ -1229,6 +1229,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if(!$('#sheet').h
 /* toasts sit at the top of the screen; in a book with the controls showing they sit just below them */
 function placeToast(){ const t=$('#toast'); let y=null;
   const v=$('#v-reader'); if(v && !v.hidden && !v.classList.contains('chrome-off')){ for(const id of ['rTop','rCrumb']){ const e=document.getElementById(id); if(e && !e.hidden){ const r=e.getBoundingClientRect(); if(r.height) y=Math.max(y||0, r.bottom); } } }
+  else if(v && !v.hidden && v.classList.contains('inbook')) y=$('#runBook').getBoundingClientRect().bottom-10;   /* in a Bible, the book's name stays in reach */
   t.style.top= y!=null? (y+8)+'px' : ''; }
 function toast(msg, action, ms, progress){
   $('#toastMsg').textContent=msg; const a=$('#toastAct'); const prog=$('#toastProg'); const bar=$('#toastBar');
