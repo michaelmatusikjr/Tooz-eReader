@@ -1,0 +1,38 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>eReader sound test</title>
+<!-- Temporary (Dec 30, 2026): finds which way of playing makes sound on Mick's iPhone. It sits in books/ because the service worker leaves
+     that folder alone. It uses the first half of src/h_stream.js as it is. Delete it once the stream works. -->
+<style>:root{color-scheme:light dark}body{font:17px -apple-system,system-ui,sans-serif;margin:0;padding:20px 16px;max-width:560px}h1{font-size:22px;margin:0 0 4px}p{margin:0 0 14px;opacity:.75}
+.t{border:1px solid #8886;border-radius:14px;padding:12px;margin:0 0 10px}.r{display:flex;gap:8px;align-items:center}button{font:inherit;padding:11px 14px;border-radius:10px;border:1px solid #8888;background:transparent;color:inherit}
+.go{flex:1;background:#3557c9;border-color:#3557c9;color:#fff;font-weight:600}.on{background:#2c8a4b;color:#fff}.no{background:#b3372f;color:#fff}.i{font:12px ui-monospace,monospace;margin-top:8px;opacity:.8;word-break:break-word;min-height:1.2em}</style></head><body>
+<h1>Sound test</h1><p>Tap each number. Test 3 should give 3 beeps, and so on. Then tap ✓ if you heard it, ✗ if not.</p><div id="L"></div><div class="i" id="dev"></div>
+<script type="module">
+const src=await (await fetch('../src/h_stream.js',{cache:'no-store'})).text();
+const {stInit,stFrag,flacFrames,ST_TYPE,ST_BS}=new Function(src.slice(0,src.indexOf('/* ---- the stream ---- */'))+';return {stInit,stFrag,flacFrames,ST_TYPE,ST_BS};')();
+const MMS=window.ManagedMediaSource||(new URLSearchParams(location.search).has('mse')?window.MediaSource:null), SR=22050;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function beeps(n){ const x=new Int16Array(SR*0.45*n|0); for(let b=0;b<n;b++) for(let k=0;k<SR*0.22;k++) x[(SR*0.45*b|0)+k]=9000*Math.sin(k*2*Math.PI*660/SR)*Math.min(1,k/300,(SR*0.22-k)/300); return x; }
+function wav(x){ const b=new ArrayBuffer(44+x.length*2), v=new DataView(b), s=(o,t)=>[...t].forEach((c,k)=>v.setUint8(o+k,c.charCodeAt(0))); s(0,'RIFF'); v.setUint32(4,36+x.length*2,true); s(8,'WAVEfmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true); v.setUint32(24,SR,true); v.setUint32(28,SR*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); s(36,'data'); v.setUint32(40,x.length*2,true); new Int16Array(b,44).set(x); return URL.createObjectURL(new Blob([b],{type:'audio/wav'})); }
+const session=t=>{ try{ if(navigator.audioSession) navigator.audioSession.type=t; }catch(e){} };
+let cur=null;
+function fresh(){ if(cur){ cur.pause(); cur.removeAttribute('src'); cur.load(); } cur=new Audio(); cur.preload='auto'; return cur; }
+/* type: what goes in; bytes: the pieces; late: ms before the first piece */
+function stream(a,type,bytes,late,log){ const ms=new MMS(); a.disableRemotePlayback=true; ms.onsourceopen=async()=>{ try{ log('open'); ms.duration=360000; const sb=ms.addSourceBuffer(type); await wait(late); for(const b of bytes){ sb.appendBuffer(b); await new Promise((r,j)=>{ sb.onupdateend=r; sb.onerror=()=>j(new Error('append failed')); }); } log('added '+(sb.buffered.length?sb.buffered.end(sb.buffered.length-1).toFixed(1)+'s':'nothing')); }catch(e){ log(e.name+' '+e.message); } }; a.src=URL.createObjectURL(ms); }
+const flac=n=>{ const x=beeps(n), k=Math.ceil((x.length+SR*2)/ST_BS); return [stInit(SR),stFrag(flacFrames(x,k,0),0,1)]; };
+const mp3=async n=>[await (await fetch('sound-test-'+n+'.mp3')).arrayBuffer()];
+const T=[
+  ['Plain clip (how it plays now)',(a,n)=>{ session('auto'); a.src=wav(beeps(n)); return a.play(); }],
+  ['Stream, as in 2026.12.30.4',(a,n,log)=>{ session('auto'); stream(a,ST_TYPE,flac(n),700,log); return a.play(); }],
+  ['Stream, marked as media playback',(a,n,log)=>{ session('playback'); stream(a,ST_TYPE,flac(n),700,log); return a.play(); }],
+  ['Stream, started once it holds sound',async(a,n,log)=>{ session('auto'); stream(a,ST_TYPE,flac(n),0,log); for(let k=0;k<30&&a.readyState<3;k++) await wait(100); return a.play(); }],
+  ['MP3 stream, marked as media playback',async(a,n,log)=>{ session('playback'); const p=mp3(n); let b; if(!MMS.isTypeSupported('audio/mpeg')) throw new Error('MP3 stream not supported'); a.disableRemotePlayback=true; const ms=new MMS(); a.src=URL.createObjectURL(ms); ms.onsourceopen=async()=>{ try{ ms.duration=360000; const sb=ms.addSourceBuffer('audio/mpeg'); b=await p; sb.appendBuffer(b[0]); sb.onupdateend=()=>log('added '+(sb.buffered.length?sb.buffered.end(0).toFixed(1)+'s':'nothing')); }catch(e){ log(e.name+' '+e.message); } }; return a.play(); }]
+];
+T.forEach(([name,f],k)=>{ const n=k+1, d=document.createElement('div'); d.className='t'; d.innerHTML=`<div class="r"><button class="go">${n}. ${name}</button><button class="y" aria-label="Heard it">✓</button><button class="x" aria-label="Silent">✗</button></div><div class="i"></div>`; L.append(d);
+  const [go,y,x]=d.querySelectorAll('button'), out=d.querySelector('.i');
+  y.onclick=()=>{ y.className='y on'; x.className='x'; }; x.onclick=()=>{ x.className='x no'; y.className='y'; };
+  go.onclick=()=>{ const a=fresh(), bits=[]; const show=()=>out.textContent=bits.join(' · ')+` · clock ${a.currentTime.toFixed(1)} · ready ${a.readyState}`+(a.audioTracks?` · tracks ${a.audioTracks.length}`:'')+(a.paused?' · paused':'')+(a.error?' · ERROR '+a.error.code+' '+a.error.message:'');
+    const log=t=>{ bits.push(t); show(); };
+    try{ Promise.resolve(f(a,n,log)).then(()=>log('playing'),e=>log(e.name+' '+e.message)); }catch(e){ log(e.name+' '+e.message); }
+    let c=0; const iv=setInterval(()=>{ if(a!==cur||++c>25){ clearInterval(iv); if(a===cur) a.pause(); return; } show(); },200); }; });
+let sup='none'; try{ sup=['audio/mp4; codecs="fLaC"','audio/mpeg','audio/mp4; codecs="mp4a.40.2"'].map(t=>MMS&&MMS.isTypeSupported(t)?'yes':'no').join(' '); }catch(e){}
+dev.textContent='stream '+(MMS?'yes':'no')+' · FLAC MP3 AAC: '+sup+' · session '+(navigator.audioSession?navigator.audioSession.type:'no')+' · encoder '+(window.AudioEncoder?'yes':'no')+' · '+((navigator.userAgent.match(/Version\/[\d.]+/)||navigator.userAgent.match(/OS [\d_]+/)||[''])[0]);
+</script></body></html>

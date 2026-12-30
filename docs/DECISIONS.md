@@ -5,6 +5,9 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-30
 
+- **Claude: a sound test page, `books/sound-test.html` (temporary).** Five ways of playing, each with its own number of beeps, to
+  find on Mick's iPhone why the stream was silent. One lead: his phone was in silent mode at 13:50. Delete it (and its .mp3)
+  when done. The service worker saved any page of the site as the app's own copy; fixed (2026.12.30.7).
 - **Mick: "Now I don't hear the playback at all when I play" (after 2026.12.30.4).** The stream and the joined chapters are
   switched off (`stOn`, 2026.12.30.6); sound plays as clips and single parts again. Kept: eReader no longer stops read aloud on
   lock. The cause of the silence isn't known yet. Don't switch the stream on again without a check on his iPhone first.

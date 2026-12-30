@@ -2,7 +2,7 @@
    - The app's own files: network first, so updates arrive right away; cached copy when offline.
    - The EPUB/PDF readers, fonts and the natural-voice engine: cached after first download, so they work offline.
    - Everything else (articles you load by link) is left alone. */
-const CACHE='tooz-v62';
+const CACHE='tooz-v63';
 const CORE = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-512.png', 'piper-worker.js', 'mp3-worker.js'];
 const LIBS = [
   'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
@@ -52,7 +52,8 @@ self.addEventListener('fetch', e => {
        (the network answer still refreshes the cache for next time). */
     /* A server error counts as a failure, so the saved copy is used instead of an error page.
        Every app address (with or without ?query) is stored as one copy. */
-    const key = req.mode === 'navigate' ? new URL('./', self.location).href : req;
+    const home = new URL('./', self.location).pathname;   /* other pages on the site must not take the app's place */
+    const key = req.mode === 'navigate' && (url.pathname === home || url.pathname === home + 'index.html') ? new URL('./', self.location).href : req;
     const net = fetch(req).then(async r => {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const c = await caches.open(CACHE); await c.put(key, r.clone());
