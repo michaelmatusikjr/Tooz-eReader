@@ -5,6 +5,9 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-30
 
+- **Mick, feel check: "It's all working now including when the phone is locked"** (after 2026.12.30.6: clips, stream off; he
+  didn't say for how long it was locked). So the stream isn't needed unless a long locked stretch turns out to stop. If it
+  does, have him run `books/sound-test.html` first; if it never does, delete that page, its .mp3 and `h_stream.js`' stream.
 - **Claude: a sound test page, `books/sound-test.html` (temporary).** Five ways of playing, each with its own number of beeps, to
   find on Mick's iPhone why the stream was silent. One lead: his phone was in silent mode at 13:50. Delete it (and its .mp3)
   when done. The service worker saved any page of the site as the app's own copy; fixed (2026.12.30.7).
