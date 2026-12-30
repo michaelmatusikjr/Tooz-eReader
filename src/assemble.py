@@ -62,6 +62,8 @@ def fill(s):
             o="h+=`<span data-i=\"${k}\"${k>=R.pos&&k<j?' class=\"cur\"':''}>${esc(R.words[k])}</span> `;"
             assert t.count(o)==1, 'ctx'; t=t.replace(o,"h+=(k>s&&!glued(k)?' ':'')+`<span data-i=\"${k}\"${k>=R.pos&&k<j?' class=\"cur\"':''}>${esc(R.words[k])}</span>`;")
         if (a,b)==(1058,1080):
+            o="R.meta.finished=true; pause();"
+            assert t.count(o)==1, 'fin'; t=t.replace(o,"pause(); markFinished();")
             o="    if(!R.playing) return;\n    R.runWords+=j-i;"
             assert t.count(o)==1, 'tick'; t=t.replace(o,"    if(!R.playing) return;\n    { const P=dashParts(i), sub=R.subFor===i?R.sub:0; if(P && sub<P.length-1){ R.sub=sub+1; R.subFor=i; tick(); return; } }\n    R.subFor=-1; R.runWords+=j-i;")
         if (a,b)==(1104,1113):
@@ -74,6 +76,10 @@ def fill(s):
             o="$('#bWord').onclick=()=>goTo(R.pos-1);"
             assert t.count(o)==1; t=t.replace(o,"$('#bWord').onclick=()=>{ let k=R.pos-1; while(k>0 && glued(k)) k--; goTo(k); };")
         if (a,b)==(1082,1102):
+            o="  R.meta.pos=R.pos; R.meta.lastRead=now;"
+            assert t.count(o)==1, 'sp1'; t=t.replace(o,"  if(R.peek && Math.abs(R.pos-R.peek.at)>=R.peek.w) R.peek=null;   /* read on from there: that's your place now */\n  const pos=R.peek? R.peek.pos : R.pos;\n  R.meta.pos=pos; R.meta.lastRead=now;")
+            o="JSON.stringify({pos:R.pos, t:now,"
+            assert t.count(o)==1, 'sp2'; t=t.replace(o,"JSON.stringify({pos, t:now,")
             o="See Settings → Storage check."
             assert t.count(o)==1; t=t.replace(o,"Save a backup from Settings soon.")
         if (a,b)==(554,587):
@@ -96,6 +102,12 @@ parts=[open(D+f,encoding='utf-8').read() for f in ['a_head.html','b_body.html','
 d=L(601,854)
 def rep(s,o,n):
     assert s.count(o)==1,(s.count(o),o[:80]); return s.replace(o,n)
+d=rep(d,"id=\"pasteTitle\" placeholder=\"Untitled\">","id=\"pasteTitle\" placeholder=\"Untitled\" value=\"${esc(PASTE_DRAFT.title)}\">")
+d=rep(d,"then Paste. A link on its own loads that article.\"></textarea>","then Paste. A link on its own loads that article.\">${esc(PASTE_DRAFT.text)}</textarea>")
+d=rep(d,"function openPaste(fromShare){\n","/* text typed or pasted but not added yet, kept until the app closes */\nconst PASTE_DRAFT={title:'', text:''};\nfunction openPaste(fromShare){\n  const keep=()=>{ PASTE_DRAFT.title=$('#pasteTitle').value; PASTE_DRAFT.text=$('#pasteText').value; };\n")
+d=rep(d,"      const t=$('#pasteText').value; if(!t.trim()){ toast('Paste some text first'); return; }\n      if(isLoneUrl(t)){","      keep(); const t=$('#pasteText').value; if(!t.trim()){ toast('Paste some text first'); return; }\n      if(isLoneUrl(t)){ PASTE_DRAFT.title=PASTE_DRAFT.text='';")
+d=rep(d,"const meta=await addDoc({title, kind:'paste', ...m}); closeSheet();","const meta=await addDoc({title, kind:'paste', ...m}); PASTE_DRAFT.title=PASTE_DRAFT.text=''; closeSheet();")
+d=rep(d,"    clip: async()=>{\n","    __gone: keep,\n    clip: async()=>{\n")
 d=rep(d,"  const text={id, words:d.words, ends:d.ends, images:d.images||null};","  const text={id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null};")
 d=rep(d,"chapters:d.chapters||[], bookmarks:[], finished:false,","chapters:d.chapters||[], bookmarks:[], highlights:[], finished:false,")
 d=rep(d,"    paras.push({text:t});\n  });","    paras.push({text:t, type: el.tagName==='LI'?'li': el.tagName==='PRE'?'pre':'p', quote: el.tagName==='BLOCKQUOTE'});\n  });")

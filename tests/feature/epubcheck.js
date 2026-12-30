@@ -20,7 +20,7 @@ let fails=0; const ok=(name,c,extra)=>{ if(!c) fails++; console.log((c?'PASS ':'
       imgs:(d.images&&d.images.at||[]).map(a=>({i:a.i,alt:a.alt})), nfiles:d.images?d.images.files.length:0, font:d.font&&d.font.family,
       wordAt:(i)=>0 };
   }, fs.readFileSync(__E.FEAT+f).toString('base64'));
-  const open=async(f,mode)=>{ await pg.evaluate(async([b64,mode])=>{ const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)); const d=await parseFile(new File([bin],'x.epub')); const m=await addDoc(d); S.mode=mode; saveSettings(); await openDoc(m.id); }, [fs.readFileSync(__E.FEAT+f).toString('base64'),mode]); await sleep(700);
+  const open=async(f,mode)=>{ await pg.evaluate(async([b64,mode])=>{ const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)); const d=await parseFile(new File([bin],'x.epub')); const m=await addDocPlain(d); S.mode=mode; saveSettings(); await openDoc(m.id); }, [fs.readFileSync(__E.FEAT+f).toString('base64'),mode]); await sleep(700);
     return pg.evaluate(()=>({figs:document.querySelectorAll('#v-reader figure img').length, words:[...Array(20).keys()].filter(i=>wordEl(i)).length})); };
   const has=(blocks,t,s)=>blocks.some(x=>x.t===t && x.s.includes(s));
 

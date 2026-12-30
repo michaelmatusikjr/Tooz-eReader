@@ -474,6 +474,8 @@ input[type=range]{width:100%;accent-color:var(--accent);height:30px;margin:0}
 #selBar .dot[data-hl="1"]{background:var(--hl1)} #selBar .dot[data-hl="2"]{background:var(--hl2)} #selBar .dot[data-hl="3"]{background:var(--hl3)} #selBar .dot[data-hl="4"]{background:var(--hl4)}
 #selBar .tb{border:0;background:none;font-weight:700;font-size:.86rem;padding:8px 8px;cursor:pointer;color:var(--ink);white-space:nowrap}
 #selBar .sep{width:1px;align-self:stretch;background:var(--line);margin:4px 3px}
+@media(max-width:410px){#selBar{gap:0;width:max-content} #selBar .dot{width:27px;height:27px;margin:0 2px} #selBar .tb{padding:9px 6px} #selBar .sep{margin:4px 2px}}
+@media(max-width:350px){#selBar{padding:4px 3px} #selBar .dot{width:23px;height:23px;margin:0 1.5px} #selBar .tb{padding:9px 4px;font-size:.8rem}}
 #shade{position:fixed;inset:0;pointer-events:none;z-index:40;display:none}
 #imgOverlay{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.93);display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
 #imgOverlay img{background:var(--img-bg);max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;transform-origin:center center;will-change:transform;-webkit-user-drag:none;-webkit-touch-callout:none}
@@ -633,8 +635,7 @@ h3.subh{margin:16px 0 8px}
 .themes{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .themes button{aspect-ratio:1;max-width:100%;border-radius:12px;border:1px solid var(--line);cursor:pointer;font-family:Georgia,serif;font-weight:700;font-size:1rem;display:flex;align-items:center;justify-content:center;padding:0}
 .themes button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--accent);border-color:transparent}
-.themes .lbl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.themes .lbl{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,1fr);gap:6px;font-size:.66rem;color:var(--muted);text-align:center;margin-top:-4px}
+.themes .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.66rem;color:var(--muted);text-align:center;margin-top:-4px}
 /* Settings → Themes: the user's theme cards and the colour editor */
 .tcards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .tcard{position:relative;aspect-ratio:1.15;border:1px solid var(--line);border-radius:14px;overflow:hidden;padding:0;transition:transform .12s}
@@ -1797,14 +1798,18 @@ $('#docList').addEventListener('click',e=>{
 $('#docList').addEventListener('keydown',e=>{ if(e.key==='Enter'){ const o=e.target.closest('[data-open]'); if(o&&!e.target.closest('[data-more]')) openDoc(o.dataset.open); } });
 
 /* ---------- paste ---------- */
+/* text typed or pasted but not added yet, kept until the app closes */
+const PASTE_DRAFT={title:'', text:''};
 function openPaste(fromShare){
+  const keep=()=>{ PASTE_DRAFT.title=$('#pasteTitle').value; PASTE_DRAFT.text=$('#pasteText').value; };
   openSheet('Paste text', `
     ${fromShare?'<p class="note">Your shortcut copied the text or link. Tap <b>Paste from clipboard</b>.</p>':''}
     <button class="btn block" type="button" data-act="clip">${ICON.paste} Paste from clipboard</button>
-    <div class="field"><label for="pasteTitle">Title <span class="muted" style="font-weight:400">(optional)</span></label><input class="input" id="pasteTitle" placeholder="Untitled"></div>
-    <div class="field"><label for="pasteText">Text</label><textarea id="pasteText" placeholder="Tap and hold, then Paste. A link on its own loads that article."></textarea></div>
+    <div class="field"><label for="pasteTitle">Title <span class="muted" style="font-weight:400">(optional)</span></label><input class="input" id="pasteTitle" placeholder="Untitled" value="${esc(PASTE_DRAFT.title)}"></div>
+    <div class="field"><label for="pasteText">Text</label><textarea id="pasteText" placeholder="Tap and hold, then Paste. A link on its own loads that article.">${esc(PASTE_DRAFT.text)}</textarea></div>
     <p class="note">Lines starting with # become chapters you can jump between.</p>
     <button class="btn primary block" type="button" data-act="add">Add to library</button>`, {
+    __gone: keep,
     clip: async()=>{
       let t='';
       try{ t=await navigator.clipboard.readText(); }catch(e){ toast('Couldn’t read the clipboard. Tap and hold in the Text box, then choose Paste.', null, 6000); return; }
@@ -1813,11 +1818,11 @@ function openPaste(fromShare){
       $('#pasteText').value=t;
     },
     add: async()=>{
-      const t=$('#pasteText').value; if(!t.trim()){ toast('Paste some text first'); return; }
-      if(isLoneUrl(t)){ closeSheet(); loadLink(t); return; }
+      keep(); const t=$('#pasteText').value; if(!t.trim()){ toast('Paste some text first'); return; }
+      if(isLoneUrl(t)){ PASTE_DRAFT.title=PASTE_DRAFT.text=''; closeSheet(); loadLink(t); return; }
       const m=fromPlainText(t); let title=$('#pasteTitle').value.trim();
       if(!title){ title=m.chapters[0]?.t || m.words.slice(0,6).join(' ').replace(/[,.;:]$/,''); if(m.words.length>6&&!m.chapters[0]) title+='…'; }
-      try{ const meta=await addDoc({title, kind:'paste', ...m}); closeSheet(); openDoc(meta.id); }catch(err){ toast(err.message); }
+      try{ const meta=await addDoc({title, kind:'paste', ...m}); PASTE_DRAFT.title=PASTE_DRAFT.text=''; closeSheet(); openDoc(meta.id); }catch(err){ toast(err.message); }
     }
   });
 }
@@ -2188,7 +2193,7 @@ function tick(){
     if(!R.playing) return;
     { const P=dashParts(i), sub=R.subFor===i?R.sub:0; if(P && sub<P.length-1){ R.sub=sub+1; R.subFor=i; tick(); return; } }
     R.subFor=-1; R.runWords+=j-i;
-    if(j>=R.n){ R.meta.finished=true; pause(); toast('Finished “'+R.meta.title+'”'); return; }
+    if(j>=R.n){ pause(); markFinished(); toast('Finished “'+R.meta.title+'”'); return; }
     R.pos=j; tick();
   }, delayFor(i,j));
 }
@@ -2201,9 +2206,11 @@ function pause(){
 function toggle(){ R.playing?pause():play(); }
 function saveProgress(force){
   if(!R.meta) return; const now=Date.now();
-  R.meta.pos=R.pos; R.meta.lastRead=now; R.lastSave=performance.now();
+  if(R.peek && Math.abs(R.pos-R.peek.at)>=R.peek.w) R.peek=null;   /* read on from there: that's your place now */
+  const pos=R.peek? R.peek.pos : R.pos;
+  R.meta.pos=pos; R.meta.lastRead=now; R.lastSave=performance.now();
   /* quick, synchronous copy first: survives the app being closed mid-save */
-  try{ localStorage.setItem('rf.pos.'+R.meta.id, JSON.stringify({pos:R.pos, t:now, fin:!!R.meta.finished})); SAVE.lsOK=now; }
+  try{ localStorage.setItem('rf.pos.'+R.meta.id, JSON.stringify({pos, t:now, fin:!!R.meta.finished})); SAVE.lsOK=now; }
   catch(e){ saveFailed('quick storage', e); }
   R.meta.mod=now;
   if(Store.db) Store.put('meta',R.meta).then(()=>{ SAVE.dbOK=Date.now(); }).catch(e=>saveFailed('database', e));
@@ -2488,7 +2495,7 @@ async function pgTurn(d){
   if(d>0){
     if(P.page<P.pages-1){ if(S.turn==='fade') await pgFade(()=>pgSet(P.page+1,false)); else pgSet(P.page+1,true); }
     else if(P.k<R.SEC.length-1){ P.busy=true; try{ await pgFade(async()=>{ await pgLoad(P.k+1); pgSet(0,false); }); } finally{ P.busy=false; } }
-    else { R.meta.finished=true; saveProgress(true); toast('You’ve reached the end of “'+R.meta.title+'”'); return; }
+    else { creditLastPage(); markFinished(); toast('You’ve reached the end of “'+R.meta.title+'”'); return; }
   } else {
     if(P.page>0){ if(S.turn==='fade') await pgFade(()=>pgSet(P.page-1,false)); else pgSet(P.page-1,true); }
     else if(P.k>0){ P.busy=true; try{ await pgFade(async()=>{ await pgLoad(P.k-1); pgSet(P.pages-1,false); }); } finally{ P.busy=false; } }
@@ -2544,7 +2551,7 @@ function tearCenterNow(){
 }
 /* leaving the book or the app: the first line in view is where reading picks up, so the tear goes just before it */
 function tearMark(){
-  if(R.mode!=='scroll' || !R.meta || scView.hidden) return;
+  if(R.mode!=='scroll' || !R.meta || scView.hidden || R.peek) return;
   if(TTS.on) return;   /* reading aloud carries on in the background; the place moves by itself */
   const v=scView.getBoundingClientRect(), old=scFlow.querySelector('.tear');
   if(old){ const r=old.getBoundingClientRect(); if(r.bottom>v.top+8 && r.top<v.bottom-8){ R.tearShow=true; return; } }   /* still on screen: it stays put */
@@ -2626,7 +2633,7 @@ function asUI(){
 }
 function asStart(){ R.anchor=null; if(TTS.mode) ttsModeOff();
   if(R.mode!=='scroll') return;
-  selClear(); SC.auto=true; SC.t0=performance.now(); SC.last=SC.t0; SC.acc=0; SC.mT=0; SC.pauseUntil=0; SC.passed=new WeakSet();
+  creditLastPage(); selClear(); SC.auto=true; SC.t0=performance.now(); SC.last=SC.t0; SC.acc=0; SC.mT=0; SC.pauseUntil=0; SC.passed=new WeakSet();
   const lineY=asLineY(); scFlow.querySelectorAll('figure,h1,h2,h3,h4').forEach(x=>{ if(x.getBoundingClientRect().top<lineY+4) SC.passed.add(x); });
   resetClock(); requestWake(); asUI(); if(S.focus) setChrome(false);
   cancelAnimationFrame(SC.raf); SC.raf=requestAnimationFrame(asLoop);
@@ -2643,7 +2650,7 @@ function asLoop(now){
   if(now>=SC.pauseUntil){
     SC.acc+=SC.pxps*dt; const whole=Math.floor(SC.acc);
     if(whole>=1){ const before=scView.scrollTop; scView.scrollTop=before+whole; SC.acc-=whole;
-      if(scView.scrollTop===before && scFlow.lastElementChild && scFlow.lastElementChild._k>=R.SEC.length-1){ asStop(); toast('You’ve reached the end of “'+R.meta.title+'”'); R.meta.finished=true; saveProgress(true); return; } }
+      if(scView.scrollTop===before && scFlow.lastElementChild && scFlow.lastElementChild._k>=R.SEC.length-1){ asStop(); toast('You’ve reached the end of “'+R.meta.title+'”'); markFinished(); return; } }
   }
   SC.raf=requestAnimationFrame(asLoop);
 }
@@ -2749,7 +2756,7 @@ function ringFill(f){ if(!(f>0)) return 0; if(f>=1) return 100;
   return Math.max(0.1, seen-RING_CAP); }   /* a dot (just the rounded ends) at the very start */
 $('#goalRing').addEventListener('click',e=>{
   e.stopPropagation(); const goal=S.goalMins||0; if(!goal) return;
-  const m=Math.round(todayMs()/60000), r=$('#goalRing').getBoundingClientRect(), pl=n=>n===1?'minute':'minutes';
+  const m=Math.floor(todayMs()/60000), r=$('#goalRing').getBoundingClientRect(), pl=n=>n===1?'minute':'minutes';
   document.querySelectorAll('.goalpop').forEach(x=>x.remove());
   const b=document.createElement('div'); b.className='goalpop'; b.innerHTML=`<b>${m} ${pl(m)} read today</b><br><span>Goal ${goal} ${pl(goal)}</span>`;
   b.style.left=(r.right+4)+'px'; b.style.top=(r.top-10)+'px'; document.body.appendChild(b);
@@ -2799,7 +2806,7 @@ $('#rCrumb').addEventListener('click',e=>{ e.stopPropagation(); returnBack(); })
 async function jumpDoc(id, pos){
   const from= R.meta? {id:R.meta.id, pos:R.pos} : null;
   if(!R.meta || id!==R.meta.id){ if(await openDoc(id)===false) return false; if(from) R.returnTo=R.returnTo||'library'; }
-  await goTo(typeof pos==='function'? pos() : pos, true);
+  await goTo(typeof pos==='function'? pos() : pos, true, true);
   if(from && from.id!==R.meta.id){ clearBack(); RT.back=from; RT.inId=R.meta.id; RT.t=Date.now(); showReturnLink(); }
   return true;
 }
@@ -2816,15 +2823,19 @@ function buildBacklinks(){
     for(let k=t;k<Math.min(R.n,t+3);k++){ if(R.wf && (R.wf[k]&F_N)) break; if(norm(R.words[k])===num){ if(!R.back.has(k)) R.back.set(k,ref); break; } }
   }
 }
-async function goTo(i, jump){
+/* peek: a quick look (a highlight, a search result from the library, a Bible reference). Your saved place stays where it was
+   until you read on about two pages from there; saveProgress ends the peek (R.peek = {pos: your place, at: the spot, w: words}). */
+async function goTo(i, jump, peek){
   if(!R.meta || !R.mode) return;
-  R.anchor=null;
+  R.anchor=null; creditLastPage();
   const prev=R.pos; stopActivity(); selClear();
+  const keep=R.peek? R.peek.pos : prev;
   R.pos=clamp(i|0,0,R.n-1); R.lastNav=true;
-  if(R.meta.finished&&R.pos<R.n-1) R.meta.finished=false;
+  R.peek= peek && Math.abs(keep-R.pos)>30 ? {pos:keep, at:R.pos, w:300} : null;
   if(jump && Math.abs(prev-R.pos)>30) setBack(prev);
   if(jump) setChrome(true);
   await MODES[R.mode].show(R.pos);
+  if(R.peek && R.mode!=='speed'){ const l=lastVisibleWord(); if(l!=null) R.peek.w=Math.round(1.6*Math.max(80, l-R.pos)); }
   saveProgress(true); resetClock(); updateChrome();
 }
 function afterMove(){ const now=performance.now(); if(now-R.lastSave>1500) saveProgress(); noteProgress(); updateChrome(); }
@@ -2851,7 +2862,7 @@ const MODES={
 async function switchMode(m){
   if(!MODES[m]) m='pages'; R.anchor=null;
   if(m===R.mode) return;
-  if(TTS.mode) ttsModeOff(true);
+  creditLastPage(); if(TTS.mode) ttsModeOff(true);
   stopActivity(); selClear();
   if(R.mode) MODES[R.mode].leave();
   R.mode=m; S.mode=m; saveSettings(); $('#rAs').hidden=m!=='scroll';
@@ -2874,8 +2885,8 @@ try{ document.fonts.addEventListener('loadingdone', ()=>{ PC.fontGen++; if(R.mod
 function fontsReady(ms){ try{ return Promise.race([document.fonts.ready, sleep(ms||1500)]); }catch(e){ return Promise.resolve(); } }
 
 /* ---------- reading clock (time left, stats) ---------- */
-const CLK={pos:0,t:0,saveT:0,lastAct:0,maxGap:0,touch:0};
-function resetClock(){ CLK.pos=R.pos; CLK.t=performance.now(); CLK.lastAct=CLK.t; CLK.maxGap=0; }
+const CLK={pos:0,t:0,saveT:0,lastAct:0,maxGap:0,touch:0,paid:0};   /* paid: time on this page that's already counted */
+function resetClock(){ CLK.paid=0; CLK.pos=R.pos; CLK.t=performance.now(); CLK.lastAct=CLK.t; CLK.maxGap=0; }
 /* any touch, key or scroll in a book is a sign you're reading; the longest quiet stretch decides how a page is counted */
 function markActivity(){ const now=performance.now(); if(CLK.lastAct) CLK.maxGap=Math.max(CLK.maxGap, now-CLK.lastAct); CLK.lastAct=now; CLK.touch=now; }
 const idleMs=()=>(S.idleMins||5)*60000;
@@ -2887,11 +2898,11 @@ function noteProgress(){
   if(!R.meta || R.mode==='speed') return;
   if(TTS.on){ resetClock(); return; } /* read-aloud time is counted as each sentence finishes */
   const now=performance.now(), dw=R.pos-CLK.pos, dt=now-CLK.t;
-  if(dw<=0){ if(dw<0) resetClock(); return; }
+  if(dw<=0){ if(dw<0){ if(dt>=2000) recordStats(creditFor(dt, pageWords(), true)-CLK.paid, 0); resetClock(); } return; }   /* turned back: the page still took time */
   if(dt<1200) return;
   if(dt>4*3600000 || dt/dw<40){ resetClock(); return; } /* left open for hours, or skimming */
   const quiet=Math.max(CLK.maxGap, now-CLK.lastAct)>idleMs();
-  recordStats(creditFor(dt,dw,quiet), dw);
+  recordStats(Math.max(0,creditFor(dt,dw,quiet)-CLK.paid), dw, true);
   const w=dw/(dt/60000);
   if(!quiet && !(R.mode==='scroll'&&SC.auto) && w>60 && w<1200){ S.measuredWpm=S.measuredWpm?Math.round(S.measuredWpm*0.85+w*0.15):Math.round(w); if(now-CLK.saveT>20000){ CLK.saveT=now; saveSettings(); } }
   resetClock();
@@ -2899,10 +2910,10 @@ function noteProgress(){
 function readWpm(){ return TTS.mode&&R.mode!=='speed'? ttsWpmNow() : R.mode==='speed'?S.wpm : (R.mode==='scroll'&&S.autoScroll)?S.scrollWpm : (S.measuredWpm||230); }
 function chapterEnd(i){ const c=R.meta.chapters||[]; for(const ch of c){ if(ch.i>i) return ch.i; } return R.n; }
 function infoText(){
-  const wpm=readWpm(), pct=Math.round(100*R.pos/Math.max(1,R.n-1));
-  if(S.info===1) return `${pct}% · ${fmtMins((R.n-R.pos)/wpm)} left in book`;
+  const wpm=readWpm(), pct=pctAt(R.meta,R.pos), end=docEnd(R.meta);
+  if(S.info===1) return pct>=100? '100%' : `${pct}% · ${fmtMins((end-R.pos)/wpm)} left in book`;
   if(S.info===2) return `Location ${(R.pos+1).toLocaleString()} of ${R.n.toLocaleString()}`;
-  const left=fmtMins((chapterEnd(R.pos)-R.pos)/wpm)+' left in chapter';
+  const ce=chapterEnd(R.pos), left=fmtMins(((R.pos<end? Math.min(ce,end) : ce)-R.pos)/wpm)+' left in chapter';
   if(R.mode==='pages'){ const bp=bookPages(); return `Page ${bp.page} of ${bp.total} · ${left}`; }
   return `${pct}% · ${left}`;
 }
@@ -2975,7 +2986,7 @@ function updateChrome(){
   $('#rTts').classList.toggle('on', !!TTS.mode); $('#rTts').innerHTML=ICON.speaker; $('#rTts').setAttribute('aria-label',TTS.mode?'Close read-aloud controls':'Read aloud'); ttsBarUI();
 }
 $('#rInfo').onclick=()=>{ S.info=(S.info+1)%3; saveSettings(); updateChrome(); };
-$('#rScrub').addEventListener('input',e=>{ scrubbing=true; const i=+e.target.value; Drop.progress(i/Math.max(1,R.n-1),true); const ch=currentChapter(i); $('#rInfo').textContent=`Go to ${Math.round(100*i/Math.max(1,R.n-1))}%`+(ch?' · '+ch.t:''); });
+$('#rScrub').addEventListener('input',e=>{ scrubbing=true; const i=+e.target.value; Drop.progress(i/Math.max(1,R.n-1),true); const ch=currentChapter(i); $('#rInfo').textContent=`Go to ${pctAt(R.meta,i)}%`+(ch?' · '+ch.t:''); });
 $('#rScrub').addEventListener('change',e=>{ scrubbing=false; goTo(+e.target.value, true); });
 /* a bookmark's own look: an optional character inside the icon and an optional fill colour (b.ch, b.c) */
 const graphemes=t=>{ try{ if(window.Intl&&Intl.Segmenter) return [...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(t)].map(x=>x.segment); }catch(_){} return [...t]; };
@@ -3019,6 +3030,20 @@ function bmShow(b){
   const k=R.meta&&R.meta.bookmarks.indexOf(b); if(k==null||k<0) return;
   const el=document.querySelector(`#v-reader .ibm[data-k="${k}"]`); if(!el) return;
   el.classList.remove('fresh'); void el.offsetWidth; el.classList.add('fresh');
+}
+
+/* reaching the end: only Start over (or "I haven't finished it") takes the finished mark off again */
+function markFinished(){ const m=R.meta; R.peek=null; if(!m.finished){ m.finished=true; m.finishedAt=Date.now(); R.justFin=true; } saveProgress(true); }
+/* Where the reading ends: the word after the last one that counts for progress. A Bible's end is the end of Revelation, so
+   the concordance and tables behind it don't count (meta.end, set when the book opens); other books end at their last word. */
+const docEnd=d=>Math.max(1, d.end||d.count||1);
+/* percent read, rounded down: 100% only at the very end */
+const pctAt=(d,i)=>{ const e=docEnd(d)-1; return i>=e? 100 : Math.min(99, Math.floor(100*Math.max(0,i)/e)); };
+function setBookEnd(){
+  const m=R.meta, ch=m.chapters||[]; let end=0;
+  const k=ch.findIndex((c,q)=>/^revelation/.test(BK_KEY(c.t)) && isBookTitle(c.t) && (([a,b])=>b-a>5000)(tocSpan(q)));
+  if(k>0 && ch.some(c=>/^genesis/.test(BK_KEY(c.t)))){ const b=tocSpan(k)[1]; if(b<R.n) end=b; }
+  if((m.end||0)!==end){ if(end) m.end=end; else delete m.end; }
 }
 
 /* ---------- open / close a book ---------- */
@@ -3141,11 +3166,11 @@ function dashSplitText(text, meta){
 async function openDoc(id){
   const meta=LIB.find(x=>x.id===id); if(!meta){ toast('That document couldn’t be found.'); return false; }
   if(RT.back && id!==RT.inId) endReturnLink(true);   /* leaving the linked-to book ends the return link */
-  if(meta.pending){ if(DLQ.ids.has(meta.id)) return false; if(!await fetchShelfBook(meta)) return false; }
+  if(meta.pending){ if(DLQ.ids.has(meta.id)){ dlFront(meta.id); return false; } if(!await fetchShelfBook(meta)) return false; }
   R.anchor=null; LS.set('tutOpen', meta.kind==='sample');
   let text=await Store.get('texts',id).catch(()=>null);
   if(!text){ text=fetchText(meta); if(!text){ toast('That document’s text is missing. Delete it and add the file again.', null, 6000); return false; } Store.put('texts',text).catch(()=>{}); }
-  if(R.meta){ stopActivity(); saveProgress(true); if(R.mode) MODES[R.mode].leave(); R.mode=null; }
+  if(R.meta){ creditLastPage(); stopActivity(); saveProgress(true); if(R.mode) MODES[R.mode].leave(); R.mode=null; }
   let fixed=false;
   if(!text.dashSplit && dashSplitText(text, meta)) fixed=true;
   if(!text.rangeJoin && rangeJoinText(text, meta)) fixed=true;
@@ -3170,7 +3195,8 @@ async function openDoc(id){
     });
   }
   buildSections(); R.sIdx=null; clearBack(); R.flash=null; goalRing(); diffCache={s:-1,e:-1,f:1};
-  R.pos=clamp(meta.finished?0:meta.pos,0,R.n-1); if(meta.finished) meta.finished=false;
+  R.peek=null; R.justFin=false; setBookEnd();
+  R.pos=clamp(meta.finished && meta.pos>=0.98*(docEnd(meta)-1)? 0 : meta.pos,0,R.n-1);   /* a finished book stays finished; it opens at the start, or where a re-read got to */
   R.tear=LS.get('tear.'+meta.id,null); if(R.tear!=null && !(R.tear>0 && R.tear<R.n)) R.tear=null;
   R.tearCenter= R.tear!=null && Math.abs(R.tear-R.pos)<400; R.tearShow=false;
   R.lastNav=false; R.playing=false; R.hasPlayed=false;
@@ -3199,7 +3225,15 @@ function creditLastPage(){
   if(!R.meta || (R.mode!=='pages' && R.mode!=='scroll') || TTS.on || SC.auto) return;
   const last=lastVisibleWord(); if(last==null) return;
   const dw=last-CLK.pos+1, dt=performance.now()-CLK.t; if(dw<=0 || dt<2000) return;
-  recordStats(creditFor(dt,dw,true), dw); resetClock();
+  recordStats(Math.max(0,creditFor(dt,dw,true)-CLK.paid), dw, true); resetClock();
+}
+const pageWords=()=>{ if(R.mode==='pages' && P.rangeEnd>P.topWord) return P.rangeEnd-P.topWord;   /* the page may still be sliding in */
+  const l=R.mode==='speed'? null : lastVisibleWord(); return l==null? 0 : Math.max(1,l-R.pos+1); };
+/* leaving the app in the middle of a page: count the time so far; the words count when the page is turned */
+function creditHold(){
+  if(!R.meta || (R.mode!=='pages' && R.mode!=='scroll') || TTS.on || SC.auto) return;
+  const dt=performance.now()-CLK.t; if(dt<2000) return;
+  const ms=creditFor(dt,pageWords(),true)-CLK.paid; if(ms>=500){ recordStats(ms,0); CLK.paid+=ms; }
 }
 function closeReader(quiet){
   tearMark(); R.tearShow=false;
@@ -3212,11 +3246,11 @@ function closeReader(quiet){
   if(quiet || !m) return;
   /* the tutorial is removed once it's closed (Settings can bring it back) */
   if(m.kind==='sample'){ LS.set('tutOpen',false); if(!keepTutorial()) setTimeout(()=>tutorialPrompt(m.id), 300); return; }
-  if(m.finished){ if(!m.finishedAt){ m.finishedAt=Date.now(); touch(m); } if(!m.keepFinished) setTimeout(()=>finishPrompt(m.id), 350); }
+  if(m.finished){ if(!m.finishedAt){ m.finishedAt=Date.now(); touch(m); } if(R.justFin && !m.keepFinished) setTimeout(()=>finishPrompt(m.id), 350); }
 }
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden && R.meta && R.mode){ tearMark(); stopActivity(); noteProgress(); saveProgress(true); CLK.away=performance.now(); }
-  else if(!document.hidden && CLK.away){ CLK.away=0; if(R.meta && R.mode) resetClock(); tearShowOnReturn(); }   /* time away from the app never counts */
+  if(document.hidden && R.meta && R.mode){ tearMark(); stopActivity(); noteProgress(); creditHold(); saveProgress(true); CLK.away=performance.now(); }
+  else if(!document.hidden && CLK.away){ const gone=performance.now()-CLK.away; CLK.away=0; if(R.meta && R.mode){ CLK.t+=gone; CLK.lastAct+=gone; } tearShowOnReturn(); }   /* time away from the app never counts */
 });
 const vr=document.getElementById('v-reader');
 for(const ev of ['pointerdown','keydown','wheel','touchstart']) vr.addEventListener(ev, markActivity, {capture:true, passive:true});
@@ -3445,6 +3479,9 @@ function addHighlight(s,e,c,note){
   touch(R.meta); redecorate(); return h;
 }
 function openHlMenu(h, focusNote){
+  /* the note saves itself while you type, so closing the sheet any way, or the app, keeps it */
+  const m=R.meta, h0=h.note||''; let nT=0;
+  const keepNote=()=>{ clearTimeout(nT); const t=$('#hlNote'); if(!t) return; const v=t.value.trim(); if(v!==(h.note||'')){ h.note=v; touch(m); } };
   openSheet('Highlight', `
     <div class="quote">${esc(textOf(h.s,Math.min(h.e,h.s+120)))}${h.e>h.s+120?'…':''}</div>
     <div class="chips" style="gap:12px">${[1,2,3,4].map(c=>`<button class="swatch" type="button" data-act="col" data-c="${c}" aria-label="Color ${c}" aria-pressed="${h.c===c}" style="background:var(--hl${c})"></button>`).join('')}</div>
@@ -3452,11 +3489,14 @@ function openHlMenu(h, focusNote){
     <div class="row"><button class="btn primary" type="button" data-act="save">Save note</button><button class="btn" type="button" data-act="copy">Copy</button><button class="btn" type="button" data-act="share">Share image</button></div>
     <button class="btn block danger" type="button" data-act="del">${ICON.trash} Remove highlight</button>`, {
     col:(b)=>{ h.c=+b.dataset.c; touch(R.meta); redecorate(); document.querySelectorAll('#sheet .swatch').forEach(x=>x.setAttribute('aria-pressed', x===b)); },
-    save:()=>{ h.note=$('#hlNote').value.trim(); touch(R.meta); redecorate(); closeSheet(); toast(h.note?'Note saved':'Note cleared'); },
+    save:()=>{ keepNote(); redecorate(); closeSheet(); toast(h.note?'Note saved':'Note cleared'); },
+    __gone:()=>{ const was=h0; keepNote(); redecorate(); if((h.note||'')!==was) toast(h.note?'Note saved':'Note cleared'); },
     copy:()=>{ copyQuote(h.s,h.e); },
-    share:()=>{ closeSheet(); quoteImage(h.s,h.e); },
-    del:()=>{ const L=R.meta.highlights; const k=L.indexOf(h); if(k>=0) L.splice(k,1); touch(R.meta); redecorate(); closeSheet(); toast('Highlight removed'); }
+    share:()=>{ keepNote(); redecorate(); closeSheet(); quoteImage(h.s,h.e); },
+    del:()=>{ keepNote(); const L=m.highlights, k=L.indexOf(h); if(k>=0) L.splice(k,1); touch(m); redecorate(); closeSheet();
+      toast('Highlight removed', {label:'Undo', fn:()=>{ if(L!==m.highlights || L.includes(h)) return; L.push(h); L.sort((a,b)=>a.s-b.s); touch(m); if(R.meta===m) redecorate(); }}); }
   });
+  $('#hlNote').addEventListener('input',()=>{ clearTimeout(nT); nT=setTimeout(keepNote,300); });
   if(focusNote) setTimeout(()=>{ const t=$('#hlNote'); t&&t.focus(); },120);
 }
 
@@ -3800,7 +3840,7 @@ function hlList(q,inScope,withHead){
   if(!items.length) return q?'':'<p class="note">Nothing here yet.</p>';
   let last=null, h=withHead?'<div class="tochd">Notes</div>':'';
   for(const x of items){ const c=currentChapter(x.s), t=c?c.t:''; if(t!==last){ h+=`<div class="tochd">${esc(t)}</div>`; last=t; }
-    h+=`<div class="hlrow"><span class="bar" style="background:var(--hl${x.c})"></span><div class="grow" data-act="go" data-i="${x.s}"><div class="t">${esc(textOf(x.s,Math.min(x.e,x.s+60)))}${x.e>x.s+60?'…':''}</div>${x.note?`<div class="nt">${esc(x.note)}</div>`:''}<div class="where">${esc(placeLabel(x.s))}</div></div><button class="icon-btn" type="button" data-act="edit" data-id="${x.id}" aria-label="Edit highlight">${ICON.more}</button></div>`; }
+    h+=`<div class="hlrow"><span class="bar" style="background:var(--hl${x.c})"></span><div class="grow" data-act="go" data-peek="1" data-i="${x.s}"><div class="t">${esc(textOf(x.s,Math.min(x.e,x.s+60)))}${x.e>x.s+60?'…':''}</div>${x.note?`<div class="nt">${esc(x.note)}</div>`:''}<div class="where">${esc(placeLabel(x.s))}</div></div><button class="icon-btn" type="button" data-act="edit" data-id="${x.id}" aria-label="Edit highlight">${ICON.more}</button></div>`; }
   return h + (q||withHead? '' : `<button class="btn block" type="button" data-act="copyall">Copy all highlights and notes</button>`);
 }
 function tocScopeOpts(q){
@@ -3825,13 +3865,18 @@ function refTarget(q){
   if(!hasVerses()) return null;
   const m=/^([1-3])?\s*([a-z]+)\.?\s*(?:(\d{1,3})(?:\s*[:. ]\s*(\d{1,3}))?)?$/.exec(q.toLowerCase().trim()); if(!m) return null;
   const nm=(m[1]||'')+(REF_ABBR[m[2]]||m[2]), ch=R.meta.chapters||[];
-  const books=ch.map((c,k)=>k).filter(k=>kidsOf(k).length>=1 && kidsOf(k).every(j=>!kidsOf(j).length));
+  const books=ch.map((c,k)=>k).filter(k=>isBookTitle(ch[k].t) || (kidsOf(k).length>=1 && kidsOf(k).every(j=>!kidsOf(j).length)));   /* a Bible's contents may list only the books */
   const key=k=>ch[k].t.toLowerCase().replace(/[^a-z0-9]/g,'');
   let k=books.find(k=>key(k)===nm) ?? books.find(k=>key(k).startsWith(nm));
   if(k==null && nm.replace(/^\d/,'').length>=2){ const re=new RegExp('^'+nm.split('').join('.*')); k=books.find(b=>re.test(key(b))); }
   if(k==null) return null;
   let t=ch[k].t, i=ch[k].i;
-  if(m[3]){ const kids=kidsOf(k), j=kids[+m[3]-1]; if(j==null) return null; t=ch[j].t; i=ch[j].i;
+  const chs=bookChapters(k);
+  if(m[3] && chs.length){   /* the same chapters and verses as the number grids; a one-chapter book takes "jude 5" as a verse */
+    let c=+m[3], v=m[4]&&+m[4]; if(chs.length===1 && !v && c>1){ v=c; c=1; }
+    const x=chs.findIndex(o=>o.c===c); if(x<0) return null; t=t.replace(/^Psalms$/,'Psalm')+' '+c; i=chs[x].i;
+    if(v){ const w=chapterVerses(k,x).find(o=>o.n===v); if(!w) return null; t+=':'+v; i=w.i; } }
+  else if(m[3]){ const kids=kidsOf(k), j=kids[+m[3]-1]; if(j==null) return null; t=ch[j].t; i=ch[j].i;
     if(m[4]){ const [a,b]=tocSpan(j), v=versesIn(a,b).find(v=>v.t===m[4]); if(!v) return null; t+=':'+m[4]; i=v.i; } }
   return {t, i};
 }
@@ -3853,7 +3898,7 @@ function openToc(tab, inPlace){
     pill:(b)=>{ const k=b.dataset.p; R.tocOn[k]=!R.tocOn[k]; LS.set('tocPills',R.tocOn); b.setAttribute('aria-pressed',R.tocOn[k]); $('#tocOut').innerHTML=tocList(); },
     unscope:()=>{ R.tocScope=null; openToc(); },
     tocx:(b)=>{ const k=+b.dataset.k; const was=R.tocOpen&&R.tocOpen.id===R.meta.id&&R.tocOpen.k===k; R.tocOpen={id:R.meta.id, k: was? -1 : k}; $('#tocOut').innerHTML=tocList(); setTimeout(()=>{ const o=$('#sheet .li.open'); o&&o.scrollIntoView({block:'start'}); },40); },
-    go:(b)=>{ closeSheet(); goTo(+b.dataset.i, true); },
+    go:(b)=>{ closeSheet(); goTo(+b.dataset.i, true, !!b.dataset.peek); },
     bk:(b)=>{ R.tocGrid={id:R.meta.id, k:+b.dataset.k}; gridShow(1); },
     gch:(b)=>{ R.tocGrid.x=+b.dataset.x; gridShow(1); },
     gback:()=>{ if(R.tocGrid.x!=null){ R.tocGrid.x=null; gridShow(-1); } else { const k=R.tocGrid.k; R.tocGrid=null; gridShow(-1); const r=$('#tocOut .li[data-k="'+k+'"]'); r&&r.scrollIntoView({block:'center'}); } },
@@ -3905,16 +3950,18 @@ function ttsStart(){
   if(R.mode==='speed') return;
   const nat=S.ttsEngine!=='system';
   if(!nat && !('speechSynthesis' in window)){ toast('Read aloud isn’t available on this device.'); return; }
-  stopActivity(); selClear(); TTS.mode=true; ttsPickMark(null); TTS.on=true; TTS.seq++; TTS.nat=nat; requestWake(); updateChrome(); asUI();
+  creditLastPage(); stopActivity(); selClear(); TTS.mode=true; ttsPickMark(null); TTS.on=true; TTS.seq++; TTS.nat=nat; requestWake(); updateChrome(); asUI();
   if(nat){ natStart(); return; }
   try{ speechSynthesis.cancel(); }catch(e){}
   ttsSpeakFrom(R.pos, TTS.seq);
 }
-function ttsStop(){ if(!TTS.on) return; TTS.on=false; TTS.seq++; if(TTS.nat) natClear(); try{ speechSynthesis.cancel(); }catch(e){} ttsMark(-1); releaseWake(); resetClock(); updateChrome(); }
+/* the sentence being spoken when reading aloud stops, skips or changes: count the part that was heard */
+function ttsPart(){ const f=TTS.part; TTS.part=null; if(f) f(); }
+function ttsStop(){ if(!TTS.on) return; ttsPart(); TTS.on=false; TTS.seq++; if(TTS.nat) natClear(); try{ speechSynthesis.cancel(); }catch(e){} ttsMark(-1); releaseWake(); resetClock(); updateChrome(); }
 /* start reading again from the current word (after a jump or a voice change) */
 function ttsRestart(){
   if(TTS.nat){ if(!natReady() && !abPartAt(R.pos)){ natClear(); natStart(); return; } TTS.seq++; natSpeakFrom(R.pos, TTS.seq); return; }
-  TTS.seq++; try{ speechSynthesis.cancel(); }catch(e){} ttsSpeakFrom(R.pos, TTS.seq);
+  ttsPart(); TTS.seq++; try{ speechSynthesis.cancel(); }catch(e){} ttsSpeakFrom(R.pos, TTS.seq);
 }
 function ttsSpeakFrom(i, seq){
   if(!TTS.on || seq!==TTS.seq) return;
@@ -3926,7 +3973,8 @@ function ttsSpeakFrom(i, seq){
   const v=TTS.voices.find(x=>x.voiceURI===S.ttsVoice); if(v){ u.voice=v; u.lang=v.lang; } else u.lang=document.documentElement.lang||'en';
   let lastMark=i;
   u.onboundary=(e)=>{ if(seq!==TTS.seq) return; if(e.name && e.name!=='word') return; const c=e.charIndex; let lo=0, hi=map.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(map[m]<=c) lo=m; else hi=m-1; } lastMark=i+lo; ttsMark(lastMark); };
-  u.onend=()=>{ if(seq===TTS.seq && TTS.on){ const ms=performance.now()-t0; recordStats(Math.max(500,ms), j-i); ttsLearn(j-i, ms); if(ch.pauseAfter) setTimeout(()=>{ if(seq===TTS.seq && TTS.on) ttsSpeakFrom(j, seq); }, ch.pauseAfter/(S.ttsRate||1)); else ttsSpeakFrom(j, seq); } };
+  TTS.part=()=>recordStats(performance.now()-t0, Math.max(0,lastMark-i));
+  u.onend=()=>{ if(seq===TTS.seq && TTS.on){ TTS.part=null; const ms=performance.now()-t0; recordStats(Math.max(500,ms), j-i); ttsLearn(j-i, ms); if(ch.pauseAfter) setTimeout(()=>{ if(seq===TTS.seq && TTS.on) ttsSpeakFrom(j, seq); }, ch.pauseAfter/(S.ttsRate||1)); else ttsSpeakFrom(j, seq); } };
   u.onerror=(e)=>{ if(seq!==TTS.seq) return; if(e.error==='interrupted'||e.error==='canceled') return; ttsStop(); toast('Read aloud stopped ('+(e.error||'error')+').'); };
   TTS.utt=u; ttsMark(i); speechSynthesis.speak(u);
 }
@@ -4043,6 +4091,7 @@ function quickFonts(key){
   if(key==='speedFont' && !pick.includes('same')) pick[pick.length-1]='same';
   return `<div class="fontrow" data-set="${key}" data-type="seg">${pick.map(k=>{ const f=k==='same'?{label:'Same',css:fontCSS()}:k==='original'?{label:'Book’s',css:`"${R.bookFamily}",Georgia,serif`}:FONTS[k]; return `<button type="button" data-v="${k}" aria-pressed="${(key==='speedFont'?S.speedFont:cur)===k}" style="font-family:${esc(f.css)}">${k==='opendyslexic'?'Dyslexic':f.label}</button>`; }).join('')}</div>`;
 }
+const chunk6=a=>{ const o=[]; for(let k=0;k<a.length;k+=6) o.push(a.slice(k,k+6)); return o; };   /* theme names sit under their own row of swatches */
 function panelHTML(){
   const m=S.mode;
   const themeKeys=['auto',...S.themes.map(t=>t.id)], thName=k=>k==='auto'?'Phone':esc((S.themes.find(t=>t.id===k)||{}).label||'');
@@ -4052,8 +4101,7 @@ function panelHTML(){
   let h=`<div class="panel-sec">${pSeg('mode',[['pages','Pages'],['scroll','Scroll'],['speed','Speed']])}</div>
   <div class="panel-sec aaquick">
     ${sizeRow}
-    <div class="themes" data-set="theme" data-type="seg">${themeKeys.map(k=>`<button type="button" data-v="${k}" aria-pressed="${S.theme===k}" style="${swatch(k)}" aria-label="${k==='auto'?'Match phone':thName(k)}">Aa</button>`).join('')}
-      <div class="lbl">${themeKeys.map(k=>`<span>${thName(k)}</span>`).join('')}</div></div>
+    <div class="themes" data-set="theme" data-type="seg">${chunk6(themeKeys).map(r=>r.map(k=>`<button type="button" data-v="${k}" aria-pressed="${S.theme===k}" style="${swatch(k)}" aria-label="${k==='auto'?'Match phone':thName(k)}">Aa</button>`).join('')+'<i></i>'.repeat(6-r.length)+r.map(k=>`<span class="lbl">${thName(k)}</span>`).join('')).join('')}</div>
     ${quickFonts(m==='speed'?'speedFont':'font')}
   </div>`;
   if(m!=='speed'){
@@ -4601,21 +4649,28 @@ function natFill(seq){
     TTS.kq.push(c);
   }
 }
-/* after a speed change, remake the sentences already prepared at the old speed (the one playing finishes as it is) */
+/* after a speed change, remake the sentences already prepared at the old speed (the sentence playing finishes as it is; the ones joined
+   after it in the same clip are cut off and remade) */
 function natRateChanged(){
   clearTimeout(NAT.rt);
   NAT.rt=setTimeout(()=>{
     if(!TTS.on || !TTS.nat) return;
     if(TTS.ab){ if(NAT.audio){ NAT.audio.preservesPitch=true; NAT.audio.defaultPlaybackRate=NAT.audio.playbackRate=natRate(); } return; }   /* saved audio: just play it faster */
     if(!TTS.kq) return;
-    const rate=natRate(); if(!TTS.kq.length) return;
-    const first=TTS.kq[0];
-    TTS.kq=[]; TTS.knext=first.i;
+    let at=TTS.kq.length? TTS.kq[0].i : null; const K=TTS.clip;
+    if(K && K.seq===TTS.seq && NAT.audio){
+      const t=NAT.audio.currentTime, L=K.segs.length; let q=0; while(q+1<L && K.segs[q+1].t0<=t) q++;
+      if(q+2<L && K.segs[q].t0+K.segs[q].sdur-t<1.2) q++;   /* nearly at its end: play one more, so the next has time to be made */
+      if(q+1<L){ K.cut=q; at=K.segs[q+1].c.i; }
+    }
+    if(at==null) return;
+    TTS.kq=[]; TTS.knext=at;
     for(const M of [PIP]) try{ M.w && M.w.postMessage({type:'cancel'}); }catch(e){}
     natFill(TTS.seq);
   },450);
 }
 function natClear(){
+  ttsPart(); TTS.clip=null;
   clearInterval(TTS.kt); TTS.kt=0;
   TTS.kq=[];
   for(const M of [PIP]) try{ M.w && M.w.postMessage({type:'cancel'}); }catch(e){}
@@ -4658,18 +4713,26 @@ async function natPlayNext(seq){
   while(TTS.kq.length && len<NAT_JOIN_S){ const n=TTS.kq[0]; if(!n.ready || abPartAt(n.i)) break; TTS.kq.shift(); parts.push(n); len+=n.sdur||0; }
   const rate=natRate(), pads=parts.map((p,q)=>(q<parts.length-1? natPauseFor(p) : natLivePause(p))/rate);
   const J=wavJoin(parts, pads), url=URL.createObjectURL(new Blob([J.buf],{type:'audio/wav'}));
-  const segs=J.segs.filter(g=>g.c.buf), i0=c.i, j1=parts[parts.length-1].j;
+  const segs=J.segs.filter(g=>g.c.buf), j1=parts[parts.length-1].j;
   natFill(seq);
   const a=natAudio(); a.src=url; a.defaultPlaybackRate=a.playbackRate=1; ttsMark(c.i); natMedia();
   clearInterval(TTS.kt);
+  /* K.cut: after a speed change, the last sentence of this clip that still plays (natRateChanged) */
+  const K=TTS.clip={seq, segs, cut:null}; let done=0;
+  const wordsOf=q=>(q+1<segs.length? segs[q+1].c.i : j1)-segs[q].c.i, endOf=q=>q+1<segs.length? segs[q+1].t0 : J.dur;
+  const count=upTo=>{ while(done<upTo){ const ms=(endOf(done)-segs[done].t0)*1000; recordStats(Math.max(500,ms), wordsOf(done)); ttsLearn(wordsOf(done), ms); done++; } };
+  const over=n=>{ clearInterval(TTS.kt); a.onended=null; TTS.part=null; TTS.clip=null; URL.revokeObjectURL(url); if(seq===TTS.seq && TTS.on){ count(n); natPlayNext(seq); } };
+  TTS.part=()=>{ const t=a.currentTime; let q=0; while(q+1<segs.length && segs[q+1].t0<=t) q++; count(q); recordStats((t-segs[q].t0)*1000, Math.max(0,TTS.cur-segs[q].c.i)); };
   TTS.kt=setInterval(()=>{
     if(seq!==TTS.seq){ clearInterval(TTS.kt); return; }
-    const t=a.currentTime; let g=segs[0]; for(const x of segs) if(x.t0<=t) g=x;
+    const t=a.currentTime; let q=0; while(q+1<segs.length && segs[q+1].t0<=t) q++;
+    if(K.cut!=null && (q>K.cut || t>=segs[K.cut].t0+segs[K.cut].sdur)){ try{ a.pause(); }catch(e){} over(K.cut+1); return; }
+    count(q); const g=segs[q];
     const f=g.sdur? Math.min(1,(t-g.t0)/g.sdur) : 0;   /* the pause after a sentence isn't speech */ const cum=g.c.cum; let k=0; while(k+1<cum.length && cum[k+1]<=f) k++;
     if(R.wf && (R.wf[g.c.i+k]&F_N)) return;
     if(g.c.i+k!==TTS.cur) ttsMark(g.c.i+k);
   },100);
-  a.onended=()=>{ clearInterval(TTS.kt); URL.revokeObjectURL(url); if(seq===TTS.seq && TTS.on){ const ms=J.dur*1000; recordStats(Math.max(300,ms), j1-i0); ttsLearn(j1-i0, ms); natPlayNext(seq); } };
+  a.onended=()=>over(segs.length);
   try{ await a.play(); }catch(e){ if(seq===TTS.seq){ ttsStop(); toast('Couldn’t play the voice. Tap the speaker to try again.'); } }
 }
 async function natStart(){
@@ -4862,6 +4925,7 @@ async function abPlayPart(p, i, seq){
     a.play().catch(()=>{ if(seq===TTS.seq && TTS.on){ ttsStop(); toast('Couldn’t play the audio. Tap play to try again.'); } }); };
   if(t0>0 && a.readyState<1) a.addEventListener('loadedmetadata', go, {once:true}); else go();
   clearInterval(TTS.kt);
+  TTS.part=()=>{ const g=p.segs[s], ms=(a.currentTime-g[2])*1000/natRate(); if(ms>0) recordStats(ms, Math.max(0,Math.min(TTS.cur,g[1])-g[0])); };
   TTS.kt=setInterval(()=>{
     if(seq!==TTS.seq){ clearInterval(TTS.kt); return; }
     const ct=a.currentTime;
@@ -4873,7 +4937,7 @@ async function abPlayPart(p, i, seq){
     if(w!==TTS.cur) ttsMark(w);
   },150);
   a.onended=()=>{
-    clearInterval(TTS.kt);
+    clearInterval(TTS.kt); TTS.part=null;
     if(seq!==TTS.seq || !TTS.on) return;
     const g=p.segs[p.segs.length-1]; recordStats(Math.max(300,(p.dur-g[2])*1000/natRate()), g[1]-g[0]);
     if(p.j>=R.n){ ttsStop(); toast('Finished reading aloud'); return; }
@@ -4979,11 +5043,35 @@ async function shareFiles(fs){
 }
 
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.17.2';
+const APP_VERSION='2026.12.30.1';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.30.1', d:'Dec 30, 2026',
+    items:[
+      { k:'change', h:'A quick look keeps your place', snip:'peek',
+        t:'Open an old highlight, a library search result or a Bible reference, and your place in that book stays where it was. It moves once you read on about two pages from there.' },
+      { k:'change', h:'Type a verse in the ESV',
+        t:'Type “jn 3:16” or “jude 5” in the Contents search to go straight there, also when the contents list only the books.' },
+      { k:'change', h:'Finished stays finished',
+        t:'Opening a finished book no longer takes its finished mark off, and marks lost that way are back. Start over still clears it.' },
+      { k:'new', h:'Undo a removed highlight',
+        t:'Remove a highlight by mistake and Undo brings it back, with its note.' },
+      { k:'new', h:'Already in your library',
+        t:'Add a book you already have, and eReader offers to open that one instead.' }
+    ],
+    fixes:['Highlights and bookmarks stay on the right words after a book is downloaded again.',
+      'Saved data from an archived book no longer lands on a different book, and bookmarks keep their colour and character in the archive.',
+      'Notes save while you type; a half-written review or pasted text is kept if you close the panel.',
+      'Time on a page counts when you switch apps, jump or turn back, and pausing read aloud counts what you heard.',
+      'Reading time and percentages round down, so the goal and 100% show only when you’re there.',
+      'A Bible’s progress ends at Revelation, not at the tables and concordance behind it.',
+      'A new read-aloud speed starts with the next sentence or the one after.',
+      'A book deleted while it downloads stays deleted; waiting books say so, and a tap moves one up.',
+      'An update that doesn’t load completely no longer breaks reading offline.',
+      'Erase everything also deletes voices and saved audio.',
+      'Theme names sit under their own colours, and the bar for selected text fits small phones.'] },
   { v:'2026.12.17.2', d:'Dec 17, 2026',
     items:[
       { k:'change', h:'Smoother reading aloud', snip:'natjoin',
@@ -5038,6 +5126,13 @@ const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  peek:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card">
+      <div class="sn-row sn-hit" style="position:relative"><span class="sn-dot"></span><div class="sn-line w80" style="flex:1"></div><i class="sn-tap"></i></div>
+      <div class="sn-row"><b>Your place</b><span class="sn-mono">61%</span></div>
+      <div class="sn-line" style="position:relative;margin:0"><span style="position:absolute;inset:0 39% 0 0;border-radius:3px;background:var(--accent)"></span></div>
+    </div>
+  </div>`,
   natjoin:()=>`<div class="snip" style="--snt:4s">
     <div class="sn-card"><div class="sn-row"><b>${ICON.speaker}</b><span></span></div>
       <div class="sn-wave"><i style="flex:5"></i><i style="flex:3"></i><i style="flex:6"></i><i style="flex:4"></i><span class="sn-head"></span></div>
@@ -5277,7 +5372,7 @@ async function searchAllBooks(q){
     <p class="note" style="margin-top:0">${total?`“${esc(q)}” appears ${total.toLocaleString()} time${total===1?'':'s'} in ${res.length} book${res.length===1?'':'s'}.`:`“${esc(q)}” doesn’t appear in any downloaded book.`}</p>
     ${res.map(r=>`<div class="nbook"><div class="nbook-h"><b>${esc(r.d.title)}</b><span class="small">${r.n.toLocaleString()} match${r.n===1?'':'es'}</span></div>${r.hits.map(i=>`<button class="hlrow ftrow" type="button" data-act="go" data-id="${r.d.id}" data-i="${i}"><span class="bar" style="background:var(--accent)"></span><div class="grow"><div class="t">${mark(snipOf(r.x,i))}</div><div class="where">${esc(chapterName(r.d,i))}${chapterName(r.d,i)?' · ':''}${pctOf(r.d,i)}%</div></div></button>`).join('')}${r.n>r.hits.length?`<p class="note" style="margin:4px 0 0">Showing the first ${r.hits.length} of ${r.n.toLocaleString()}. Open the book and use its search for the rest.</p>`:''}</div>`).join('')}
     ${skipped?`<p class="note">Not searched: ${skipped} book${skipped===1?'':'s'} on your shelf that ${skipped===1?'hasn’t':'haven’t'} been downloaded yet.</p>`:''}`, {
-    go:async(b)=>{ closeSheet(); const id=b.dataset.id, i=+b.dataset.i; if(await openDoc(id)!==false){ R.returnTo='library'; goTo(i,true); } }
+    go:async(b)=>{ closeSheet(); const id=b.dataset.id, i=+b.dataset.i; if(await openDoc(id)!==false){ R.returnTo='library'; goTo(i,true,true); } }
   });
 }
 
@@ -5462,8 +5557,8 @@ function todayMs(){ const st=LS.get('stats',{}); return (st[dayKey()]||{}).ms||0
 function dayGoalMins(k,st){ if(k===dayKey()) return S.goalMins||0; const g=st&&st[k]&&st[k].goal; return g>=0&&g!=null? g : (S.goalLegacy||0); }
 function setGoalMins(v){ v=Math.max(0,Math.min(1440,Math.round(+v)||0)); S.goalMins=v; const st=LS.get('stats',{}), k=dayKey(); if(st[k]){ st[k].goal=v; LS.set('stats',st); } saveSettings(); }
 function updateToday(){ try{ goalRing(); }catch(e){} }
-function recordStats(ms, words){
-  if(words<1||ms<500) return; const st=LS.get('stats',{}); const k=dayKey(); const d=st[k]||{ms:0,words:0};
+function recordStats(ms, words, any){   /* words 0: time on a page that isn't turned yet; any: count the words even if the time is short */
+  if(!(any? words>0 : ms>=500)) return; const st=LS.get('stats',{}); const k=dayKey(); const d=st[k]||{ms:0,words:0};
   const before=d.ms; d.ms+=ms; d.words+=words; d.goal=S.goalMins||0; st[k]=d; LS.set('stats',st);
   const goal=(S.goalMins||0)*60000;
   if(goal && before<goal && d.ms>=goal){ toast('You’ve reached your reading goal of '+S.goalMins+' minute'+(S.goalMins===1?'':'s')+'.', null, 7000); try{ Drop.celebrate(); }catch(e){} }
@@ -5478,10 +5573,10 @@ function renderStats(again){
   let streak=0; const d=new Date(); if(!met(dayKey(d))) d.setDate(d.getDate()-1);
   while(met(dayKey(d))){ streak++; d.setDate(d.getDate()-1); }
   const avg=tms>0?Math.round(tw/(tms/60000)):0; const fin=LIB.filter(x=>x.finished).length;
-  const week=[]; for(let q=6;q>=0;q--){ const x=new Date(); x.setDate(x.getDate()-q); const k=dayKey(x); week.push({k, lbl:x.toLocaleDateString(undefined,{weekday:'short'}).slice(0,2), m:Math.round((st[k]?.ms||0)/60000), met:!!dayGoalMins(k,st)&&(st[k]?.ms||0)>=dayGoalMins(k,st)*60000}); }
+  const week=[]; for(let q=6;q>=0;q--){ const x=new Date(); x.setDate(x.getDate()-q); const k=dayKey(x); week.push({k, lbl:x.toLocaleDateString(undefined,{weekday:'short'}).slice(0,2), m:Math.floor((st[k]?.ms||0)/60000), met:!!dayGoalMins(k,st)&&(st[k]?.ms||0)>=dayGoalMins(k,st)*60000}); }
   const max=Math.max(1, S.goalMins||0, ...week.map(w=>w.m));
-  const todayMin=Math.round(today.ms/60000);
-  const pct=goal?Math.min(100,Math.round(100*today.ms/goal)):0;
+  const todayMin=Math.floor(today.ms/60000);   /* rounded down, so the goal never looks met before it is */
+  const pct=goal?Math.min(100,Math.floor(100*today.ms/goal)):0;
   $('#statsBody').innerHTML=`
     <div class="chart">
       <div class="topbar" style="padding:0"><h2>Daily reading goal</h2><span class="val" style="font-family:var(--f-mono);color:var(--accent)">${S.goalMins?S.goalMins+' min':'Off'}</span></div>
@@ -5688,19 +5783,21 @@ function closeSettingsCat(){
 }
 
 /* downloads one at a time, in the background; a failure doesn't stop the rest */
-const DLQ={ids:new Set(), chain:Promise.resolve()};
+const DLQ={ids:new Set(), q:[], ctl:new Map(), run:null};   /* ids: waiting or downloading; q: waiting, next first; ctl: stops a download */
 function downloadQueue(metas){
-  for(const m of metas){
-    if(!m.pending || DLQ.ids.has(m.id)) continue;
-    DLQ.ids.add(m.id);
-    DLQ.chain=DLQ.chain.then(async()=>{
+  for(const m of metas){ if(!m.pending || DLQ.ids.has(m.id)) continue; DLQ.ids.add(m.id); DLQ.q.push(m); }
+  renderLibrary();
+  return DLQ.run || (DLQ.run=(async()=>{
+    while(DLQ.q.length){ const m=DLQ.q.shift(); if(!LIB.includes(m) || !m.pending){ if(!LIB.some(x=>x.id===m.id && x!==m)) DLQ.ids.delete(m.id); continue; }
       m.dl=1; renderLibrary(); sugRefresh();
       try{ await fetchShelfBook(m); }catch(e){}
-      delete m.dl; DLQ.ids.delete(m.id); renderLibrary(); sugRefresh();
-    });
-  }
-  return DLQ.chain;
+      delete m.dl; if(LIB.includes(m)) DLQ.ids.delete(m.id); renderLibrary(); sugRefresh(); }
+    DLQ.run=null;
+  })());
 }
+/* tapping a book that's waiting makes it the next one */
+function dlFront(id){ const k=DLQ.q.findIndex(m=>m.id===id); if(k<0) return; DLQ.q.unshift(...DLQ.q.splice(k,1)); renderLibrary(); }
+function dlDrop(id){ DLQ.q=DLQ.q.filter(m=>m.id!==id); DLQ.ids.delete(id); const c=DLQ.ctl.get(id); if(c){ c.abort(); DLQ.ctl.delete(id); const t=$('#toast'); if(/^(Downloading|Trying another way)/.test($('#toastMsg').textContent)) t.hidden=true; } }
 const SHELF_GROUPS=()=>{ const g=[]; for(const b of SHELF){ const t=b.tags[0]; let x=g.find(y=>y[0]===t); if(!x) g.push(x=[t,[]]); x[1].push(b); } return g; };
 function sugHTML(){
   return SHELF_GROUPS().map(([t,bs])=>`<div class="set"><div class="hd"><b>${esc(t)}</b></div>${bs.map(b=>{
@@ -5867,14 +5964,14 @@ const byName=(a,b)=>a.localeCompare(b, undefined, {sensitivity:'base', numeric:t
 function allTags(){ const m=new Map(); for(const d of LIB) for(const t of tagsOf(d)){ const k=t.toLowerCase(); if(!m.has(k)) m.set(k,t); } return [...m.values()].sort(byName); }
 function allOf(key){ const m=new Map(); for(const d of LIB){ const v=(d[key]||'').trim(); if(v && !m.has(v.toLowerCase())) m.set(v.toLowerCase(), v); } return [...m.values()].sort(byName); }
 function docCard(d){
-  const pct=d.finished?100:Math.round(100*d.pos/Math.max(1,d.count-1));
-  const left=fmtMins((d.count-d.pos)/(S.measuredWpm||230));
+  const pct=pctRead(d);
+  const left=fmtMins((docEnd(d)-d.pos)/(S.measuredWpm||230));
   const tg=tagsOf(d); const sz=d.pending&&SHELF_SIZE[d.id];
   return `<div class="doc" data-open="${d.id}" role="button" tabindex="0" style="--p:${d.pending?0:pct}%">
       <div class="t"><span class="tag">${KIND[d.kind]||'Text'}</span>${esc(d.title)}</div>
       <button class="icon-btn more" type="button" data-more="${d.id}" aria-label="Edit or organize ${esc(d.title)}">${ICON.more}</button>
       ${d.author?`<div class="a">${esc(d.author)}</div>`:''}
-      <div class="m">${d.pending? (d.dl?'Downloading…':'Free book · tap to download'+(sz?' ('+sz+')':'')) : d.count.toLocaleString()+' words · '+(d.finished?'Finished':pct+'% · '+left+' left')}</div>
+      <div class="m">${d.pending? (d.dl?'Downloading…':DLQ.ids.has(d.id)?(DLQ.q[0]&&DLQ.q[0].id===d.id?'Next to download':'Waiting to download · tap to move it up'):'Free book · tap to download'+(sz?' ('+sz+')':'')) : d.count.toLocaleString()+' words · '+(d.finished?'Finished':pct+'%'+(pct<100?' · '+left+' left':''))}</div>
       ${tg.length?`<div class="tg">${tg.map(t=>`<span>${esc(t)}</span>`).join('')}</div>`:''}</div>`;
 }
 /* "Jane Austen" sorts under Austen */
@@ -5998,7 +6095,7 @@ $('#v-library').addEventListener('click',e=>{
 });
 $('#libFind').addEventListener('input',e=>{ LIBV.q=e.target.value; renderLibrary(); });
 $('#addBtn').innerHTML=ICON.plus+'Add to library';
-$('#addBtn').onclick=()=>openSheet('Add to library', `
+$('#addBtn').onclick=()=>{ ARCH_RESTORE=null; openSheet('Add to library', `
   <button class="addopt" type="button" data-act="file">${ICON.file}<span><b>Open a file</b><small>EPUB, PDF, TXT, Markdown or HTML</small></span></button>
   <button class="addopt" type="button" data-act="link">${ICON.link}<span><b>Paste a link</b><small>Loads the article from a web page</small></span></button>
   <button class="addopt" type="button" data-act="paste">${ICON.paste}<span><b>Paste text</b><small>Copied text, or anything you type</small></span></button>
@@ -6007,7 +6104,7 @@ $('#addBtn').onclick=()=>openSheet('Add to library', `
   file:()=>{ closeSheet(); $('#fileIn').value=''; $('#fileIn').click(); },
   link:()=>{ closeSheet(); openLink(); },
   paste:()=>{ closeSheet(); openPaste(false); }
-});
+}); };
 
 function docOptions(id, keep){
   const d=LIB.find(x=>x.id===id); if(!d) return;
@@ -6065,9 +6162,9 @@ function filterTagChips(v){ const q=(v||'').trim().toLowerCase();
 /* a book at 98% or more that isn't marked finished: ask once, then stay quiet until more of it is read */
 function nearFinishCheck(){
   if($('#v-library').hidden || !$('#sheet').hidden || (R.meta&&R.mode)) return;
-  const d=LIB.filter(m=>!m.pending && !m.finished && m.kind!=='sample' && (m.count||0)>1 && (m.pos||0)/(m.count-1)>=0.98 && !((m.nearAsked||-1)>=(m.pos||0))).sort((a,b)=>(b.lastRead||0)-(a.lastRead||0))[0];
+  const d=LIB.filter(m=>!m.pending && !m.finished && m.kind!=='sample' && (m.count||0)>1 && (m.pos||0)/Math.max(1,docEnd(m)-1)>=0.98 && !((m.nearAsked||-1)>=(m.pos||0))).sort((a,b)=>(b.lastRead||0)-(a.lastRead||0))[0];
   if(!d) return;
-  openSheet('Have you finished this book?', `<p class="note" style="margin-top:0">You’re ${Math.floor(100*(d.pos||0)/(d.count-1))}% of the way through “${esc(d.title)}”. Have you finished it?</p><div class="row"><button class="btn" type="button" data-act="no">Not yet</button><button class="btn primary" type="button" data-act="yes">Yes, I finished</button></div>`, {
+  openSheet('Have you finished this book?', `<p class="note" style="margin-top:0">You’re ${pctRead(d)}% of the way through “${esc(d.title)}”. Have you finished it?</p><div class="row"><button class="btn" type="button" data-act="no">Not yet</button><button class="btn primary" type="button" data-act="yes">Yes, I finished</button></div>`, {
     yes:()=>{ d.finished=true; d.finishedAt=Date.now(); d.keepFinished=false; touch(d); renderLibrary(); finishPrompt(d.id); },
     no:()=>openSheet('Finish it now?', `<p class="note" style="margin-top:0">Do you want to finish “${esc(d.title)}” now?</p><div class="row"><button class="btn" type="button" data-act="later">No</button><button class="btn primary" type="button" data-act="now">Yes, open it</button></div>`, {
       now:()=>{ closeSheet(); openDoc(d.id); },
@@ -6088,6 +6185,7 @@ async function leaveCard(id){
   await new Promise(r=>setTimeout(r,270));
 }
 async function removeBook(id){
+  dlDrop(id);
   if(R.meta&&R.meta.id===id){ if(R.mode) closeReader(true); R.meta=null; }
   try{ localStorage.removeItem('rf.pos.'+id); }catch(e){}
   await Store.del('meta',id).catch(()=>{}); await Store.del('texts',id).catch(()=>{}); abDelete(id).catch(()=>{}); LIB=LIB.filter(x=>x.id!==id); BK.cache.delete(id);
@@ -6243,18 +6341,19 @@ function migrateTags(){
 /* ---------- archive ---------- */
 const ARCH={ list:()=>{ if(!ARCH._l) ARCH._l=LS.get('archive',[]); return ARCH._l; }, save:()=>LS.set('archive',ARCH.list()), _l:null };
 let ARCH_RESTORE=null;
-const pctRead=d=>d.finished?100:Math.floor(100*(d.pos||0)/Math.max(1,(d.count||1)-1));
+const pctRead=d=>d.finished?100:pctAt(d,d.pos||0);
 function archiveFlow(id){
   const d=LIB.find(x=>x.id===id); if(!d) return;
   if(!d.finished) openSheet('Did you finish it?', `<p class="note">You’re ${pctRead(d)}% of the way through “${esc(d.title)}”. Did you finish reading it?</p><div class="row"><button class="btn" type="button" data-act="no">No, I didn’t finish</button><button class="btn primary" type="button" data-act="yes">Yes, I finished</button></div>`, { yes:()=>archiveSheet(id,true), no:()=>archiveSheet(id,false) });
   else archiveSheet(id,true);
 }
+const ARC_DRAFT=new Map();   /* a rating and review not archived yet, kept until the app closes */
 function archiveSheet(id, finished, st){
   const d=LIB.find(x=>x.id===id); if(!d) return;
   const hl=d.highlights||[], notes=hl.filter(h=>h.note).length, bm=(d.bookmarks||[]).length;
-  st=st||{keep:{progress:true, bookmarks:true, highlights:true, notes:true}, rating:0, review:''};
+  st=st||(finished&&ARC_DRAFT.get(id))||{keep:{progress:true, bookmarks:true, highlights:true, notes:true}, rating:0, review:''};
   const opt=[['progress','Reading progress',finished?'':pctRead(d)+'%'],['bookmarks','Bookmarks',bm],['highlights','Highlights',hl.length],['notes','Notes',notes]].filter(([k,,n])=>k==='progress'||n);
-  const grab=()=>{ const r=$('#arcReview'); if(r) st.review=r.value; };
+  const grab=()=>{ const r=$('#arcReview'); if(r) st.review=r.value; if(finished) ARC_DRAFT.set(id,st); };
   openSheet(finished?'Archive a finished book':'Archive as Did Not Finish', `
     <p class="note" style="margin-top:0">“${esc(d.title)}” leaves your library and the book itself is deleted. ${finished?'It’s recorded as finished today.':'It’s recorded as <b>Did Not Finish</b>.'} You can add it back from Settings.</p>
     <div class="small" style="color:var(--muted)">Keep with the archive</div>
@@ -6265,10 +6364,12 @@ function archiveSheet(id, finished, st){
     <div class="row" style="margin-top:14px"><button class="btn" type="button" data-act="cancel">Cancel</button><button class="btn primary" type="button" data-act="go">${ICON.archive} Archive</button></div>`, {
     kp:(b)=>{ grab(); st.keep[b.dataset.k]=!st.keep[b.dataset.k]; archiveSheet(id,finished,st); },
     star:(b)=>{ grab(); const v=+b.dataset.v; st.rating= st.rating===v?0:v; archiveSheet(id,finished,st); },
-    cancel:()=>closeSheet(),
-    go:async()=>{ grab(); closeSheet(); await archiveBook(d, finished, st); }
+    cancel:()=>{ grab(); closeSheet(); }, __gone:grab,
+    go:async()=>{ grab(); ARC_DRAFT.delete(id); closeSheet(); await archiveBook(d, finished, st); }
   });
 }
+/* a bookmark's colour, character and order */
+const bmLook=b=>({...(b.c?{c:b.c}:{}), ...(b.ch?{ch:b.ch}:{}), ...(b.o!=null?{o:b.o}:{})});
 async function archiveBook(d, finished, st){
   await bookSnips(d).catch(()=>{});
   const t=d.pending?null:((R.meta&&R.meta.id===d.id&&R.text)||await Store.get('texts',d.id).catch(()=>null)||fetchText(d));
@@ -6278,7 +6379,7 @@ async function archiveBook(d, finished, st){
     status:finished?'finished':'dnf', finishedAt:finished?(d.finishedAt||Date.now()):null, archivedAt:Date.now(),
     rating:finished?(st.rating||0):0, review:finished?(st.review||'').trim():'',
     kept:{ dashSplit: !!d.dashSplit, rangeJoin: !!d.rangeJoin, progress: k.progress? {pos:finished?Math.max(0,(d.count||1)-1):(d.pos||0), pct:pctRead(d)} : null,
-      bookmarks: k.bookmarks? (d.bookmarks||[]).map(b=>({i:b.i, name:b.name||'', at:b.at, q:snip(d,b.i,b.i+11)})) : [],
+      bookmarks: k.bookmarks? (d.bookmarks||[]).map(b=>({i:b.i, name:b.name||'', at:b.at, ...bmLook(b), q:snip(d,b.i,b.i+11)})) : [],
       highlights: (d.highlights||[]).filter(h=>k.highlights || (k.notes && h.note)).map(h=>({s:h.s, e:h.e, c:h.c, at:h.at, note:k.notes?(h.note||''):'', q:full(h.s,h.e), noteOnly:!k.highlights})) } };
   ARCH.list().unshift(rec); ARCH.save();
   await removeBook(d.id); await leaveCard(d.id); renderLibrary(); if(!$('#v-settings').hidden) renderSettings();
@@ -6316,7 +6417,7 @@ function openArchived(k, confirmDel){
 function applyKept(m, a){
   const kp=a.kept||{};
   if(kp.progress){ m.pos=a.status==='finished'?0:kp.progress.pos; m.lastRead=a.status==='finished'?0:Date.now(); LS.set('pos.'+m.id,{pos:m.pos,t:m.lastRead,fin:false}); }
-  m.bookmarks=(kp.bookmarks||[]).map(b=>({i:b.i, name:b.name, at:b.at}));
+  m.bookmarks=(kp.bookmarks||[]).map(b=>({i:b.i, name:b.name, at:b.at, ...bmLook(b)}));
   if(kp.dashSplit) m.dashSplit=1;
   if(kp.rangeJoin) m.rangeJoin=1;   /* saved word numbers already use the split-dash words */
   m.highlights=(kp.highlights||[]).map(h=>({s:h.s, e:h.e, c:h.c||1, at:h.at, ...(h.note?{note:h.note}:{})}));
@@ -6335,21 +6436,33 @@ async function restoreArchived(k){
     m.added=Date.now(); m.title=a.title; LIB.push(m); applyKept(m,a); take();
     closeSheet(); renderLibrary(); renderSettings(); toast('“'+a.title+'” is back in your library'); return;
   }
-  ARCH_RESTORE=a.id;
+  const arm=()=>{ closeSheet(); ARCH_RESTORE=a.id; };   /* only once a way to add it is picked; closing a sheet, cancelling the file or Add to library forgets it */
   openSheet('Add “'+a.title+'” back', `<p class="note" style="margin-top:0">Open or paste the same book again. Your ${[a.kept.progress?'place':'',(a.kept.highlights||[]).length?'highlights and notes':'',(a.kept.bookmarks||[]).length?'bookmarks':''].filter(Boolean).join(', ')||'tags'} will be added to it.</p>
     <button class="addopt" type="button" data-act="file">${ICON.file}<span><b>Open the file</b><small>EPUB, PDF, TXT, Markdown or HTML</small></span></button>
     <button class="addopt" type="button" data-act="link">${ICON.link}<span><b>Paste the link</b><small>${a.source&&/^https?:/.test(a.source)?esc(a.source.slice(0,60)):'The web page it came from'}</small></span></button>
     <button class="addopt" type="button" data-act="paste">${ICON.paste}<span><b>Paste the text</b><small>The same text you added before</small></span></button>`, {
-    file:()=>{ closeSheet(); $('#fileIn').value=''; $('#fileIn').click(); },
-    link:()=>{ closeSheet(); openLink(); setTimeout(()=>{ const i=$('#linkUrl')||$('#sheet input'); if(i&&a.source&&/^https?:/.test(a.source)) i.value=a.source; },80); },
-    paste:()=>{ closeSheet(); openPaste(false); }
+    file:()=>{ arm(); $('#fileIn').value=''; $('#fileIn').click(); },
+    link:()=>{ arm(); openLink(); setTimeout(()=>{ const i=$('#linkUrl')||$('#sheet input'); if(i&&a.source&&/^https?:/.test(a.source)) i.value=a.source; },80); },
+    paste:()=>{ arm(); openPaste(false); }
   });
 }
+$('#fileIn').addEventListener('cancel',()=>{ ARCH_RESTORE=null; });
 /* the next book added after "Add back" picks up the archived data */
 const addDocPlain=addDoc;
+const titleKey=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+/* one question, two answers; closing the sheet is the second answer */
+const askSheet=(title,body,yes,no)=>new Promise(r=>openSheet(title, `<p class="note" style="margin-top:0">${body}</p><button class="btn primary block" type="button" data-act="yes">${yes}</button><button class="btn block" type="button" data-act="no">${no}</button>`,
+  {yes:()=>{ closeSheet(); r(true); }, no:()=>{ closeSheet(); r(false); }, __gone:()=>r(null)}));
 addDoc=async function(d){
+  const have=LIB.find(m=>m.kind!=='sample' && !m.pending && titleKey(m.title)===titleKey(d.title) && titleKey(d.title) && Math.abs((m.count||0)-d.words.length)<=0.02*d.words.length+5);
+  let from=ARCH_RESTORE; ARCH_RESTORE=null;
+  if(have){ $('#toast').hidden=true;
+    if(await askSheet('Already in your library', `“${esc(have.title)}” is already in your library, with your place and notes. A second copy starts without them.`, 'Open the one I have', 'Add a second copy')!==false){ setTimeout(()=>openDoc(have.id),60); throw new Error('“'+have.title+'” is already in your library'); } }
+  if(from){ const a=ARCH.list().find(x=>x.id===from), x=a&&titleKey(a.title), y=titleKey(d.title);
+    if(a && !(x && y && (x===y || (Math.min(x.length,y.length)>=8 && (x.includes(y)||y.includes(x)))))){ $('#toast').hidden=true;
+      if(!await askSheet('Is this the same book?', `You were adding back “${esc(a.title)}”. This one is called “${esc(d.title||'Untitled')}”.`, 'Yes, add my saved data', 'No, it’s a different book')) from=null; } }
   const m=await addDocPlain(d);
-  if(ARCH_RESTORE){ const i=ARCH.list().findIndex(x=>x.id===ARCH_RESTORE); ARCH_RESTORE=null; if(i>=0){ const a=ARCH.list()[i]; applyKept(m,a); ARCH.list().splice(i,1); ARCH.save(); renderLibrary(); setTimeout(()=>toast('Your saved data was added to “'+m.title+'”'),3300); } }
+  if(from){ const i=ARCH.list().findIndex(x=>x.id===from); if(i>=0){ const a=ARCH.list()[i]; applyKept(m,a); ARCH.list().splice(i,1); ARCH.save(); renderLibrary(); setTimeout(()=>toast('Your saved data was added to “'+m.title+'”'),3300); } }
   return m;
 };
 
@@ -6359,9 +6472,11 @@ function finishPrompt(id, step){
   openSheet('You finished it!', `
     <p class="note" style="margin-top:0">You reached the end of “${esc(d.title)}”. What would you like to do with it?</p>
     <button class="btn block" type="button" data-act="keep">Keep it in my library</button>
+    <button class="btn block" type="button" data-act="not">I haven’t finished it</button>
     <button class="btn block" type="button" data-act="arch">${ICON.archive} Archive it</button>
     <div id="finDel">${step==='del'?`<p class="note">Delete “${esc(d.title)}” and all its highlights, notes and bookmarks? This can’t be undone.</p><div class="row"><button class="btn" type="button" data-act="back">Go back</button><button class="btn primary" style="background:var(--danger);border-color:var(--danger)" type="button" data-act="del">Delete</button></div>`:`<button class="btn block danger" type="button" data-act="ask">${ICON.trash} Delete it</button>`}</div>`, {
     keep:()=>{ d.keepFinished=true; touch(d); closeSheet(); },
+    not:()=>{ d.finished=false; d.finishedAt=null; d.nearAsked=d.pos||0; LS.set('pos.'+d.id,{pos:d.pos||0, t:Date.now(), fin:false}); d.lastRead=Date.now(); touch(d); renderLibrary(); closeSheet(); },
     arch:()=>archiveSheet(id,true),
     ask:()=>{ finishPrompt(id,'del'); revealEnd('#finDel'); }, back:()=>finishPrompt(id),
     del:async()=>{ closeSheet(); await removeBook(id); await leaveCard(id); renderLibrary(); toast('Deleted'); }
@@ -6389,7 +6504,7 @@ async function restoreTutorial(open){
 
 /* ---------- erase everything ---------- */
 function eraseAllSheet(){
-  openSheet('Erase everything?', `<p class="note" style="margin-top:0">This deletes every book, highlight, note, bookmark, saved word, archived book, reading log and setting in eReader on this device. It can’t be undone.</p><p class="note">If you might want any of it later, save a backup first.</p>
+  openSheet('Erase everything?', `<p class="note" style="margin-top:0">This deletes every book, highlight, note, bookmark, saved word, archived book, reading log, downloaded voice, saved audio and setting in eReader on this device. It can’t be undone.</p><p class="note">If you might want any of it later, save a backup first.</p>
     <button class="btn block" type="button" data-act="bk">Save a backup first</button>
     <button class="btn primary block" style="background:var(--danger);border-color:var(--danger)" type="button" data-act="go">Erase everything</button>`, {
     bk:()=>{ closeSheet(); backup(); },
@@ -6399,6 +6514,10 @@ function eraseAllSheet(){
 async function eraseAll(){
   closeSheet(); progress('Erasing…', null);
   try{ if(R.meta&&R.mode) closeReader(true); }catch(e){}
+  /* downloaded voices and saved audio live in the phone's private file storage; stop what writes there first */
+  for(const m of LIB) dlDrop(m.id);
+  try{ abPause(); }catch(e){} for(const W of [AB,PIP]) try{ W.w&&W.w.terminate(); W.w=null; }catch(e){}
+  try{ const root=await navigator.storage.getDirectory(); for(const n of ['audiobooks','piper']) for(let k=0;k<4;k++){ try{ await root.removeEntry(n,{recursive:true}); break; }catch(e){ if(e&&e.name==='NotFoundError') break; await sleep(250); } } }catch(e){}
   try{ Store.db&&Store.db.close(); }catch(e){} Store.db=null;
   const drop=name=>new Promise(r=>{ try{ const q=indexedDB.deleteDatabase(name); q.onsuccess=q.onerror=q.onblocked=()=>r(); }catch(e){ r(); } setTimeout(r,3000); });
   await drop('readfast'); await drop('tooz-kv');
@@ -6450,10 +6569,9 @@ async function seedShelf(){
 }
 const gutenbergUrl=id=>`https://www.gutenberg.org/cache/epub/${id}/pg${id}-images-3.epub`;
 /* the app's own copy first; Gutenberg directly, then through the reader services (some phones' browsers are blocked from downloading it directly) */
-async function downloadEpub(src, label, P){
+async function downloadEpub(src, label, P, ctl=new AbortController()){
   const urls = src.startsWith('gutenberg:') ? (u=>[u, ...linkServices().map(f=>f(u))])(gutenbergUrl(src.slice(10))) : [src];
-  const ctl=new AbortController();
-  for(let k=0;k<urls.length;k++){
+  for(let k=0;k<urls.length && !ctl.signal.aborted;k++){
     try{
       P(k? 'Trying another way to download “'+label+'”…' : 'Downloading “'+label+'”…', 5);
       const {res,buf}=await fetchTimed(urls[k], ctl.signal, 25000, (g,t)=>P('Downloading “'+label+'”… '+fmtSize(g)+(t?' of '+fmtSize(t):''), t? 5+60*g/t : null));
@@ -6463,15 +6581,25 @@ async function downloadEpub(src, label, P){
   return null;
 }
 async function fetchShelfBook(meta){
-  const P=(m,p)=>progress(m,p);
-  const buf=await downloadEpub(meta.pending.src, meta.title, P);
+  /* deleted from the library while it downloads: stop, and keep nothing */
+  const ctl=new AbortController(), gone=()=>ctl.signal.aborted || !LIB.includes(meta);
+  const P=(m,p)=>{ if(!gone()) progress(m,p); };
+  DLQ.ctl.set(meta.id,ctl); let buf; try{ buf=await downloadEpub(meta.pending.src, meta.title, P, ctl); } finally{ if(DLQ.ctl.get(meta.id)===ctl) DLQ.ctl.delete(meta.id); }
+  if(gone()) return false;
   if(!buf){ toast('Couldn’t download “'+meta.title+'”. Check your internet connection and try again.', null, 7000); return false; }
   let d; try{ d=await parseFile(new File([buf], meta.title+'.epub'), (m,p)=>P(m, p==null?null:65+p*0.3)); }catch(e){ toast(e&&e.message||'That book couldn’t be opened.', null, 7000); return false; }
   P('Saving to your library…', 97);
   const text={id:meta.id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null};
+  /* give the fresh copy the same word numbers as the one the saved places were made in (dashes split, number ranges joined) */
+  text.chapters=d.chapters||[];
+  const kept=!!(meta.pos || (meta.highlights||[]).length || (meta.bookmarks||[]).length);
+  for(const [fn,flag] of [[dashSplitText,'dashSplit'],[rangeJoinText,'rangeJoin'],[hiddenCopiesText,'hidCopiesPos']]){ if(kept && !meta[flag]) break; fn(text,null); meta[flag]=1; }
+  const chapters=text.chapters; delete text.chapters;
+  if(gone()) return false;
   try{ await Store.put('texts',text); }catch(e){ toast('There isn’t enough storage on this device to save “'+meta.title+'”.', null, 7000); return false; }
-  moveToAnchors(meta, d.words);
-  Object.assign(meta,{count:d.words.length, chapters:d.chapters||[], imageCount:d.images?d.images.at.length:0, pending:null, subjects:(d.subjects||[]).slice(0,20)}); SUGG.delete(meta.id);
+  if(gone()){ await Store.del('texts',meta.id).catch(()=>{}); return false; }
+  moveToAnchors(meta, text.words);
+  Object.assign(meta,{count:text.words.length, chapters, imageCount:d.images?d.images.at.length:0, pending:null, subjects:(d.subjects||[]).slice(0,20)}); SUGG.delete(meta.id);
   if(!meta.author && d.author) meta.author=d.author;
   delete meta.dl; touch(meta); BK.cache.delete(meta.id); renderLibrary(); $('#toast').hidden=true;
   return true;
@@ -6528,7 +6656,7 @@ async function bookSnips(d){
   for(const [s,e] of need) SNIPS.set(d.id+'|'+s+'|'+e, joinWords(t,s,e));
 }
 const snip=(d,s,e)=>SNIPS.get(d.id+'|'+s+'|'+e)||'';
-const pctOf=(d,i)=>Math.round(100*i/Math.max(1,(d.count||1)-1));
+const pctOf=pctAt;
 function chapterName(d,i){ let c=null; for(const x of d.chapters||[]){ if(x.i<=i) c=x; else break; } return c?c.t:''; }
 /* Notes tab: each book is one folded row (title, counts, latest item); tap to unfold. A search field filters across
    everything and unfolds the books that match. NFOLD remembers what's unfolded for this session only. */
@@ -6627,7 +6755,7 @@ for(const id of ['#notesHl','#notesBm']) $(id).addEventListener('click',async e=
   const c=e.target.closest('[data-copy]');
   if(c){ const d=LIB.find(x=>x.id===c.dataset.copy); if(!d) return; await bookSnips(d); const txt=d.title+'\n\n'+d.highlights.map(h=>'“'+snip(d,h.s,h.e)+'”'+(h.note?'\nNote: '+h.note:'')).join('\n\n'); try{ await navigator.clipboard.writeText(txt); toast('Copied '+d.highlights.length+' highlight'+(d.highlights.length===1?'':'s')); }catch(err){ toast('Couldn’t copy on this device.'); } return; }
   const g=e.target.closest('[data-nb]'); if(!g) return;
-  const i=+g.dataset.ni; if(await openDoc(g.dataset.nb)!==false){ R.returnTo='words'; goTo(i,true); }
+  const i=+g.dataset.ni; if(await openDoc(g.dataset.nb)!==false){ R.returnTo='words'; goTo(i,true,true); }
 });
 
 /* ---------- sheet, toast, views ---------- */
@@ -6641,8 +6769,10 @@ function openSheet(title, body, acts, cls){
   sh.hidden=false; const bd=$('#backdrop'); bd.className=cls&&cls.includes('short')?'light':''; bd.hidden=false;
 }
 function closeSheet(){ $('#sheet').hidden=true; $('#backdrop').hidden=true; sheetActs={}; }
-$('#sheet').addEventListener('click',e=>{ if(ghost()){ e.preventDefault(); return; } const b=e.target.closest('[data-act]'); if(!b) return; const a=b.dataset.act; if(a==='__close'){ const bk=sheetActs.__back; if(bk) bk(); else closeSheet(); return; } const fn=sheetActs[a]; if(fn) fn(b,e); });
-$('#backdrop').onclick=()=>{ if(!ghost()) closeSheet(); };
+$('#sheet').addEventListener('click',e=>{ if(ghost()){ e.preventDefault(); return; } const b=e.target.closest('[data-act]'); if(!b) return; const a=b.dataset.act; if(a==='__close'){ const bk=sheetActs.__back; if(bk) bk(); else dismissSheet(); return; } const fn=sheetActs[a]; if(fn) fn(b,e); });
+/* closed by tapping outside or ✕ (not by one of its buttons): __gone lets a sheet keep what was typed */
+function dismissSheet(){ const g=sheetActs.__gone; closeSheet(); ARCH_RESTORE=null; if(g) g(); }
+$('#backdrop').onclick=()=>{ if(!ghost()) dismissSheet(); };
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if(!$('#sheet').hidden) closeSheet(); else if($('#imgOverlay')) $('#imgOverlay').remove(); } });
 /* toasts sit at the top of the screen; in a book with the controls showing they sit just below them */
 function placeToast(){ const t=$('#toast'); let y=null;
@@ -6687,7 +6817,7 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=34;
+const SAMPLE_V=35;
 const SAMPLE_HTML=`
 <h2>Welcome to eReader</h2>
 <p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
@@ -6735,7 +6865,7 @@ const SAMPLE_HTML=`
 <ul><li><strong>Word-start emphasis</strong> bolds the first part of each word, which helps some readers move faster.</li><li><strong>Adaptive pacing</strong> slows Speed and Auto-scroll a little on long sentences and long words, and speeds up on easy stretches.</li><li><strong>Daily reading goal</strong> lives on the Stats tab. Pick a number of minutes and watch your streak grow. Once you’ve set one, a small circle at the bottom right of the page fills as you read, and only closes when you reach your goal; tap it for your minutes today.</li><li><strong>Your year in books</strong>, also on Stats, lists the books you finished each year, your longest streak, and a goal for how many books to finish this year.</li></ul>
 <h2>How reading time is counted</h2>
 <p>eReader counts time while you turn pages, scroll, speed read or listen. Touching the page, highlighting, defining a word and writing a note all count as reading too.</p>
-<ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the page you were on when you closed it still counts.</li><li>If you don’t touch the screen for 5 minutes, eReader assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in <strong>Settings → Reading</strong>.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
+<ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the time on the page you were on still counts.</li><li>If you don’t touch the screen for 5 minutes, eReader assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in <strong>Settings → Reading</strong>.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
 <h2>Your library</h2>
 <p>Tap <strong>Add to library</strong> to open a file, paste a link or some text, or find free books. More suggested books, classics and two Bibles, are in <strong>Settings → Library and books</strong>: tap <strong>Add</strong> and the book downloads.</p>
 <p>Books you have started sit at the top under <strong>Continue reading</strong>, and each tile fills with colour from left to right as you read.</p>
@@ -6747,7 +6877,7 @@ const SAMPLE_HTML=`
 <p>Tap the three dots on any book to change its title or author and to tag it. As you add tags, eReader suggests some: the subjects the publisher or library gave the book, its form (poetry, sermons, letters, short stories), and topics drawn from the words in the book itself (download a free book first to see them). Your other tags are folded away underneath; tap to open them. Type a few letters to narrow the list. Filter by a tag to see those books together.</p>
 <p>To rename a tag or delete it from every book at once, go to <strong>Settings → Library and books</strong>.</p>
 <h2>Finishing and archiving</h2>
-<p>When you reach the end of a book and leave it, eReader asks whether to keep it, archive it or delete it. Archiving removes the book itself but can keep your place, bookmarks, highlights and notes, along with an optional star rating and review. The date you finished is saved for you.</p>
+<p>When you reach the end of a book and leave it, eReader asks whether to keep it, archive it or delete it. Archiving removes the book itself but can keep your place, bookmarks, highlights and notes, along with an optional star rating and review. The date you finished is saved for you, and the book stays finished if you open it again, unless you choose <strong>Start over</strong>.</p>
 <p>You can also archive a book from its three dots at any time. Unless you have reached the very end, eReader asks whether you finished it; if not, it is kept as <em>Did not finish</em>. Archived books live in <strong>Settings → Library and books</strong>, where you can read your notes, add a book back to your library with everything you kept, or delete it for good.</p>
 <p><strong>Start over from the beginning</strong>, also in the three dots, puts a book back to <em>Not started</em>.</p>
 <h2>Keeping your library safe</h2>
@@ -6828,6 +6958,8 @@ async function boot(){
   /* an older sample book is replaced by the current tour */
   for(const m of LIB){ if(m.kind==='sample' && m.sv!==SAMPLE_V){ try{ const d=sampleDoc(); await Store.put('texts',sampleText(m.id,d)); Object.assign(m,{title:d.title, count:d.words.length, chapters:d.chapters, pos:0, finished:false, bookmarks:[], highlights:[], sv:SAMPLE_V}); try{ localStorage.removeItem('rf.pos.'+m.id); }catch(e){} touch(m); }catch(e){} } }
   for(const m of LIB){ if(applySavedPos(m)) Store.put('meta',m).catch(()=>{}); }
+  /* opening a finished book used to take its finished mark off but left the finish date: put the mark back */
+  for(const m of LIB) if(m.finishedAt && !m.finished){ m.finished=true; m.keepFinished=true; const p=LS.get('pos.'+m.id,null); if(p){ p.fin=true; LS.set('pos.'+m.id,p); } Store.put('meta',m).catch(()=>{}); }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{}); }catch(e){}
   try{ if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){}
   for(const m of LIB) delete m.dl;

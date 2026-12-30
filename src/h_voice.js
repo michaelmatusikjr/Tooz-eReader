@@ -160,21 +160,28 @@ function natFill(seq){
     TTS.kq.push(c);
   }
 }
-/* after a speed change, remake the sentences already prepared at the old speed (the one playing finishes as it is) */
+/* after a speed change, remake the sentences already prepared at the old speed (the sentence playing finishes as it is; the ones joined
+   after it in the same clip are cut off and remade) */
 function natRateChanged(){
   clearTimeout(NAT.rt);
   NAT.rt=setTimeout(()=>{
     if(!TTS.on || !TTS.nat) return;
     if(TTS.ab){ if(NAT.audio){ NAT.audio.preservesPitch=true; NAT.audio.defaultPlaybackRate=NAT.audio.playbackRate=natRate(); } return; }   /* saved audio: just play it faster */
     if(!TTS.kq) return;
-    const rate=natRate(); if(!TTS.kq.length) return;
-    const first=TTS.kq[0];
-    TTS.kq=[]; TTS.knext=first.i;
+    let at=TTS.kq.length? TTS.kq[0].i : null; const K=TTS.clip;
+    if(K && K.seq===TTS.seq && NAT.audio){
+      const t=NAT.audio.currentTime, L=K.segs.length; let q=0; while(q+1<L && K.segs[q+1].t0<=t) q++;
+      if(q+2<L && K.segs[q].t0+K.segs[q].sdur-t<1.2) q++;   /* nearly at its end: play one more, so the next has time to be made */
+      if(q+1<L){ K.cut=q; at=K.segs[q+1].c.i; }
+    }
+    if(at==null) return;
+    TTS.kq=[]; TTS.knext=at;
     for(const M of [PIP]) try{ M.w && M.w.postMessage({type:'cancel'}); }catch(e){}
     natFill(TTS.seq);
   },450);
 }
 function natClear(){
+  ttsPart(); TTS.clip=null;
   clearInterval(TTS.kt); TTS.kt=0;
   TTS.kq=[];
   for(const M of [PIP]) try{ M.w && M.w.postMessage({type:'cancel'}); }catch(e){}
@@ -217,18 +224,26 @@ async function natPlayNext(seq){
   while(TTS.kq.length && len<NAT_JOIN_S){ const n=TTS.kq[0]; if(!n.ready || abPartAt(n.i)) break; TTS.kq.shift(); parts.push(n); len+=n.sdur||0; }
   const rate=natRate(), pads=parts.map((p,q)=>(q<parts.length-1? natPauseFor(p) : natLivePause(p))/rate);
   const J=wavJoin(parts, pads), url=URL.createObjectURL(new Blob([J.buf],{type:'audio/wav'}));
-  const segs=J.segs.filter(g=>g.c.buf), i0=c.i, j1=parts[parts.length-1].j;
+  const segs=J.segs.filter(g=>g.c.buf), j1=parts[parts.length-1].j;
   natFill(seq);
   const a=natAudio(); a.src=url; a.defaultPlaybackRate=a.playbackRate=1; ttsMark(c.i); natMedia();
   clearInterval(TTS.kt);
+  /* K.cut: after a speed change, the last sentence of this clip that still plays (natRateChanged) */
+  const K=TTS.clip={seq, segs, cut:null}; let done=0;
+  const wordsOf=q=>(q+1<segs.length? segs[q+1].c.i : j1)-segs[q].c.i, endOf=q=>q+1<segs.length? segs[q+1].t0 : J.dur;
+  const count=upTo=>{ while(done<upTo){ const ms=(endOf(done)-segs[done].t0)*1000; recordStats(Math.max(500,ms), wordsOf(done)); ttsLearn(wordsOf(done), ms); done++; } };
+  const over=n=>{ clearInterval(TTS.kt); a.onended=null; TTS.part=null; TTS.clip=null; URL.revokeObjectURL(url); if(seq===TTS.seq && TTS.on){ count(n); natPlayNext(seq); } };
+  TTS.part=()=>{ const t=a.currentTime; let q=0; while(q+1<segs.length && segs[q+1].t0<=t) q++; count(q); recordStats((t-segs[q].t0)*1000, Math.max(0,TTS.cur-segs[q].c.i)); };
   TTS.kt=setInterval(()=>{
     if(seq!==TTS.seq){ clearInterval(TTS.kt); return; }
-    const t=a.currentTime; let g=segs[0]; for(const x of segs) if(x.t0<=t) g=x;
+    const t=a.currentTime; let q=0; while(q+1<segs.length && segs[q+1].t0<=t) q++;
+    if(K.cut!=null && (q>K.cut || t>=segs[K.cut].t0+segs[K.cut].sdur)){ try{ a.pause(); }catch(e){} over(K.cut+1); return; }
+    count(q); const g=segs[q];
     const f=g.sdur? Math.min(1,(t-g.t0)/g.sdur) : 0;   /* the pause after a sentence isn't speech */ const cum=g.c.cum; let k=0; while(k+1<cum.length && cum[k+1]<=f) k++;
     if(R.wf && (R.wf[g.c.i+k]&F_N)) return;
     if(g.c.i+k!==TTS.cur) ttsMark(g.c.i+k);
   },100);
-  a.onended=()=>{ clearInterval(TTS.kt); URL.revokeObjectURL(url); if(seq===TTS.seq && TTS.on){ const ms=J.dur*1000; recordStats(Math.max(300,ms), j1-i0); ttsLearn(j1-i0, ms); natPlayNext(seq); } };
+  a.onended=()=>over(segs.length);
   try{ await a.play(); }catch(e){ if(seq===TTS.seq){ ttsStop(); toast('Couldn’t play the voice. Tap the speaker to try again.'); } }
 }
 async function natStart(){

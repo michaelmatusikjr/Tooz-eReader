@@ -273,7 +273,7 @@ async function pgTurn(d){
   if(d>0){
     if(P.page<P.pages-1){ if(S.turn==='fade') await pgFade(()=>pgSet(P.page+1,false)); else pgSet(P.page+1,true); }
     else if(P.k<R.SEC.length-1){ P.busy=true; try{ await pgFade(async()=>{ await pgLoad(P.k+1); pgSet(0,false); }); } finally{ P.busy=false; } }
-    else { R.meta.finished=true; saveProgress(true); toast('You’ve reached the end of “'+R.meta.title+'”'); return; }
+    else { creditLastPage(); markFinished(); toast('You’ve reached the end of “'+R.meta.title+'”'); return; }
   } else {
     if(P.page>0){ if(S.turn==='fade') await pgFade(()=>pgSet(P.page-1,false)); else pgSet(P.page-1,true); }
     else if(P.k>0){ P.busy=true; try{ await pgFade(async()=>{ await pgLoad(P.k-1); pgSet(P.pages-1,false); }); } finally{ P.busy=false; } }
@@ -329,7 +329,7 @@ function tearCenterNow(){
 }
 /* leaving the book or the app: the first line in view is where reading picks up, so the tear goes just before it */
 function tearMark(){
-  if(R.mode!=='scroll' || !R.meta || scView.hidden) return;
+  if(R.mode!=='scroll' || !R.meta || scView.hidden || R.peek) return;
   if(TTS.on) return;   /* reading aloud carries on in the background; the place moves by itself */
   const v=scView.getBoundingClientRect(), old=scFlow.querySelector('.tear');
   if(old){ const r=old.getBoundingClientRect(); if(r.bottom>v.top+8 && r.top<v.bottom-8){ R.tearShow=true; return; } }   /* still on screen: it stays put */
@@ -411,7 +411,7 @@ function asUI(){
 }
 function asStart(){ R.anchor=null; if(TTS.mode) ttsModeOff();
   if(R.mode!=='scroll') return;
-  selClear(); SC.auto=true; SC.t0=performance.now(); SC.last=SC.t0; SC.acc=0; SC.mT=0; SC.pauseUntil=0; SC.passed=new WeakSet();
+  creditLastPage(); selClear(); SC.auto=true; SC.t0=performance.now(); SC.last=SC.t0; SC.acc=0; SC.mT=0; SC.pauseUntil=0; SC.passed=new WeakSet();
   const lineY=asLineY(); scFlow.querySelectorAll('figure,h1,h2,h3,h4').forEach(x=>{ if(x.getBoundingClientRect().top<lineY+4) SC.passed.add(x); });
   resetClock(); requestWake(); asUI(); if(S.focus) setChrome(false);
   cancelAnimationFrame(SC.raf); SC.raf=requestAnimationFrame(asLoop);
@@ -428,7 +428,7 @@ function asLoop(now){
   if(now>=SC.pauseUntil){
     SC.acc+=SC.pxps*dt; const whole=Math.floor(SC.acc);
     if(whole>=1){ const before=scView.scrollTop; scView.scrollTop=before+whole; SC.acc-=whole;
-      if(scView.scrollTop===before && scFlow.lastElementChild && scFlow.lastElementChild._k>=R.SEC.length-1){ asStop(); toast('You’ve reached the end of “'+R.meta.title+'”'); R.meta.finished=true; saveProgress(true); return; } }
+      if(scView.scrollTop===before && scFlow.lastElementChild && scFlow.lastElementChild._k>=R.SEC.length-1){ asStop(); toast('You’ve reached the end of “'+R.meta.title+'”'); markFinished(); return; } }
   }
   SC.raf=requestAnimationFrame(asLoop);
 }
@@ -534,7 +534,7 @@ function ringFill(f){ if(!(f>0)) return 0; if(f>=1) return 100;
   return Math.max(0.1, seen-RING_CAP); }   /* a dot (just the rounded ends) at the very start */
 $('#goalRing').addEventListener('click',e=>{
   e.stopPropagation(); const goal=S.goalMins||0; if(!goal) return;
-  const m=Math.round(todayMs()/60000), r=$('#goalRing').getBoundingClientRect(), pl=n=>n===1?'minute':'minutes';
+  const m=Math.floor(todayMs()/60000), r=$('#goalRing').getBoundingClientRect(), pl=n=>n===1?'minute':'minutes';
   document.querySelectorAll('.goalpop').forEach(x=>x.remove());
   const b=document.createElement('div'); b.className='goalpop'; b.innerHTML=`<b>${m} ${pl(m)} read today</b><br><span>Goal ${goal} ${pl(goal)}</span>`;
   b.style.left=(r.right+4)+'px'; b.style.top=(r.top-10)+'px'; document.body.appendChild(b);
@@ -584,7 +584,7 @@ $('#rCrumb').addEventListener('click',e=>{ e.stopPropagation(); returnBack(); })
 async function jumpDoc(id, pos){
   const from= R.meta? {id:R.meta.id, pos:R.pos} : null;
   if(!R.meta || id!==R.meta.id){ if(await openDoc(id)===false) return false; if(from) R.returnTo=R.returnTo||'library'; }
-  await goTo(typeof pos==='function'? pos() : pos, true);
+  await goTo(typeof pos==='function'? pos() : pos, true, true);
   if(from && from.id!==R.meta.id){ clearBack(); RT.back=from; RT.inId=R.meta.id; RT.t=Date.now(); showReturnLink(); }
   return true;
 }
@@ -601,15 +601,19 @@ function buildBacklinks(){
     for(let k=t;k<Math.min(R.n,t+3);k++){ if(R.wf && (R.wf[k]&F_N)) break; if(norm(R.words[k])===num){ if(!R.back.has(k)) R.back.set(k,ref); break; } }
   }
 }
-async function goTo(i, jump){
+/* peek: a quick look (a highlight, a search result from the library, a Bible reference). Your saved place stays where it was
+   until you read on about two pages from there; saveProgress ends the peek (R.peek = {pos: your place, at: the spot, w: words}). */
+async function goTo(i, jump, peek){
   if(!R.meta || !R.mode) return;
-  R.anchor=null;
+  R.anchor=null; creditLastPage();
   const prev=R.pos; stopActivity(); selClear();
+  const keep=R.peek? R.peek.pos : prev;
   R.pos=clamp(i|0,0,R.n-1); R.lastNav=true;
-  if(R.meta.finished&&R.pos<R.n-1) R.meta.finished=false;
+  R.peek= peek && Math.abs(keep-R.pos)>30 ? {pos:keep, at:R.pos, w:300} : null;
   if(jump && Math.abs(prev-R.pos)>30) setBack(prev);
   if(jump) setChrome(true);
   await MODES[R.mode].show(R.pos);
+  if(R.peek && R.mode!=='speed'){ const l=lastVisibleWord(); if(l!=null) R.peek.w=Math.round(1.6*Math.max(80, l-R.pos)); }
   saveProgress(true); resetClock(); updateChrome();
 }
 function afterMove(){ const now=performance.now(); if(now-R.lastSave>1500) saveProgress(); noteProgress(); updateChrome(); }
@@ -636,7 +640,7 @@ const MODES={
 async function switchMode(m){
   if(!MODES[m]) m='pages'; R.anchor=null;
   if(m===R.mode) return;
-  if(TTS.mode) ttsModeOff(true);
+  creditLastPage(); if(TTS.mode) ttsModeOff(true);
   stopActivity(); selClear();
   if(R.mode) MODES[R.mode].leave();
   R.mode=m; S.mode=m; saveSettings(); $('#rAs').hidden=m!=='scroll';
@@ -659,8 +663,8 @@ try{ document.fonts.addEventListener('loadingdone', ()=>{ PC.fontGen++; if(R.mod
 function fontsReady(ms){ try{ return Promise.race([document.fonts.ready, sleep(ms||1500)]); }catch(e){ return Promise.resolve(); } }
 
 /* ---------- reading clock (time left, stats) ---------- */
-const CLK={pos:0,t:0,saveT:0,lastAct:0,maxGap:0,touch:0};
-function resetClock(){ CLK.pos=R.pos; CLK.t=performance.now(); CLK.lastAct=CLK.t; CLK.maxGap=0; }
+const CLK={pos:0,t:0,saveT:0,lastAct:0,maxGap:0,touch:0,paid:0};   /* paid: time on this page that's already counted */
+function resetClock(){ CLK.paid=0; CLK.pos=R.pos; CLK.t=performance.now(); CLK.lastAct=CLK.t; CLK.maxGap=0; }
 /* any touch, key or scroll in a book is a sign you're reading; the longest quiet stretch decides how a page is counted */
 function markActivity(){ const now=performance.now(); if(CLK.lastAct) CLK.maxGap=Math.max(CLK.maxGap, now-CLK.lastAct); CLK.lastAct=now; CLK.touch=now; }
 const idleMs=()=>(S.idleMins||5)*60000;
@@ -672,11 +676,11 @@ function noteProgress(){
   if(!R.meta || R.mode==='speed') return;
   if(TTS.on){ resetClock(); return; } /* read-aloud time is counted as each sentence finishes */
   const now=performance.now(), dw=R.pos-CLK.pos, dt=now-CLK.t;
-  if(dw<=0){ if(dw<0) resetClock(); return; }
+  if(dw<=0){ if(dw<0){ if(dt>=2000) recordStats(creditFor(dt, pageWords(), true)-CLK.paid, 0); resetClock(); } return; }   /* turned back: the page still took time */
   if(dt<1200) return;
   if(dt>4*3600000 || dt/dw<40){ resetClock(); return; } /* left open for hours, or skimming */
   const quiet=Math.max(CLK.maxGap, now-CLK.lastAct)>idleMs();
-  recordStats(creditFor(dt,dw,quiet), dw);
+  recordStats(Math.max(0,creditFor(dt,dw,quiet)-CLK.paid), dw, true);
   const w=dw/(dt/60000);
   if(!quiet && !(R.mode==='scroll'&&SC.auto) && w>60 && w<1200){ S.measuredWpm=S.measuredWpm?Math.round(S.measuredWpm*0.85+w*0.15):Math.round(w); if(now-CLK.saveT>20000){ CLK.saveT=now; saveSettings(); } }
   resetClock();
@@ -684,10 +688,10 @@ function noteProgress(){
 function readWpm(){ return TTS.mode&&R.mode!=='speed'? ttsWpmNow() : R.mode==='speed'?S.wpm : (R.mode==='scroll'&&S.autoScroll)?S.scrollWpm : (S.measuredWpm||230); }
 function chapterEnd(i){ const c=R.meta.chapters||[]; for(const ch of c){ if(ch.i>i) return ch.i; } return R.n; }
 function infoText(){
-  const wpm=readWpm(), pct=Math.round(100*R.pos/Math.max(1,R.n-1));
-  if(S.info===1) return `${pct}% · ${fmtMins((R.n-R.pos)/wpm)} left in book`;
+  const wpm=readWpm(), pct=pctAt(R.meta,R.pos), end=docEnd(R.meta);
+  if(S.info===1) return pct>=100? '100%' : `${pct}% · ${fmtMins((end-R.pos)/wpm)} left in book`;
   if(S.info===2) return `Location ${(R.pos+1).toLocaleString()} of ${R.n.toLocaleString()}`;
-  const left=fmtMins((chapterEnd(R.pos)-R.pos)/wpm)+' left in chapter';
+  const ce=chapterEnd(R.pos), left=fmtMins(((R.pos<end? Math.min(ce,end) : ce)-R.pos)/wpm)+' left in chapter';
   if(R.mode==='pages'){ const bp=bookPages(); return `Page ${bp.page} of ${bp.total} · ${left}`; }
   return `${pct}% · ${left}`;
 }
@@ -760,7 +764,7 @@ function updateChrome(){
   $('#rTts').classList.toggle('on', !!TTS.mode); $('#rTts').innerHTML=ICON.speaker; $('#rTts').setAttribute('aria-label',TTS.mode?'Close read-aloud controls':'Read aloud'); ttsBarUI();
 }
 $('#rInfo').onclick=()=>{ S.info=(S.info+1)%3; saveSettings(); updateChrome(); };
-$('#rScrub').addEventListener('input',e=>{ scrubbing=true; const i=+e.target.value; Drop.progress(i/Math.max(1,R.n-1),true); const ch=currentChapter(i); $('#rInfo').textContent=`Go to ${Math.round(100*i/Math.max(1,R.n-1))}%`+(ch?' · '+ch.t:''); });
+$('#rScrub').addEventListener('input',e=>{ scrubbing=true; const i=+e.target.value; Drop.progress(i/Math.max(1,R.n-1),true); const ch=currentChapter(i); $('#rInfo').textContent=`Go to ${pctAt(R.meta,i)}%`+(ch?' · '+ch.t:''); });
 $('#rScrub').addEventListener('change',e=>{ scrubbing=false; goTo(+e.target.value, true); });
 /* a bookmark's own look: an optional character inside the icon and an optional fill colour (b.ch, b.c) */
 const graphemes=t=>{ try{ if(window.Intl&&Intl.Segmenter) return [...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(t)].map(x=>x.segment); }catch(_){} return [...t]; };
@@ -804,6 +808,20 @@ function bmShow(b){
   const k=R.meta&&R.meta.bookmarks.indexOf(b); if(k==null||k<0) return;
   const el=document.querySelector(`#v-reader .ibm[data-k="${k}"]`); if(!el) return;
   el.classList.remove('fresh'); void el.offsetWidth; el.classList.add('fresh');
+}
+
+/* reaching the end: only Start over (or "I haven't finished it") takes the finished mark off again */
+function markFinished(){ const m=R.meta; R.peek=null; if(!m.finished){ m.finished=true; m.finishedAt=Date.now(); R.justFin=true; } saveProgress(true); }
+/* Where the reading ends: the word after the last one that counts for progress. A Bible's end is the end of Revelation, so
+   the concordance and tables behind it don't count (meta.end, set when the book opens); other books end at their last word. */
+const docEnd=d=>Math.max(1, d.end||d.count||1);
+/* percent read, rounded down: 100% only at the very end */
+const pctAt=(d,i)=>{ const e=docEnd(d)-1; return i>=e? 100 : Math.min(99, Math.floor(100*Math.max(0,i)/e)); };
+function setBookEnd(){
+  const m=R.meta, ch=m.chapters||[]; let end=0;
+  const k=ch.findIndex((c,q)=>/^revelation/.test(BK_KEY(c.t)) && isBookTitle(c.t) && (([a,b])=>b-a>5000)(tocSpan(q)));
+  if(k>0 && ch.some(c=>/^genesis/.test(BK_KEY(c.t)))){ const b=tocSpan(k)[1]; if(b<R.n) end=b; }
+  if((m.end||0)!==end){ if(end) m.end=end; else delete m.end; }
 }
 
 /* ---------- open / close a book ---------- */
@@ -926,11 +944,11 @@ function dashSplitText(text, meta){
 async function openDoc(id){
   const meta=LIB.find(x=>x.id===id); if(!meta){ toast('That document couldn’t be found.'); return false; }
   if(RT.back && id!==RT.inId) endReturnLink(true);   /* leaving the linked-to book ends the return link */
-  if(meta.pending){ if(DLQ.ids.has(meta.id)) return false; if(!await fetchShelfBook(meta)) return false; }
+  if(meta.pending){ if(DLQ.ids.has(meta.id)){ dlFront(meta.id); return false; } if(!await fetchShelfBook(meta)) return false; }
   R.anchor=null; LS.set('tutOpen', meta.kind==='sample');
   let text=await Store.get('texts',id).catch(()=>null);
   if(!text){ text=fetchText(meta); if(!text){ toast('That document’s text is missing. Delete it and add the file again.', null, 6000); return false; } Store.put('texts',text).catch(()=>{}); }
-  if(R.meta){ stopActivity(); saveProgress(true); if(R.mode) MODES[R.mode].leave(); R.mode=null; }
+  if(R.meta){ creditLastPage(); stopActivity(); saveProgress(true); if(R.mode) MODES[R.mode].leave(); R.mode=null; }
   let fixed=false;
   if(!text.dashSplit && dashSplitText(text, meta)) fixed=true;
   if(!text.rangeJoin && rangeJoinText(text, meta)) fixed=true;
@@ -955,7 +973,8 @@ async function openDoc(id){
     });
   }
   buildSections(); R.sIdx=null; clearBack(); R.flash=null; goalRing(); diffCache={s:-1,e:-1,f:1};
-  R.pos=clamp(meta.finished?0:meta.pos,0,R.n-1); if(meta.finished) meta.finished=false;
+  R.peek=null; R.justFin=false; setBookEnd();
+  R.pos=clamp(meta.finished && meta.pos>=0.98*(docEnd(meta)-1)? 0 : meta.pos,0,R.n-1);   /* a finished book stays finished; it opens at the start, or where a re-read got to */
   R.tear=LS.get('tear.'+meta.id,null); if(R.tear!=null && !(R.tear>0 && R.tear<R.n)) R.tear=null;
   R.tearCenter= R.tear!=null && Math.abs(R.tear-R.pos)<400; R.tearShow=false;
   R.lastNav=false; R.playing=false; R.hasPlayed=false;
@@ -984,7 +1003,15 @@ function creditLastPage(){
   if(!R.meta || (R.mode!=='pages' && R.mode!=='scroll') || TTS.on || SC.auto) return;
   const last=lastVisibleWord(); if(last==null) return;
   const dw=last-CLK.pos+1, dt=performance.now()-CLK.t; if(dw<=0 || dt<2000) return;
-  recordStats(creditFor(dt,dw,true), dw); resetClock();
+  recordStats(Math.max(0,creditFor(dt,dw,true)-CLK.paid), dw, true); resetClock();
+}
+const pageWords=()=>{ if(R.mode==='pages' && P.rangeEnd>P.topWord) return P.rangeEnd-P.topWord;   /* the page may still be sliding in */
+  const l=R.mode==='speed'? null : lastVisibleWord(); return l==null? 0 : Math.max(1,l-R.pos+1); };
+/* leaving the app in the middle of a page: count the time so far; the words count when the page is turned */
+function creditHold(){
+  if(!R.meta || (R.mode!=='pages' && R.mode!=='scroll') || TTS.on || SC.auto) return;
+  const dt=performance.now()-CLK.t; if(dt<2000) return;
+  const ms=creditFor(dt,pageWords(),true)-CLK.paid; if(ms>=500){ recordStats(ms,0); CLK.paid+=ms; }
 }
 function closeReader(quiet){
   tearMark(); R.tearShow=false;
@@ -997,11 +1024,11 @@ function closeReader(quiet){
   if(quiet || !m) return;
   /* the tutorial is removed once it's closed (Settings can bring it back) */
   if(m.kind==='sample'){ LS.set('tutOpen',false); if(!keepTutorial()) setTimeout(()=>tutorialPrompt(m.id), 300); return; }
-  if(m.finished){ if(!m.finishedAt){ m.finishedAt=Date.now(); touch(m); } if(!m.keepFinished) setTimeout(()=>finishPrompt(m.id), 350); }
+  if(m.finished){ if(!m.finishedAt){ m.finishedAt=Date.now(); touch(m); } if(R.justFin && !m.keepFinished) setTimeout(()=>finishPrompt(m.id), 350); }
 }
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden && R.meta && R.mode){ tearMark(); stopActivity(); noteProgress(); saveProgress(true); CLK.away=performance.now(); }
-  else if(!document.hidden && CLK.away){ CLK.away=0; if(R.meta && R.mode) resetClock(); tearShowOnReturn(); }   /* time away from the app never counts */
+  if(document.hidden && R.meta && R.mode){ tearMark(); stopActivity(); noteProgress(); creditHold(); saveProgress(true); CLK.away=performance.now(); }
+  else if(!document.hidden && CLK.away){ const gone=performance.now()-CLK.away; CLK.away=0; if(R.meta && R.mode){ CLK.t+=gone; CLK.lastAct+=gone; } tearShowOnReturn(); }   /* time away from the app never counts */
 });
 const vr=document.getElementById('v-reader');
 for(const ev of ['pointerdown','keydown','wheel','touchstart']) vr.addEventListener(ev, markActivity, {capture:true, passive:true});
@@ -1230,6 +1257,9 @@ function addHighlight(s,e,c,note){
   touch(R.meta); redecorate(); return h;
 }
 function openHlMenu(h, focusNote){
+  /* the note saves itself while you type, so closing the sheet any way, or the app, keeps it */
+  const m=R.meta, h0=h.note||''; let nT=0;
+  const keepNote=()=>{ clearTimeout(nT); const t=$('#hlNote'); if(!t) return; const v=t.value.trim(); if(v!==(h.note||'')){ h.note=v; touch(m); } };
   openSheet('Highlight', `
     <div class="quote">${esc(textOf(h.s,Math.min(h.e,h.s+120)))}${h.e>h.s+120?'…':''}</div>
     <div class="chips" style="gap:12px">${[1,2,3,4].map(c=>`<button class="swatch" type="button" data-act="col" data-c="${c}" aria-label="Color ${c}" aria-pressed="${h.c===c}" style="background:var(--hl${c})"></button>`).join('')}</div>
@@ -1237,11 +1267,14 @@ function openHlMenu(h, focusNote){
     <div class="row"><button class="btn primary" type="button" data-act="save">Save note</button><button class="btn" type="button" data-act="copy">Copy</button><button class="btn" type="button" data-act="share">Share image</button></div>
     <button class="btn block danger" type="button" data-act="del">${ICON.trash} Remove highlight</button>`, {
     col:(b)=>{ h.c=+b.dataset.c; touch(R.meta); redecorate(); document.querySelectorAll('#sheet .swatch').forEach(x=>x.setAttribute('aria-pressed', x===b)); },
-    save:()=>{ h.note=$('#hlNote').value.trim(); touch(R.meta); redecorate(); closeSheet(); toast(h.note?'Note saved':'Note cleared'); },
+    save:()=>{ keepNote(); redecorate(); closeSheet(); toast(h.note?'Note saved':'Note cleared'); },
+    __gone:()=>{ const was=h0; keepNote(); redecorate(); if((h.note||'')!==was) toast(h.note?'Note saved':'Note cleared'); },
     copy:()=>{ copyQuote(h.s,h.e); },
-    share:()=>{ closeSheet(); quoteImage(h.s,h.e); },
-    del:()=>{ const L=R.meta.highlights; const k=L.indexOf(h); if(k>=0) L.splice(k,1); touch(R.meta); redecorate(); closeSheet(); toast('Highlight removed'); }
+    share:()=>{ keepNote(); redecorate(); closeSheet(); quoteImage(h.s,h.e); },
+    del:()=>{ keepNote(); const L=m.highlights, k=L.indexOf(h); if(k>=0) L.splice(k,1); touch(m); redecorate(); closeSheet();
+      toast('Highlight removed', {label:'Undo', fn:()=>{ if(L!==m.highlights || L.includes(h)) return; L.push(h); L.sort((a,b)=>a.s-b.s); touch(m); if(R.meta===m) redecorate(); }}); }
   });
+  $('#hlNote').addEventListener('input',()=>{ clearTimeout(nT); nT=setTimeout(keepNote,300); });
   if(focusNote) setTimeout(()=>{ const t=$('#hlNote'); t&&t.focus(); },120);
 }
 
@@ -1585,7 +1618,7 @@ function hlList(q,inScope,withHead){
   if(!items.length) return q?'':'<p class="note">Nothing here yet.</p>';
   let last=null, h=withHead?'<div class="tochd">Notes</div>':'';
   for(const x of items){ const c=currentChapter(x.s), t=c?c.t:''; if(t!==last){ h+=`<div class="tochd">${esc(t)}</div>`; last=t; }
-    h+=`<div class="hlrow"><span class="bar" style="background:var(--hl${x.c})"></span><div class="grow" data-act="go" data-i="${x.s}"><div class="t">${esc(textOf(x.s,Math.min(x.e,x.s+60)))}${x.e>x.s+60?'…':''}</div>${x.note?`<div class="nt">${esc(x.note)}</div>`:''}<div class="where">${esc(placeLabel(x.s))}</div></div><button class="icon-btn" type="button" data-act="edit" data-id="${x.id}" aria-label="Edit highlight">${ICON.more}</button></div>`; }
+    h+=`<div class="hlrow"><span class="bar" style="background:var(--hl${x.c})"></span><div class="grow" data-act="go" data-peek="1" data-i="${x.s}"><div class="t">${esc(textOf(x.s,Math.min(x.e,x.s+60)))}${x.e>x.s+60?'…':''}</div>${x.note?`<div class="nt">${esc(x.note)}</div>`:''}<div class="where">${esc(placeLabel(x.s))}</div></div><button class="icon-btn" type="button" data-act="edit" data-id="${x.id}" aria-label="Edit highlight">${ICON.more}</button></div>`; }
   return h + (q||withHead? '' : `<button class="btn block" type="button" data-act="copyall">Copy all highlights and notes</button>`);
 }
 function tocScopeOpts(q){
@@ -1610,13 +1643,18 @@ function refTarget(q){
   if(!hasVerses()) return null;
   const m=/^([1-3])?\s*([a-z]+)\.?\s*(?:(\d{1,3})(?:\s*[:. ]\s*(\d{1,3}))?)?$/.exec(q.toLowerCase().trim()); if(!m) return null;
   const nm=(m[1]||'')+(REF_ABBR[m[2]]||m[2]), ch=R.meta.chapters||[];
-  const books=ch.map((c,k)=>k).filter(k=>kidsOf(k).length>=1 && kidsOf(k).every(j=>!kidsOf(j).length));
+  const books=ch.map((c,k)=>k).filter(k=>isBookTitle(ch[k].t) || (kidsOf(k).length>=1 && kidsOf(k).every(j=>!kidsOf(j).length)));   /* a Bible's contents may list only the books */
   const key=k=>ch[k].t.toLowerCase().replace(/[^a-z0-9]/g,'');
   let k=books.find(k=>key(k)===nm) ?? books.find(k=>key(k).startsWith(nm));
   if(k==null && nm.replace(/^\d/,'').length>=2){ const re=new RegExp('^'+nm.split('').join('.*')); k=books.find(b=>re.test(key(b))); }
   if(k==null) return null;
   let t=ch[k].t, i=ch[k].i;
-  if(m[3]){ const kids=kidsOf(k), j=kids[+m[3]-1]; if(j==null) return null; t=ch[j].t; i=ch[j].i;
+  const chs=bookChapters(k);
+  if(m[3] && chs.length){   /* the same chapters and verses as the number grids; a one-chapter book takes "jude 5" as a verse */
+    let c=+m[3], v=m[4]&&+m[4]; if(chs.length===1 && !v && c>1){ v=c; c=1; }
+    const x=chs.findIndex(o=>o.c===c); if(x<0) return null; t=t.replace(/^Psalms$/,'Psalm')+' '+c; i=chs[x].i;
+    if(v){ const w=chapterVerses(k,x).find(o=>o.n===v); if(!w) return null; t+=':'+v; i=w.i; } }
+  else if(m[3]){ const kids=kidsOf(k), j=kids[+m[3]-1]; if(j==null) return null; t=ch[j].t; i=ch[j].i;
     if(m[4]){ const [a,b]=tocSpan(j), v=versesIn(a,b).find(v=>v.t===m[4]); if(!v) return null; t+=':'+m[4]; i=v.i; } }
   return {t, i};
 }
@@ -1638,7 +1676,7 @@ function openToc(tab, inPlace){
     pill:(b)=>{ const k=b.dataset.p; R.tocOn[k]=!R.tocOn[k]; LS.set('tocPills',R.tocOn); b.setAttribute('aria-pressed',R.tocOn[k]); $('#tocOut').innerHTML=tocList(); },
     unscope:()=>{ R.tocScope=null; openToc(); },
     tocx:(b)=>{ const k=+b.dataset.k; const was=R.tocOpen&&R.tocOpen.id===R.meta.id&&R.tocOpen.k===k; R.tocOpen={id:R.meta.id, k: was? -1 : k}; $('#tocOut').innerHTML=tocList(); setTimeout(()=>{ const o=$('#sheet .li.open'); o&&o.scrollIntoView({block:'start'}); },40); },
-    go:(b)=>{ closeSheet(); goTo(+b.dataset.i, true); },
+    go:(b)=>{ closeSheet(); goTo(+b.dataset.i, true, !!b.dataset.peek); },
     bk:(b)=>{ R.tocGrid={id:R.meta.id, k:+b.dataset.k}; gridShow(1); },
     gch:(b)=>{ R.tocGrid.x=+b.dataset.x; gridShow(1); },
     gback:()=>{ if(R.tocGrid.x!=null){ R.tocGrid.x=null; gridShow(-1); } else { const k=R.tocGrid.k; R.tocGrid=null; gridShow(-1); const r=$('#tocOut .li[data-k="'+k+'"]'); r&&r.scrollIntoView({block:'center'}); } },
@@ -1690,16 +1728,18 @@ function ttsStart(){
   if(R.mode==='speed') return;
   const nat=S.ttsEngine!=='system';
   if(!nat && !('speechSynthesis' in window)){ toast('Read aloud isn’t available on this device.'); return; }
-  stopActivity(); selClear(); TTS.mode=true; ttsPickMark(null); TTS.on=true; TTS.seq++; TTS.nat=nat; requestWake(); updateChrome(); asUI();
+  creditLastPage(); stopActivity(); selClear(); TTS.mode=true; ttsPickMark(null); TTS.on=true; TTS.seq++; TTS.nat=nat; requestWake(); updateChrome(); asUI();
   if(nat){ natStart(); return; }
   try{ speechSynthesis.cancel(); }catch(e){}
   ttsSpeakFrom(R.pos, TTS.seq);
 }
-function ttsStop(){ if(!TTS.on) return; TTS.on=false; TTS.seq++; if(TTS.nat) natClear(); try{ speechSynthesis.cancel(); }catch(e){} ttsMark(-1); releaseWake(); resetClock(); updateChrome(); }
+/* the sentence being spoken when reading aloud stops, skips or changes: count the part that was heard */
+function ttsPart(){ const f=TTS.part; TTS.part=null; if(f) f(); }
+function ttsStop(){ if(!TTS.on) return; ttsPart(); TTS.on=false; TTS.seq++; if(TTS.nat) natClear(); try{ speechSynthesis.cancel(); }catch(e){} ttsMark(-1); releaseWake(); resetClock(); updateChrome(); }
 /* start reading again from the current word (after a jump or a voice change) */
 function ttsRestart(){
   if(TTS.nat){ if(!natReady() && !abPartAt(R.pos)){ natClear(); natStart(); return; } TTS.seq++; natSpeakFrom(R.pos, TTS.seq); return; }
-  TTS.seq++; try{ speechSynthesis.cancel(); }catch(e){} ttsSpeakFrom(R.pos, TTS.seq);
+  ttsPart(); TTS.seq++; try{ speechSynthesis.cancel(); }catch(e){} ttsSpeakFrom(R.pos, TTS.seq);
 }
 function ttsSpeakFrom(i, seq){
   if(!TTS.on || seq!==TTS.seq) return;
@@ -1711,7 +1751,8 @@ function ttsSpeakFrom(i, seq){
   const v=TTS.voices.find(x=>x.voiceURI===S.ttsVoice); if(v){ u.voice=v; u.lang=v.lang; } else u.lang=document.documentElement.lang||'en';
   let lastMark=i;
   u.onboundary=(e)=>{ if(seq!==TTS.seq) return; if(e.name && e.name!=='word') return; const c=e.charIndex; let lo=0, hi=map.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(map[m]<=c) lo=m; else hi=m-1; } lastMark=i+lo; ttsMark(lastMark); };
-  u.onend=()=>{ if(seq===TTS.seq && TTS.on){ const ms=performance.now()-t0; recordStats(Math.max(500,ms), j-i); ttsLearn(j-i, ms); if(ch.pauseAfter) setTimeout(()=>{ if(seq===TTS.seq && TTS.on) ttsSpeakFrom(j, seq); }, ch.pauseAfter/(S.ttsRate||1)); else ttsSpeakFrom(j, seq); } };
+  TTS.part=()=>recordStats(performance.now()-t0, Math.max(0,lastMark-i));
+  u.onend=()=>{ if(seq===TTS.seq && TTS.on){ TTS.part=null; const ms=performance.now()-t0; recordStats(Math.max(500,ms), j-i); ttsLearn(j-i, ms); if(ch.pauseAfter) setTimeout(()=>{ if(seq===TTS.seq && TTS.on) ttsSpeakFrom(j, seq); }, ch.pauseAfter/(S.ttsRate||1)); else ttsSpeakFrom(j, seq); } };
   u.onerror=(e)=>{ if(seq!==TTS.seq) return; if(e.error==='interrupted'||e.error==='canceled') return; ttsStop(); toast('Read aloud stopped ('+(e.error||'error')+').'); };
   TTS.utt=u; ttsMark(i); speechSynthesis.speak(u);
 }
@@ -1828,6 +1869,7 @@ function quickFonts(key){
   if(key==='speedFont' && !pick.includes('same')) pick[pick.length-1]='same';
   return `<div class="fontrow" data-set="${key}" data-type="seg">${pick.map(k=>{ const f=k==='same'?{label:'Same',css:fontCSS()}:k==='original'?{label:'Book’s',css:`"${R.bookFamily}",Georgia,serif`}:FONTS[k]; return `<button type="button" data-v="${k}" aria-pressed="${(key==='speedFont'?S.speedFont:cur)===k}" style="font-family:${esc(f.css)}">${k==='opendyslexic'?'Dyslexic':f.label}</button>`; }).join('')}</div>`;
 }
+const chunk6=a=>{ const o=[]; for(let k=0;k<a.length;k+=6) o.push(a.slice(k,k+6)); return o; };   /* theme names sit under their own row of swatches */
 function panelHTML(){
   const m=S.mode;
   const themeKeys=['auto',...S.themes.map(t=>t.id)], thName=k=>k==='auto'?'Phone':esc((S.themes.find(t=>t.id===k)||{}).label||'');
@@ -1837,8 +1879,7 @@ function panelHTML(){
   let h=`<div class="panel-sec">${pSeg('mode',[['pages','Pages'],['scroll','Scroll'],['speed','Speed']])}</div>
   <div class="panel-sec aaquick">
     ${sizeRow}
-    <div class="themes" data-set="theme" data-type="seg">${themeKeys.map(k=>`<button type="button" data-v="${k}" aria-pressed="${S.theme===k}" style="${swatch(k)}" aria-label="${k==='auto'?'Match phone':thName(k)}">Aa</button>`).join('')}
-      <div class="lbl">${themeKeys.map(k=>`<span>${thName(k)}</span>`).join('')}</div></div>
+    <div class="themes" data-set="theme" data-type="seg">${chunk6(themeKeys).map(r=>r.map(k=>`<button type="button" data-v="${k}" aria-pressed="${S.theme===k}" style="${swatch(k)}" aria-label="${k==='auto'?'Match phone':thName(k)}">Aa</button>`).join('')+'<i></i>'.repeat(6-r.length)+r.map(k=>`<span class="lbl">${thName(k)}</span>`).join('')).join('')}</div>
     ${quickFonts(m==='speed'?'speedFont':'font')}
   </div>`;
   if(m!=='speed'){

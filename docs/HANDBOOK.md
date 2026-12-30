@@ -47,6 +47,9 @@ whole.**
 | Library, filters, tags, archive | `f_js3.js` | `renderLibrary`, `openFilter`, `suggestTags`, `archiveFlow` |
 | Settings screen, backup (no reminders since Dec 2), erase | `f_js3.js` | `renderSettings`, `buildBackup`, `eraseAll`; categories: `SET_CATS`, `SET_CAT`, `catSummary`, `openSettingsCat(key)`, `closeSettingsCat` (all pages always in the DOM, `.catpage[data-cat]` hidden; ids unchanged) |
 | Suggested books, download queue, first-time Welcome | `f_js3.js` | `sugHTML`, `sugAdd`, `downloadQueue`/`DLQ` (one at a time; `meta.dl` transient), `welcomeFlow`, `#welcome`; boot: `__toozKeepSample` alone = old seeding, no Welcome; add `__toozWelcome` to get the Welcome in tests |
+| Quick look (place kept), finished mark, end of a Bible | `e_reader.js` | `goTo(…, peek)`, `R.peek` (ended in `saveProgress`, patched in `assemble.py`), `markFinished`, `R.justFin`, `setBookEnd`, `docEnd`, `pctAt` |
+| Reading time | `e_reader.js`, `h_voice.js`, `f_js3.js` | `noteProgress`, `creditLastPage`, `creditHold`, `CLK.paid`, `ttsPart` (part of a sentence heard), `recordStats` |
+| Adding: same book twice, adding back an archived one | `f_js3.js` | the `addDoc` wrapper, `askSheet`, `titleKey`, `ARCH_RESTORE`; sheets closed without a button call `sheetActs.__gone` (`dismissSheet`) |
 | Tutorial book, starter shelf, boot | `f_js3.js` | `SAMPLE_HTML`, `SAMPLE_V`, `SHELF` |
 | The drop (accent guide), flowing `.seg` selections (a redrawn control with the same `id`/`data-set` slides from where the old one was; give new `.seg`s an id) | `k_blob.js` | `Drop`, `Drop.progress`, `#drop` |
 | Themes (his list, max 5; chrome colours derived) | `c_js1.js`, `e_reader.js` | `SHIPPED`, `S.themes`, `normThemes`, `themeById`, `resolveTheme`, `chromeTokens`, `effectiveTheme`; Settings cards/editor/night switch: `themesHTML`, `bindThemes`, `openThemeEditor`, `TH_DOTS`; CSS `.tcard`, `.tprev` |

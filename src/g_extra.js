@@ -1,9 +1,33 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.17.2';
+const APP_VERSION='2026.12.30.1';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.30.1', d:'Dec 30, 2026',
+    items:[
+      { k:'change', h:'A quick look keeps your place', snip:'peek',
+        t:'Open an old highlight, a library search result or a Bible reference, and your place in that book stays where it was. It moves once you read on about two pages from there.' },
+      { k:'change', h:'Type a verse in the ESV',
+        t:'Type “jn 3:16” or “jude 5” in the Contents search to go straight there, also when the contents list only the books.' },
+      { k:'change', h:'Finished stays finished',
+        t:'Opening a finished book no longer takes its finished mark off, and marks lost that way are back. Start over still clears it.' },
+      { k:'new', h:'Undo a removed highlight',
+        t:'Remove a highlight by mistake and Undo brings it back, with its note.' },
+      { k:'new', h:'Already in your library',
+        t:'Add a book you already have, and eReader offers to open that one instead.' }
+    ],
+    fixes:['Highlights and bookmarks stay on the right words after a book is downloaded again.',
+      'Saved data from an archived book no longer lands on a different book, and bookmarks keep their colour and character in the archive.',
+      'Notes save while you type; a half-written review or pasted text is kept if you close the panel.',
+      'Time on a page counts when you switch apps, jump or turn back, and pausing read aloud counts what you heard.',
+      'Reading time and percentages round down, so the goal and 100% show only when you’re there.',
+      'A Bible’s progress ends at Revelation, not at the tables and concordance behind it.',
+      'A new read-aloud speed starts with the next sentence or the one after.',
+      'A book deleted while it downloads stays deleted; waiting books say so, and a tap moves one up.',
+      'An update that doesn’t load completely no longer breaks reading offline.',
+      'Erase everything also deletes voices and saved audio.',
+      'Theme names sit under their own colours, and the bar for selected text fits small phones.'] },
   { v:'2026.12.17.2', d:'Dec 17, 2026',
     items:[
       { k:'change', h:'Smoother reading aloud', snip:'natjoin',
@@ -58,6 +82,13 @@ const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  peek:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card">
+      <div class="sn-row sn-hit" style="position:relative"><span class="sn-dot"></span><div class="sn-line w80" style="flex:1"></div><i class="sn-tap"></i></div>
+      <div class="sn-row"><b>Your place</b><span class="sn-mono">61%</span></div>
+      <div class="sn-line" style="position:relative;margin:0"><span style="position:absolute;inset:0 39% 0 0;border-radius:3px;background:var(--accent)"></span></div>
+    </div>
+  </div>`,
   natjoin:()=>`<div class="snip" style="--snt:4s">
     <div class="sn-card"><div class="sn-row"><b>${ICON.speaker}</b><span></span></div>
       <div class="sn-wave"><i style="flex:5"></i><i style="flex:3"></i><i style="flex:6"></i><i style="flex:4"></i><span class="sn-head"></span></div>
@@ -297,7 +328,7 @@ async function searchAllBooks(q){
     <p class="note" style="margin-top:0">${total?`“${esc(q)}” appears ${total.toLocaleString()} time${total===1?'':'s'} in ${res.length} book${res.length===1?'':'s'}.`:`“${esc(q)}” doesn’t appear in any downloaded book.`}</p>
     ${res.map(r=>`<div class="nbook"><div class="nbook-h"><b>${esc(r.d.title)}</b><span class="small">${r.n.toLocaleString()} match${r.n===1?'':'es'}</span></div>${r.hits.map(i=>`<button class="hlrow ftrow" type="button" data-act="go" data-id="${r.d.id}" data-i="${i}"><span class="bar" style="background:var(--accent)"></span><div class="grow"><div class="t">${mark(snipOf(r.x,i))}</div><div class="where">${esc(chapterName(r.d,i))}${chapterName(r.d,i)?' · ':''}${pctOf(r.d,i)}%</div></div></button>`).join('')}${r.n>r.hits.length?`<p class="note" style="margin:4px 0 0">Showing the first ${r.hits.length} of ${r.n.toLocaleString()}. Open the book and use its search for the rest.</p>`:''}</div>`).join('')}
     ${skipped?`<p class="note">Not searched: ${skipped} book${skipped===1?'':'s'} on your shelf that ${skipped===1?'hasn’t':'haven’t'} been downloaded yet.</p>`:''}`, {
-    go:async(b)=>{ closeSheet(); const id=b.dataset.id, i=+b.dataset.i; if(await openDoc(id)!==false){ R.returnTo='library'; goTo(i,true); } }
+    go:async(b)=>{ closeSheet(); const id=b.dataset.id, i=+b.dataset.i; if(await openDoc(id)!==false){ R.returnTo='library'; goTo(i,true,true); } }
   });
 }
 

@@ -2,7 +2,7 @@
    - The app's own files: network first, so updates arrive right away; cached copy when offline.
    - The EPUB/PDF readers, fonts and the natural-voice engine: cached after first download, so they work offline.
    - Everything else (articles you load by link) is left alone. */
-const CACHE='tooz-v56';
+const CACHE='tooz-v57';
 const CORE = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-512.png', 'piper-worker.js', 'mp3-worker.js'];
 const LIBS = [
   'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
@@ -14,7 +14,9 @@ const CACHE_HOSTS = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gsta
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    await c.addAll(CORE).catch(() => {});
+    /* all of the app's files or nothing: if one fails, this update stops here, the old copy keeps working, and the
+       browser tries again next time */
+    await c.addAll(CORE.map(u => new Request(u, { cache: 'no-cache' })));
     await Promise.all(LIBS.map(u => fetch(u, { mode: 'cors' }).then(r => r.ok && c.put(u, r)).catch(() => {})));
     await self.skipWaiting();
   })());
@@ -22,7 +24,17 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    /* carry the fonts, readers and voice engine over from the old copy, then drop it */
+    const c = await caches.open(CACHE);
+    for (const k of await caches.keys()) {
+      if (k === CACHE) continue;
+      const old = await caches.open(k);
+      for (const req of await old.keys()) {
+        if (!CACHE_HOSTS.includes(new URL(req.url).hostname) || await c.match(req.url)) continue;
+        const r = await old.match(req); if (r) await c.put(req.url, r).catch(() => {});
+      }
+      await caches.delete(k);
+    }
     await self.clients.claim();
   })());
 });

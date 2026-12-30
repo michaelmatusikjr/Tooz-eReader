@@ -3,6 +3,20 @@
 Newest first. One short entry per decision: date, what was decided, why, who decided (Mick or Claude). Mick's
 feel-check feedback goes here too. Older history (before Nov 22) is summarized in `HISTORY.md` and `PRODUCT.md`.
 
+## 2026-12-30
+
+- **Mick: fix all 18 flaws from the review of 2026.12.17.2, plus A (Undo for a removed highlight) and B ("Already in your
+  library") (2026.12.30.1).** Test: `flaws.js`, numbered like the review.
+- **Mick: a quick look moves your place only once you read on** (over asking on leaving). `goTo(i, jump, peek)` sets
+  `R.peek`; `saveProgress` keeps the old place until about 1.6 screens of words from the spot (two page turns). It covers the
+  Notes tab, this book's highlights list, Search inside books and "Read it in context"; Contents, the book's own search,
+  the bookmark list in Contents and the slider still move it at once.
+- **Claude's calls.** A finished book opens at the start, or where a re-read got to; the finish question comes only the first
+  time and has "I haven't finished it". Books with a finish date but no mark get the mark back at start. Reading time on a
+  page counts when leaving the app (`creditHold`), jumping, turning back or starting read aloud, never twice (`CLK.paid`).
+  A Bible's end is the end of Revelation (`meta.end`, `docEnd`, `pctAt`); the slider and Location still cover the whole file.
+  A speed change cuts the joined clip after the current sentence, or one later when under 1.2 s is left (`TTS.clip.cut`).
+
 ## 2026-12-17
 
 - **Mick — feel check: still "too long of a pause between one audio file and the next" (2026.12.17.2).** The gap is the

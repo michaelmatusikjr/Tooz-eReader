@@ -124,6 +124,7 @@ async function abPlayPart(p, i, seq){
     a.play().catch(()=>{ if(seq===TTS.seq && TTS.on){ ttsStop(); toast('Couldn’t play the audio. Tap play to try again.'); } }); };
   if(t0>0 && a.readyState<1) a.addEventListener('loadedmetadata', go, {once:true}); else go();
   clearInterval(TTS.kt);
+  TTS.part=()=>{ const g=p.segs[s], ms=(a.currentTime-g[2])*1000/natRate(); if(ms>0) recordStats(ms, Math.max(0,Math.min(TTS.cur,g[1])-g[0])); };
   TTS.kt=setInterval(()=>{
     if(seq!==TTS.seq){ clearInterval(TTS.kt); return; }
     const ct=a.currentTime;
@@ -135,7 +136,7 @@ async function abPlayPart(p, i, seq){
     if(w!==TTS.cur) ttsMark(w);
   },150);
   a.onended=()=>{
-    clearInterval(TTS.kt);
+    clearInterval(TTS.kt); TTS.part=null;
     if(seq!==TTS.seq || !TTS.on) return;
     const g=p.segs[p.segs.length-1]; recordStats(Math.max(300,(p.dur-g[2])*1000/natRate()), g[1]-g[0]);
     if(p.j>=R.n){ ttsStop(); toast('Finished reading aloud'); return; }

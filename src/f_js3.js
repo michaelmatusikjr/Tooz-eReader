@@ -9,8 +9,8 @@ function todayMs(){ const st=LS.get('stats',{}); return (st[dayKey()]||{}).ms||0
 function dayGoalMins(k,st){ if(k===dayKey()) return S.goalMins||0; const g=st&&st[k]&&st[k].goal; return g>=0&&g!=null? g : (S.goalLegacy||0); }
 function setGoalMins(v){ v=Math.max(0,Math.min(1440,Math.round(+v)||0)); S.goalMins=v; const st=LS.get('stats',{}), k=dayKey(); if(st[k]){ st[k].goal=v; LS.set('stats',st); } saveSettings(); }
 function updateToday(){ try{ goalRing(); }catch(e){} }
-function recordStats(ms, words){
-  if(words<1||ms<500) return; const st=LS.get('stats',{}); const k=dayKey(); const d=st[k]||{ms:0,words:0};
+function recordStats(ms, words, any){   /* words 0: time on a page that isn't turned yet; any: count the words even if the time is short */
+  if(!(any? words>0 : ms>=500)) return; const st=LS.get('stats',{}); const k=dayKey(); const d=st[k]||{ms:0,words:0};
   const before=d.ms; d.ms+=ms; d.words+=words; d.goal=S.goalMins||0; st[k]=d; LS.set('stats',st);
   const goal=(S.goalMins||0)*60000;
   if(goal && before<goal && d.ms>=goal){ toast('You’ve reached your reading goal of '+S.goalMins+' minute'+(S.goalMins===1?'':'s')+'.', null, 7000); try{ Drop.celebrate(); }catch(e){} }
@@ -25,10 +25,10 @@ function renderStats(again){
   let streak=0; const d=new Date(); if(!met(dayKey(d))) d.setDate(d.getDate()-1);
   while(met(dayKey(d))){ streak++; d.setDate(d.getDate()-1); }
   const avg=tms>0?Math.round(tw/(tms/60000)):0; const fin=LIB.filter(x=>x.finished).length;
-  const week=[]; for(let q=6;q>=0;q--){ const x=new Date(); x.setDate(x.getDate()-q); const k=dayKey(x); week.push({k, lbl:x.toLocaleDateString(undefined,{weekday:'short'}).slice(0,2), m:Math.round((st[k]?.ms||0)/60000), met:!!dayGoalMins(k,st)&&(st[k]?.ms||0)>=dayGoalMins(k,st)*60000}); }
+  const week=[]; for(let q=6;q>=0;q--){ const x=new Date(); x.setDate(x.getDate()-q); const k=dayKey(x); week.push({k, lbl:x.toLocaleDateString(undefined,{weekday:'short'}).slice(0,2), m:Math.floor((st[k]?.ms||0)/60000), met:!!dayGoalMins(k,st)&&(st[k]?.ms||0)>=dayGoalMins(k,st)*60000}); }
   const max=Math.max(1, S.goalMins||0, ...week.map(w=>w.m));
-  const todayMin=Math.round(today.ms/60000);
-  const pct=goal?Math.min(100,Math.round(100*today.ms/goal)):0;
+  const todayMin=Math.floor(today.ms/60000);   /* rounded down, so the goal never looks met before it is */
+  const pct=goal?Math.min(100,Math.floor(100*today.ms/goal)):0;
   $('#statsBody').innerHTML=`
     <div class="chart">
       <div class="topbar" style="padding:0"><h2>Daily reading goal</h2><span class="val" style="font-family:var(--f-mono);color:var(--accent)">${S.goalMins?S.goalMins+' min':'Off'}</span></div>
@@ -235,19 +235,21 @@ function closeSettingsCat(){
 }
 
 /* downloads one at a time, in the background; a failure doesn't stop the rest */
-const DLQ={ids:new Set(), chain:Promise.resolve()};
+const DLQ={ids:new Set(), q:[], ctl:new Map(), run:null};   /* ids: waiting or downloading; q: waiting, next first; ctl: stops a download */
 function downloadQueue(metas){
-  for(const m of metas){
-    if(!m.pending || DLQ.ids.has(m.id)) continue;
-    DLQ.ids.add(m.id);
-    DLQ.chain=DLQ.chain.then(async()=>{
+  for(const m of metas){ if(!m.pending || DLQ.ids.has(m.id)) continue; DLQ.ids.add(m.id); DLQ.q.push(m); }
+  renderLibrary();
+  return DLQ.run || (DLQ.run=(async()=>{
+    while(DLQ.q.length){ const m=DLQ.q.shift(); if(!LIB.includes(m) || !m.pending){ if(!LIB.some(x=>x.id===m.id && x!==m)) DLQ.ids.delete(m.id); continue; }
       m.dl=1; renderLibrary(); sugRefresh();
       try{ await fetchShelfBook(m); }catch(e){}
-      delete m.dl; DLQ.ids.delete(m.id); renderLibrary(); sugRefresh();
-    });
-  }
-  return DLQ.chain;
+      delete m.dl; if(LIB.includes(m)) DLQ.ids.delete(m.id); renderLibrary(); sugRefresh(); }
+    DLQ.run=null;
+  })());
 }
+/* tapping a book that's waiting makes it the next one */
+function dlFront(id){ const k=DLQ.q.findIndex(m=>m.id===id); if(k<0) return; DLQ.q.unshift(...DLQ.q.splice(k,1)); renderLibrary(); }
+function dlDrop(id){ DLQ.q=DLQ.q.filter(m=>m.id!==id); DLQ.ids.delete(id); const c=DLQ.ctl.get(id); if(c){ c.abort(); DLQ.ctl.delete(id); const t=$('#toast'); if(/^(Downloading|Trying another way)/.test($('#toastMsg').textContent)) t.hidden=true; } }
 const SHELF_GROUPS=()=>{ const g=[]; for(const b of SHELF){ const t=b.tags[0]; let x=g.find(y=>y[0]===t); if(!x) g.push(x=[t,[]]); x[1].push(b); } return g; };
 function sugHTML(){
   return SHELF_GROUPS().map(([t,bs])=>`<div class="set"><div class="hd"><b>${esc(t)}</b></div>${bs.map(b=>{
@@ -414,14 +416,14 @@ const byName=(a,b)=>a.localeCompare(b, undefined, {sensitivity:'base', numeric:t
 function allTags(){ const m=new Map(); for(const d of LIB) for(const t of tagsOf(d)){ const k=t.toLowerCase(); if(!m.has(k)) m.set(k,t); } return [...m.values()].sort(byName); }
 function allOf(key){ const m=new Map(); for(const d of LIB){ const v=(d[key]||'').trim(); if(v && !m.has(v.toLowerCase())) m.set(v.toLowerCase(), v); } return [...m.values()].sort(byName); }
 function docCard(d){
-  const pct=d.finished?100:Math.round(100*d.pos/Math.max(1,d.count-1));
-  const left=fmtMins((d.count-d.pos)/(S.measuredWpm||230));
+  const pct=pctRead(d);
+  const left=fmtMins((docEnd(d)-d.pos)/(S.measuredWpm||230));
   const tg=tagsOf(d); const sz=d.pending&&SHELF_SIZE[d.id];
   return `<div class="doc" data-open="${d.id}" role="button" tabindex="0" style="--p:${d.pending?0:pct}%">
       <div class="t"><span class="tag">${KIND[d.kind]||'Text'}</span>${esc(d.title)}</div>
       <button class="icon-btn more" type="button" data-more="${d.id}" aria-label="Edit or organize ${esc(d.title)}">${ICON.more}</button>
       ${d.author?`<div class="a">${esc(d.author)}</div>`:''}
-      <div class="m">${d.pending? (d.dl?'Downloading…':'Free book · tap to download'+(sz?' ('+sz+')':'')) : d.count.toLocaleString()+' words · '+(d.finished?'Finished':pct+'% · '+left+' left')}</div>
+      <div class="m">${d.pending? (d.dl?'Downloading…':DLQ.ids.has(d.id)?(DLQ.q[0]&&DLQ.q[0].id===d.id?'Next to download':'Waiting to download · tap to move it up'):'Free book · tap to download'+(sz?' ('+sz+')':'')) : d.count.toLocaleString()+' words · '+(d.finished?'Finished':pct+'%'+(pct<100?' · '+left+' left':''))}</div>
       ${tg.length?`<div class="tg">${tg.map(t=>`<span>${esc(t)}</span>`).join('')}</div>`:''}</div>`;
 }
 /* "Jane Austen" sorts under Austen */
@@ -545,7 +547,7 @@ $('#v-library').addEventListener('click',e=>{
 });
 $('#libFind').addEventListener('input',e=>{ LIBV.q=e.target.value; renderLibrary(); });
 $('#addBtn').innerHTML=ICON.plus+'Add to library';
-$('#addBtn').onclick=()=>openSheet('Add to library', `
+$('#addBtn').onclick=()=>{ ARCH_RESTORE=null; openSheet('Add to library', `
   <button class="addopt" type="button" data-act="file">${ICON.file}<span><b>Open a file</b><small>EPUB, PDF, TXT, Markdown or HTML</small></span></button>
   <button class="addopt" type="button" data-act="link">${ICON.link}<span><b>Paste a link</b><small>Loads the article from a web page</small></span></button>
   <button class="addopt" type="button" data-act="paste">${ICON.paste}<span><b>Paste text</b><small>Copied text, or anything you type</small></span></button>
@@ -554,7 +556,7 @@ $('#addBtn').onclick=()=>openSheet('Add to library', `
   file:()=>{ closeSheet(); $('#fileIn').value=''; $('#fileIn').click(); },
   link:()=>{ closeSheet(); openLink(); },
   paste:()=>{ closeSheet(); openPaste(false); }
-});
+}); };
 
 function docOptions(id, keep){
   const d=LIB.find(x=>x.id===id); if(!d) return;
@@ -612,9 +614,9 @@ function filterTagChips(v){ const q=(v||'').trim().toLowerCase();
 /* a book at 98% or more that isn't marked finished: ask once, then stay quiet until more of it is read */
 function nearFinishCheck(){
   if($('#v-library').hidden || !$('#sheet').hidden || (R.meta&&R.mode)) return;
-  const d=LIB.filter(m=>!m.pending && !m.finished && m.kind!=='sample' && (m.count||0)>1 && (m.pos||0)/(m.count-1)>=0.98 && !((m.nearAsked||-1)>=(m.pos||0))).sort((a,b)=>(b.lastRead||0)-(a.lastRead||0))[0];
+  const d=LIB.filter(m=>!m.pending && !m.finished && m.kind!=='sample' && (m.count||0)>1 && (m.pos||0)/Math.max(1,docEnd(m)-1)>=0.98 && !((m.nearAsked||-1)>=(m.pos||0))).sort((a,b)=>(b.lastRead||0)-(a.lastRead||0))[0];
   if(!d) return;
-  openSheet('Have you finished this book?', `<p class="note" style="margin-top:0">You’re ${Math.floor(100*(d.pos||0)/(d.count-1))}% of the way through “${esc(d.title)}”. Have you finished it?</p><div class="row"><button class="btn" type="button" data-act="no">Not yet</button><button class="btn primary" type="button" data-act="yes">Yes, I finished</button></div>`, {
+  openSheet('Have you finished this book?', `<p class="note" style="margin-top:0">You’re ${pctRead(d)}% of the way through “${esc(d.title)}”. Have you finished it?</p><div class="row"><button class="btn" type="button" data-act="no">Not yet</button><button class="btn primary" type="button" data-act="yes">Yes, I finished</button></div>`, {
     yes:()=>{ d.finished=true; d.finishedAt=Date.now(); d.keepFinished=false; touch(d); renderLibrary(); finishPrompt(d.id); },
     no:()=>openSheet('Finish it now?', `<p class="note" style="margin-top:0">Do you want to finish “${esc(d.title)}” now?</p><div class="row"><button class="btn" type="button" data-act="later">No</button><button class="btn primary" type="button" data-act="now">Yes, open it</button></div>`, {
       now:()=>{ closeSheet(); openDoc(d.id); },
@@ -635,6 +637,7 @@ async function leaveCard(id){
   await new Promise(r=>setTimeout(r,270));
 }
 async function removeBook(id){
+  dlDrop(id);
   if(R.meta&&R.meta.id===id){ if(R.mode) closeReader(true); R.meta=null; }
   try{ localStorage.removeItem('rf.pos.'+id); }catch(e){}
   await Store.del('meta',id).catch(()=>{}); await Store.del('texts',id).catch(()=>{}); abDelete(id).catch(()=>{}); LIB=LIB.filter(x=>x.id!==id); BK.cache.delete(id);
@@ -790,18 +793,19 @@ function migrateTags(){
 /* ---------- archive ---------- */
 const ARCH={ list:()=>{ if(!ARCH._l) ARCH._l=LS.get('archive',[]); return ARCH._l; }, save:()=>LS.set('archive',ARCH.list()), _l:null };
 let ARCH_RESTORE=null;
-const pctRead=d=>d.finished?100:Math.floor(100*(d.pos||0)/Math.max(1,(d.count||1)-1));
+const pctRead=d=>d.finished?100:pctAt(d,d.pos||0);
 function archiveFlow(id){
   const d=LIB.find(x=>x.id===id); if(!d) return;
   if(!d.finished) openSheet('Did you finish it?', `<p class="note">You’re ${pctRead(d)}% of the way through “${esc(d.title)}”. Did you finish reading it?</p><div class="row"><button class="btn" type="button" data-act="no">No, I didn’t finish</button><button class="btn primary" type="button" data-act="yes">Yes, I finished</button></div>`, { yes:()=>archiveSheet(id,true), no:()=>archiveSheet(id,false) });
   else archiveSheet(id,true);
 }
+const ARC_DRAFT=new Map();   /* a rating and review not archived yet, kept until the app closes */
 function archiveSheet(id, finished, st){
   const d=LIB.find(x=>x.id===id); if(!d) return;
   const hl=d.highlights||[], notes=hl.filter(h=>h.note).length, bm=(d.bookmarks||[]).length;
-  st=st||{keep:{progress:true, bookmarks:true, highlights:true, notes:true}, rating:0, review:''};
+  st=st||(finished&&ARC_DRAFT.get(id))||{keep:{progress:true, bookmarks:true, highlights:true, notes:true}, rating:0, review:''};
   const opt=[['progress','Reading progress',finished?'':pctRead(d)+'%'],['bookmarks','Bookmarks',bm],['highlights','Highlights',hl.length],['notes','Notes',notes]].filter(([k,,n])=>k==='progress'||n);
-  const grab=()=>{ const r=$('#arcReview'); if(r) st.review=r.value; };
+  const grab=()=>{ const r=$('#arcReview'); if(r) st.review=r.value; if(finished) ARC_DRAFT.set(id,st); };
   openSheet(finished?'Archive a finished book':'Archive as Did Not Finish', `
     <p class="note" style="margin-top:0">“${esc(d.title)}” leaves your library and the book itself is deleted. ${finished?'It’s recorded as finished today.':'It’s recorded as <b>Did Not Finish</b>.'} You can add it back from Settings.</p>
     <div class="small" style="color:var(--muted)">Keep with the archive</div>
@@ -812,10 +816,12 @@ function archiveSheet(id, finished, st){
     <div class="row" style="margin-top:14px"><button class="btn" type="button" data-act="cancel">Cancel</button><button class="btn primary" type="button" data-act="go">${ICON.archive} Archive</button></div>`, {
     kp:(b)=>{ grab(); st.keep[b.dataset.k]=!st.keep[b.dataset.k]; archiveSheet(id,finished,st); },
     star:(b)=>{ grab(); const v=+b.dataset.v; st.rating= st.rating===v?0:v; archiveSheet(id,finished,st); },
-    cancel:()=>closeSheet(),
-    go:async()=>{ grab(); closeSheet(); await archiveBook(d, finished, st); }
+    cancel:()=>{ grab(); closeSheet(); }, __gone:grab,
+    go:async()=>{ grab(); ARC_DRAFT.delete(id); closeSheet(); await archiveBook(d, finished, st); }
   });
 }
+/* a bookmark's colour, character and order */
+const bmLook=b=>({...(b.c?{c:b.c}:{}), ...(b.ch?{ch:b.ch}:{}), ...(b.o!=null?{o:b.o}:{})});
 async function archiveBook(d, finished, st){
   await bookSnips(d).catch(()=>{});
   const t=d.pending?null:((R.meta&&R.meta.id===d.id&&R.text)||await Store.get('texts',d.id).catch(()=>null)||fetchText(d));
@@ -825,7 +831,7 @@ async function archiveBook(d, finished, st){
     status:finished?'finished':'dnf', finishedAt:finished?(d.finishedAt||Date.now()):null, archivedAt:Date.now(),
     rating:finished?(st.rating||0):0, review:finished?(st.review||'').trim():'',
     kept:{ dashSplit: !!d.dashSplit, rangeJoin: !!d.rangeJoin, progress: k.progress? {pos:finished?Math.max(0,(d.count||1)-1):(d.pos||0), pct:pctRead(d)} : null,
-      bookmarks: k.bookmarks? (d.bookmarks||[]).map(b=>({i:b.i, name:b.name||'', at:b.at, q:snip(d,b.i,b.i+11)})) : [],
+      bookmarks: k.bookmarks? (d.bookmarks||[]).map(b=>({i:b.i, name:b.name||'', at:b.at, ...bmLook(b), q:snip(d,b.i,b.i+11)})) : [],
       highlights: (d.highlights||[]).filter(h=>k.highlights || (k.notes && h.note)).map(h=>({s:h.s, e:h.e, c:h.c, at:h.at, note:k.notes?(h.note||''):'', q:full(h.s,h.e), noteOnly:!k.highlights})) } };
   ARCH.list().unshift(rec); ARCH.save();
   await removeBook(d.id); await leaveCard(d.id); renderLibrary(); if(!$('#v-settings').hidden) renderSettings();
@@ -863,7 +869,7 @@ function openArchived(k, confirmDel){
 function applyKept(m, a){
   const kp=a.kept||{};
   if(kp.progress){ m.pos=a.status==='finished'?0:kp.progress.pos; m.lastRead=a.status==='finished'?0:Date.now(); LS.set('pos.'+m.id,{pos:m.pos,t:m.lastRead,fin:false}); }
-  m.bookmarks=(kp.bookmarks||[]).map(b=>({i:b.i, name:b.name, at:b.at}));
+  m.bookmarks=(kp.bookmarks||[]).map(b=>({i:b.i, name:b.name, at:b.at, ...bmLook(b)}));
   if(kp.dashSplit) m.dashSplit=1;
   if(kp.rangeJoin) m.rangeJoin=1;   /* saved word numbers already use the split-dash words */
   m.highlights=(kp.highlights||[]).map(h=>({s:h.s, e:h.e, c:h.c||1, at:h.at, ...(h.note?{note:h.note}:{})}));
@@ -882,21 +888,33 @@ async function restoreArchived(k){
     m.added=Date.now(); m.title=a.title; LIB.push(m); applyKept(m,a); take();
     closeSheet(); renderLibrary(); renderSettings(); toast('“'+a.title+'” is back in your library'); return;
   }
-  ARCH_RESTORE=a.id;
+  const arm=()=>{ closeSheet(); ARCH_RESTORE=a.id; };   /* only once a way to add it is picked; closing a sheet, cancelling the file or Add to library forgets it */
   openSheet('Add “'+a.title+'” back', `<p class="note" style="margin-top:0">Open or paste the same book again. Your ${[a.kept.progress?'place':'',(a.kept.highlights||[]).length?'highlights and notes':'',(a.kept.bookmarks||[]).length?'bookmarks':''].filter(Boolean).join(', ')||'tags'} will be added to it.</p>
     <button class="addopt" type="button" data-act="file">${ICON.file}<span><b>Open the file</b><small>EPUB, PDF, TXT, Markdown or HTML</small></span></button>
     <button class="addopt" type="button" data-act="link">${ICON.link}<span><b>Paste the link</b><small>${a.source&&/^https?:/.test(a.source)?esc(a.source.slice(0,60)):'The web page it came from'}</small></span></button>
     <button class="addopt" type="button" data-act="paste">${ICON.paste}<span><b>Paste the text</b><small>The same text you added before</small></span></button>`, {
-    file:()=>{ closeSheet(); $('#fileIn').value=''; $('#fileIn').click(); },
-    link:()=>{ closeSheet(); openLink(); setTimeout(()=>{ const i=$('#linkUrl')||$('#sheet input'); if(i&&a.source&&/^https?:/.test(a.source)) i.value=a.source; },80); },
-    paste:()=>{ closeSheet(); openPaste(false); }
+    file:()=>{ arm(); $('#fileIn').value=''; $('#fileIn').click(); },
+    link:()=>{ arm(); openLink(); setTimeout(()=>{ const i=$('#linkUrl')||$('#sheet input'); if(i&&a.source&&/^https?:/.test(a.source)) i.value=a.source; },80); },
+    paste:()=>{ arm(); openPaste(false); }
   });
 }
+$('#fileIn').addEventListener('cancel',()=>{ ARCH_RESTORE=null; });
 /* the next book added after "Add back" picks up the archived data */
 const addDocPlain=addDoc;
+const titleKey=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+/* one question, two answers; closing the sheet is the second answer */
+const askSheet=(title,body,yes,no)=>new Promise(r=>openSheet(title, `<p class="note" style="margin-top:0">${body}</p><button class="btn primary block" type="button" data-act="yes">${yes}</button><button class="btn block" type="button" data-act="no">${no}</button>`,
+  {yes:()=>{ closeSheet(); r(true); }, no:()=>{ closeSheet(); r(false); }, __gone:()=>r(null)}));
 addDoc=async function(d){
+  const have=LIB.find(m=>m.kind!=='sample' && !m.pending && titleKey(m.title)===titleKey(d.title) && titleKey(d.title) && Math.abs((m.count||0)-d.words.length)<=0.02*d.words.length+5);
+  let from=ARCH_RESTORE; ARCH_RESTORE=null;
+  if(have){ $('#toast').hidden=true;
+    if(await askSheet('Already in your library', `“${esc(have.title)}” is already in your library, with your place and notes. A second copy starts without them.`, 'Open the one I have', 'Add a second copy')!==false){ setTimeout(()=>openDoc(have.id),60); throw new Error('“'+have.title+'” is already in your library'); } }
+  if(from){ const a=ARCH.list().find(x=>x.id===from), x=a&&titleKey(a.title), y=titleKey(d.title);
+    if(a && !(x && y && (x===y || (Math.min(x.length,y.length)>=8 && (x.includes(y)||y.includes(x)))))){ $('#toast').hidden=true;
+      if(!await askSheet('Is this the same book?', `You were adding back “${esc(a.title)}”. This one is called “${esc(d.title||'Untitled')}”.`, 'Yes, add my saved data', 'No, it’s a different book')) from=null; } }
   const m=await addDocPlain(d);
-  if(ARCH_RESTORE){ const i=ARCH.list().findIndex(x=>x.id===ARCH_RESTORE); ARCH_RESTORE=null; if(i>=0){ const a=ARCH.list()[i]; applyKept(m,a); ARCH.list().splice(i,1); ARCH.save(); renderLibrary(); setTimeout(()=>toast('Your saved data was added to “'+m.title+'”'),3300); } }
+  if(from){ const i=ARCH.list().findIndex(x=>x.id===from); if(i>=0){ const a=ARCH.list()[i]; applyKept(m,a); ARCH.list().splice(i,1); ARCH.save(); renderLibrary(); setTimeout(()=>toast('Your saved data was added to “'+m.title+'”'),3300); } }
   return m;
 };
 
@@ -906,9 +924,11 @@ function finishPrompt(id, step){
   openSheet('You finished it!', `
     <p class="note" style="margin-top:0">You reached the end of “${esc(d.title)}”. What would you like to do with it?</p>
     <button class="btn block" type="button" data-act="keep">Keep it in my library</button>
+    <button class="btn block" type="button" data-act="not">I haven’t finished it</button>
     <button class="btn block" type="button" data-act="arch">${ICON.archive} Archive it</button>
     <div id="finDel">${step==='del'?`<p class="note">Delete “${esc(d.title)}” and all its highlights, notes and bookmarks? This can’t be undone.</p><div class="row"><button class="btn" type="button" data-act="back">Go back</button><button class="btn primary" style="background:var(--danger);border-color:var(--danger)" type="button" data-act="del">Delete</button></div>`:`<button class="btn block danger" type="button" data-act="ask">${ICON.trash} Delete it</button>`}</div>`, {
     keep:()=>{ d.keepFinished=true; touch(d); closeSheet(); },
+    not:()=>{ d.finished=false; d.finishedAt=null; d.nearAsked=d.pos||0; LS.set('pos.'+d.id,{pos:d.pos||0, t:Date.now(), fin:false}); d.lastRead=Date.now(); touch(d); renderLibrary(); closeSheet(); },
     arch:()=>archiveSheet(id,true),
     ask:()=>{ finishPrompt(id,'del'); revealEnd('#finDel'); }, back:()=>finishPrompt(id),
     del:async()=>{ closeSheet(); await removeBook(id); await leaveCard(id); renderLibrary(); toast('Deleted'); }
@@ -936,7 +956,7 @@ async function restoreTutorial(open){
 
 /* ---------- erase everything ---------- */
 function eraseAllSheet(){
-  openSheet('Erase everything?', `<p class="note" style="margin-top:0">This deletes every book, highlight, note, bookmark, saved word, archived book, reading log and setting in eReader on this device. It can’t be undone.</p><p class="note">If you might want any of it later, save a backup first.</p>
+  openSheet('Erase everything?', `<p class="note" style="margin-top:0">This deletes every book, highlight, note, bookmark, saved word, archived book, reading log, downloaded voice, saved audio and setting in eReader on this device. It can’t be undone.</p><p class="note">If you might want any of it later, save a backup first.</p>
     <button class="btn block" type="button" data-act="bk">Save a backup first</button>
     <button class="btn primary block" style="background:var(--danger);border-color:var(--danger)" type="button" data-act="go">Erase everything</button>`, {
     bk:()=>{ closeSheet(); backup(); },
@@ -946,6 +966,10 @@ function eraseAllSheet(){
 async function eraseAll(){
   closeSheet(); progress('Erasing…', null);
   try{ if(R.meta&&R.mode) closeReader(true); }catch(e){}
+  /* downloaded voices and saved audio live in the phone's private file storage; stop what writes there first */
+  for(const m of LIB) dlDrop(m.id);
+  try{ abPause(); }catch(e){} for(const W of [AB,PIP]) try{ W.w&&W.w.terminate(); W.w=null; }catch(e){}
+  try{ const root=await navigator.storage.getDirectory(); for(const n of ['audiobooks','piper']) for(let k=0;k<4;k++){ try{ await root.removeEntry(n,{recursive:true}); break; }catch(e){ if(e&&e.name==='NotFoundError') break; await sleep(250); } } }catch(e){}
   try{ Store.db&&Store.db.close(); }catch(e){} Store.db=null;
   const drop=name=>new Promise(r=>{ try{ const q=indexedDB.deleteDatabase(name); q.onsuccess=q.onerror=q.onblocked=()=>r(); }catch(e){ r(); } setTimeout(r,3000); });
   await drop('readfast'); await drop('tooz-kv');
@@ -997,10 +1021,9 @@ async function seedShelf(){
 }
 const gutenbergUrl=id=>`https://www.gutenberg.org/cache/epub/${id}/pg${id}-images-3.epub`;
 /* the app's own copy first; Gutenberg directly, then through the reader services (some phones' browsers are blocked from downloading it directly) */
-async function downloadEpub(src, label, P){
+async function downloadEpub(src, label, P, ctl=new AbortController()){
   const urls = src.startsWith('gutenberg:') ? (u=>[u, ...linkServices().map(f=>f(u))])(gutenbergUrl(src.slice(10))) : [src];
-  const ctl=new AbortController();
-  for(let k=0;k<urls.length;k++){
+  for(let k=0;k<urls.length && !ctl.signal.aborted;k++){
     try{
       P(k? 'Trying another way to download “'+label+'”…' : 'Downloading “'+label+'”…', 5);
       const {res,buf}=await fetchTimed(urls[k], ctl.signal, 25000, (g,t)=>P('Downloading “'+label+'”… '+fmtSize(g)+(t?' of '+fmtSize(t):''), t? 5+60*g/t : null));
@@ -1010,15 +1033,25 @@ async function downloadEpub(src, label, P){
   return null;
 }
 async function fetchShelfBook(meta){
-  const P=(m,p)=>progress(m,p);
-  const buf=await downloadEpub(meta.pending.src, meta.title, P);
+  /* deleted from the library while it downloads: stop, and keep nothing */
+  const ctl=new AbortController(), gone=()=>ctl.signal.aborted || !LIB.includes(meta);
+  const P=(m,p)=>{ if(!gone()) progress(m,p); };
+  DLQ.ctl.set(meta.id,ctl); let buf; try{ buf=await downloadEpub(meta.pending.src, meta.title, P, ctl); } finally{ if(DLQ.ctl.get(meta.id)===ctl) DLQ.ctl.delete(meta.id); }
+  if(gone()) return false;
   if(!buf){ toast('Couldn’t download “'+meta.title+'”. Check your internet connection and try again.', null, 7000); return false; }
   let d; try{ d=await parseFile(new File([buf], meta.title+'.epub'), (m,p)=>P(m, p==null?null:65+p*0.3)); }catch(e){ toast(e&&e.message||'That book couldn’t be opened.', null, 7000); return false; }
   P('Saving to your library…', 97);
   const text={id:meta.id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null};
+  /* give the fresh copy the same word numbers as the one the saved places were made in (dashes split, number ranges joined) */
+  text.chapters=d.chapters||[];
+  const kept=!!(meta.pos || (meta.highlights||[]).length || (meta.bookmarks||[]).length);
+  for(const [fn,flag] of [[dashSplitText,'dashSplit'],[rangeJoinText,'rangeJoin'],[hiddenCopiesText,'hidCopiesPos']]){ if(kept && !meta[flag]) break; fn(text,null); meta[flag]=1; }
+  const chapters=text.chapters; delete text.chapters;
+  if(gone()) return false;
   try{ await Store.put('texts',text); }catch(e){ toast('There isn’t enough storage on this device to save “'+meta.title+'”.', null, 7000); return false; }
-  moveToAnchors(meta, d.words);
-  Object.assign(meta,{count:d.words.length, chapters:d.chapters||[], imageCount:d.images?d.images.at.length:0, pending:null, subjects:(d.subjects||[]).slice(0,20)}); SUGG.delete(meta.id);
+  if(gone()){ await Store.del('texts',meta.id).catch(()=>{}); return false; }
+  moveToAnchors(meta, text.words);
+  Object.assign(meta,{count:text.words.length, chapters, imageCount:d.images?d.images.at.length:0, pending:null, subjects:(d.subjects||[]).slice(0,20)}); SUGG.delete(meta.id);
   if(!meta.author && d.author) meta.author=d.author;
   delete meta.dl; touch(meta); BK.cache.delete(meta.id); renderLibrary(); $('#toast').hidden=true;
   return true;
@@ -1075,7 +1108,7 @@ async function bookSnips(d){
   for(const [s,e] of need) SNIPS.set(d.id+'|'+s+'|'+e, joinWords(t,s,e));
 }
 const snip=(d,s,e)=>SNIPS.get(d.id+'|'+s+'|'+e)||'';
-const pctOf=(d,i)=>Math.round(100*i/Math.max(1,(d.count||1)-1));
+const pctOf=pctAt;
 function chapterName(d,i){ let c=null; for(const x of d.chapters||[]){ if(x.i<=i) c=x; else break; } return c?c.t:''; }
 /* Notes tab: each book is one folded row (title, counts, latest item); tap to unfold. A search field filters across
    everything and unfolds the books that match. NFOLD remembers what's unfolded for this session only. */
@@ -1174,7 +1207,7 @@ for(const id of ['#notesHl','#notesBm']) $(id).addEventListener('click',async e=
   const c=e.target.closest('[data-copy]');
   if(c){ const d=LIB.find(x=>x.id===c.dataset.copy); if(!d) return; await bookSnips(d); const txt=d.title+'\n\n'+d.highlights.map(h=>'“'+snip(d,h.s,h.e)+'”'+(h.note?'\nNote: '+h.note:'')).join('\n\n'); try{ await navigator.clipboard.writeText(txt); toast('Copied '+d.highlights.length+' highlight'+(d.highlights.length===1?'':'s')); }catch(err){ toast('Couldn’t copy on this device.'); } return; }
   const g=e.target.closest('[data-nb]'); if(!g) return;
-  const i=+g.dataset.ni; if(await openDoc(g.dataset.nb)!==false){ R.returnTo='words'; goTo(i,true); }
+  const i=+g.dataset.ni; if(await openDoc(g.dataset.nb)!==false){ R.returnTo='words'; goTo(i,true,true); }
 });
 
 /* ---------- sheet, toast, views ---------- */
@@ -1188,8 +1221,10 @@ function openSheet(title, body, acts, cls){
   sh.hidden=false; const bd=$('#backdrop'); bd.className=cls&&cls.includes('short')?'light':''; bd.hidden=false;
 }
 function closeSheet(){ $('#sheet').hidden=true; $('#backdrop').hidden=true; sheetActs={}; }
-$('#sheet').addEventListener('click',e=>{ if(ghost()){ e.preventDefault(); return; } const b=e.target.closest('[data-act]'); if(!b) return; const a=b.dataset.act; if(a==='__close'){ const bk=sheetActs.__back; if(bk) bk(); else closeSheet(); return; } const fn=sheetActs[a]; if(fn) fn(b,e); });
-$('#backdrop').onclick=()=>{ if(!ghost()) closeSheet(); };
+$('#sheet').addEventListener('click',e=>{ if(ghost()){ e.preventDefault(); return; } const b=e.target.closest('[data-act]'); if(!b) return; const a=b.dataset.act; if(a==='__close'){ const bk=sheetActs.__back; if(bk) bk(); else dismissSheet(); return; } const fn=sheetActs[a]; if(fn) fn(b,e); });
+/* closed by tapping outside or ✕ (not by one of its buttons): __gone lets a sheet keep what was typed */
+function dismissSheet(){ const g=sheetActs.__gone; closeSheet(); ARCH_RESTORE=null; if(g) g(); }
+$('#backdrop').onclick=()=>{ if(!ghost()) dismissSheet(); };
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if(!$('#sheet').hidden) closeSheet(); else if($('#imgOverlay')) $('#imgOverlay').remove(); } });
 /* toasts sit at the top of the screen; in a book with the controls showing they sit just below them */
 function placeToast(){ const t=$('#toast'); let y=null;
@@ -1234,7 +1269,7 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=34;
+const SAMPLE_V=35;
 const SAMPLE_HTML=`
 <h2>Welcome to eReader</h2>
 <p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
@@ -1282,7 +1317,7 @@ const SAMPLE_HTML=`
 <ul><li><strong>Word-start emphasis</strong> bolds the first part of each word, which helps some readers move faster.</li><li><strong>Adaptive pacing</strong> slows Speed and Auto-scroll a little on long sentences and long words, and speeds up on easy stretches.</li><li><strong>Daily reading goal</strong> lives on the Stats tab. Pick a number of minutes and watch your streak grow. Once you’ve set one, a small circle at the bottom right of the page fills as you read, and only closes when you reach your goal; tap it for your minutes today.</li><li><strong>Your year in books</strong>, also on Stats, lists the books you finished each year, your longest streak, and a goal for how many books to finish this year.</li></ul>
 <h2>How reading time is counted</h2>
 <p>eReader counts time while you turn pages, scroll, speed read or listen. Touching the page, highlighting, defining a word and writing a note all count as reading too.</p>
-<ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the page you were on when you closed it still counts.</li><li>If you don’t touch the screen for 5 minutes, eReader assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in <strong>Settings → Reading</strong>.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
+<ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the time on the page you were on still counts.</li><li>If you don’t touch the screen for 5 minutes, eReader assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in <strong>Settings → Reading</strong>.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
 <h2>Your library</h2>
 <p>Tap <strong>Add to library</strong> to open a file, paste a link or some text, or find free books. More suggested books, classics and two Bibles, are in <strong>Settings → Library and books</strong>: tap <strong>Add</strong> and the book downloads.</p>
 <p>Books you have started sit at the top under <strong>Continue reading</strong>, and each tile fills with colour from left to right as you read.</p>
@@ -1294,7 +1329,7 @@ const SAMPLE_HTML=`
 <p>Tap the three dots on any book to change its title or author and to tag it. As you add tags, eReader suggests some: the subjects the publisher or library gave the book, its form (poetry, sermons, letters, short stories), and topics drawn from the words in the book itself (download a free book first to see them). Your other tags are folded away underneath; tap to open them. Type a few letters to narrow the list. Filter by a tag to see those books together.</p>
 <p>To rename a tag or delete it from every book at once, go to <strong>Settings → Library and books</strong>.</p>
 <h2>Finishing and archiving</h2>
-<p>When you reach the end of a book and leave it, eReader asks whether to keep it, archive it or delete it. Archiving removes the book itself but can keep your place, bookmarks, highlights and notes, along with an optional star rating and review. The date you finished is saved for you.</p>
+<p>When you reach the end of a book and leave it, eReader asks whether to keep it, archive it or delete it. Archiving removes the book itself but can keep your place, bookmarks, highlights and notes, along with an optional star rating and review. The date you finished is saved for you, and the book stays finished if you open it again, unless you choose <strong>Start over</strong>.</p>
 <p>You can also archive a book from its three dots at any time. Unless you have reached the very end, eReader asks whether you finished it; if not, it is kept as <em>Did not finish</em>. Archived books live in <strong>Settings → Library and books</strong>, where you can read your notes, add a book back to your library with everything you kept, or delete it for good.</p>
 <p><strong>Start over from the beginning</strong>, also in the three dots, puts a book back to <em>Not started</em>.</p>
 <h2>Keeping your library safe</h2>
@@ -1375,6 +1410,8 @@ async function boot(){
   /* an older sample book is replaced by the current tour */
   for(const m of LIB){ if(m.kind==='sample' && m.sv!==SAMPLE_V){ try{ const d=sampleDoc(); await Store.put('texts',sampleText(m.id,d)); Object.assign(m,{title:d.title, count:d.words.length, chapters:d.chapters, pos:0, finished:false, bookmarks:[], highlights:[], sv:SAMPLE_V}); try{ localStorage.removeItem('rf.pos.'+m.id); }catch(e){} touch(m); }catch(e){} } }
   for(const m of LIB){ if(applySavedPos(m)) Store.put('meta',m).catch(()=>{}); }
+  /* opening a finished book used to take its finished mark off but left the finish date: put the mark back */
+  for(const m of LIB) if(m.finishedAt && !m.finished){ m.finished=true; m.keepFinished=true; const p=LS.get('pos.'+m.id,null); if(p){ p.fin=true; LS.set('pos.'+m.id,p); } Store.put('meta',m).catch(()=>{}); }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{}); }catch(e){}
   try{ if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){}
   for(const m of LIB) delete m.dl;
