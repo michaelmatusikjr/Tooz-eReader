@@ -6,7 +6,7 @@
 /* today's reading toward the daily goal: the small circle in the reader (only when a goal is set) */
 function todayMs(){ const st=LS.get('stats',{}); return (st[dayKey()]||{}).ms||0; }
 /* the goal (in minutes) a day is judged by: today uses the current goal, earlier days keep the goal they were read under */
-function dayGoalMins(k,st){ if(k===dayKey()) return S.goalMins||0; const g=st&&st[k]&&st[k].goal; return g>=0&&g!=null? g : (S.goalLegacy||0); }
+function dayGoalMins(k,st){ if(k===dayKey()) return S.goalMins||0; const g=st&&st[k]&&st[k].goal; return g>=0&&g!=null? g : Math.max(0,S.goalLegacy||0); }   /* never below 0: every day would count as met, without end */
 function setGoalMins(v){ v=Math.max(0,Math.min(1440,Math.round(+v)||0)); S.goalMins=v; const st=LS.get('stats',{}), k=dayKey(); if(st[k]){ st[k].goal=v; LS.set('stats',st); } saveSettings(); }
 function updateToday(){ try{ goalRing(); }catch(e){} }
 function recordStats(ms, words, any){   /* words 0: time on a page that isn't turned yet; any: count the words even if the time is short */
@@ -24,7 +24,7 @@ function renderStats(again){
   const met=(k)=>{ const g=dayGoalMins(k,st)*60000; return g ? (st[k]?.ms||0)>=g : (st[k]?.words||0)>0; };
   let streak=0; const d=new Date(); if(!met(dayKey(d))) d.setDate(d.getDate()-1);
   while(met(dayKey(d))){ streak++; d.setDate(d.getDate()-1); }
-  const avg=tms>0?Math.round(tw/(tms/60000)):0; const fin=LIB.filter(x=>x.finished).length;
+  const avg=tms>0?Math.round(tw/(tms/60000)):0; const fin=finishedCount();
   const week=[]; for(let q=6;q>=0;q--){ const x=new Date(); x.setDate(x.getDate()-q); const k=dayKey(x); week.push({k, lbl:x.toLocaleDateString(undefined,{weekday:'short'}).slice(0,2), m:Math.floor((st[k]?.ms||0)/60000), met:!!dayGoalMins(k,st)&&(st[k]?.ms||0)>=dayGoalMins(k,st)*60000}); }
   const max=Math.max(1, S.goalMins||0, ...week.map(w=>w.m));
   const todayMin=Math.floor(today.ms/60000);   /* rounded down, so the goal never looks met before it is */
@@ -89,7 +89,7 @@ function statsGrow(again, goalMet){
 /* ---------- app settings (the Aa panel has mode, theme and text; the other reading options are here) ---------- */
 function catSummary(k){
   if(k==='reading') return 'Idle '+(S.idleMins||5)+' min · '+['Chapter time','Book time','Location'][S.info||0];
-  if(k==='look'){ if(S.theme==='auto') return 'Match phone'; const t=S.themes.find(x=>x.id===S.theme); return t?t.label:''; }
+  if(k==='look'){ const p=pickedTheme(); if(p==='auto') return 'Match phone'; const t=S.themes.find(x=>x.id===p); return t?t.label:''; }
   if(k==='books'){ const n=LIB.filter(m=>m.kind!=='sample').length; return n+' book'+(n===1?'':'s'); }
   if(k==='backup') return 'Last backup: '+fmtWhen(LS.get('bk.at',0));
   if(k==='help') return 'Version '+APP_VERSION;
@@ -288,7 +288,7 @@ async function buildBackup(){
     parts.push(j);
   }
   for(const k of [...BK.cache.keys()]) if(!ids.has(k)) BK.cache.delete(k);
-  const head=JSON.stringify({app:'Tooz', version:2, savedAt:new Date().toISOString(), meta, words:WORDS, stats:LS.get('stats',{}), archive:ARCH.list(), settings:S, prefs:{libSort:LS.get('libSort',null), qstyle:LS.get('qstyle',null), notesSeg:LS.get('notesSeg',null)}});
+  const head=JSON.stringify({app:'Tooz', version:2, savedAt:new Date().toISOString(), meta, words:WORDS, stats:LS.get('stats',{}), archive:ARCH.list(), finlog:FINLOG.list(), settings:S, prefs:{libSort:LS.get('libSort',null), qstyle:LS.get('qstyle',null), notesSeg:LS.get('notesSeg',null)}});
   return head.slice(0,-1)+',"texts":['+parts.join(',')+']}';
 }
 function backupDone(){ LS.set('bk.at',Date.now()); LS.set('bk.sig',librarySig()); if($('#bkLast')) bkSettingsUI(); }
@@ -320,10 +320,12 @@ $('#restoreIn').addEventListener('change',async e=>{
         let k=0; const tot=b.texts.length+b.meta.length;
         BK.cache.clear();
         for(const t of b.texts){ progress('Restoring … '+(++k)+' of '+tot, 100*k/tot); await Store.put('texts',fromPortable(t)); }
-        for(const m of b.meta){ progress('Restoring … '+(++k)+' of '+tot, 100*k/tot); await Store.put('meta',m); }
-        LIB=await Store.all('meta');
+        for(const m of b.meta){ progress('Restoring … '+(++k)+' of '+tot, 100*k/tot); await Store.put('meta',m);
+          for(const k of ['pos.','tear.']) try{ localStorage.removeItem('rf.'+k+m.id); }catch(_){} }   /* this phone's newer quick copy of the place would win at the next start */
+        FTX.clear(); SNIPS.clear(); LIB=await Store.all('meta');
         const have=new Set(WORDS.map(w=>w.id)); for(const w of b.words) if(!have.has(w.id)) WORDS.push(w); WORDS.sort((a,c)=>c.at-a.at); saveWords();
         if(Array.isArray(b.archive)){ const have=new Set(ARCH.list().map(a=>a.id+'|'+a.archivedAt)); for(const a of b.archive) if(!have.has(a.id+'|'+a.archivedAt)) ARCH.list().push(a); ARCH.list().sort((x,y)=>y.archivedAt-x.archivedAt); ARCH.save(); }
+        if(Array.isArray(b.finlog)) FINLOG.merge(b.finlog);
         migrateTags();
         const st=LS.get('stats',{}); for(const k in b.stats){ if(!st[k]||(st[k].ms||0)<(b.stats[k].ms||0)) st[k]=b.stats[k]; } LS.set('stats',st);
         if(withSettings){ for(const k in b.settings){ if(k in DEFAULTS && typeof b.settings[k]===typeof DEFAULTS[k]) S[k]=b.settings[k]; } normThemes(); saveSettings(); applyLook();
@@ -344,7 +346,7 @@ async function kvSet(k,v){ const db=await kvDB(); if(!db) return; return new Pro
 function librarySig(){
   let mod=0; for(const m of LIB) mod=Math.max(mod, m.mod||0, m.lastRead||0);
   const st=LS.get('stats',{}); let ms=0; for(const k in st) ms+=(st[k].ms||0);
-  const ar=ARCH.list(); return [LIB.length, mod, WORDS.length, WORDS[0]?WORDS[0].at:0, Math.round(ms/1000), ar.length, ar[0]?ar[0].archivedAt:0].join('|');
+  const ar=ARCH.list(), fl=FINLOG.list().length; return [LIB.length, mod, WORDS.length, WORDS[0]?WORDS[0].at:0, Math.round(ms/1000), ar.length, ar[0]?ar[0].archivedAt:0, ...(fl?[fl]:[])].join('|');
 }
 const bkChanged=()=>LS.get('bk.sig','')!==librarySig();
 function fmtWhen(t){ if(!t) return 'never'; const d=new Date(t); return d.toDateString()===new Date().toDateString()? 'today at '+d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : d.toLocaleDateString([], {month:'short', day:'numeric', year:'numeric'}); }
@@ -590,7 +592,11 @@ function docOptions(id, keep){
       touch(d); renderLibrary(); closeSheet(); toast('Saved'); },
     notes:async()=>{ closeSheet(); if(await openDoc(id)!==false){ R.returnTo='library'; openToc((d.highlights||[]).length?'hls':'marks'); } },
     export:()=>exportSheet(d),
-    restart:async()=>{ if(R.meta&&R.meta.id===id&&R.mode) closeReader(); startOver(d); renderLibrary(); closeSheet(); toast('Back to the beginning'); },
+    restart:async()=>{ if(R.meta&&R.meta.id===id&&R.mode) closeReader(); const had={...d}, at=LS.get('pos.'+id,null); startOver(d); renderLibrary(); closeSheet();
+      toast('Back to the beginning', {label:'Undo', fn:()=>{
+        for(const k of ['pos','finished','lastRead','keepFinished','finishedAt','nearAsked','history']){ if(k in had) d[k]=had[k]; else delete d[k]; }
+        if(at) LS.set('pos.'+id,at); else try{ localStorage.removeItem('rf.pos.'+id); }catch(e){}
+        touch(d); renderLibrary(); if(R.meta===d && R.mode) goTo(d.pos||0); }}); },
     archive:()=>archiveFlow(id),
     askdel:()=>{ revealEnd('#delZone'); $('#delZone').innerHTML=`<p class="note">Delete “${esc(d.title)}” and its highlights and bookmarks? Your saved words stay in Notes.</p><div class="row"><button class="btn" type="button" data-act="nodel">Keep it</button><button class="btn primary" style="background:var(--danger);border-color:var(--danger)" type="button" data-act="del">Delete</button></div>`; },
     nodel:()=>docOptions(id, draft),
@@ -626,7 +632,8 @@ function nearFinishCheck(){
 }
 /* bring a confirmation that just appeared at the bottom of a sheet into view */
 function revealEnd(sel){ setTimeout(()=>{ const el=$(sel); if(el) el.scrollIntoView({block:'end', behavior:'smooth'}); }, 60); }
-function startOver(d){ d.pos=0; d.finished=false; d.lastRead=0; d.keepFinished=false; d.finishedAt=null; d.nearAsked=null; LS.set('pos.'+d.id,{pos:0,t:0,fin:false}); touch(d); }
+function startOver(d){ if(d.finished && d.finishedAt) d.history=[...(d.history||[]), {status:'finished', finishedAt:d.finishedAt}];   /* reading it again doesn't undo having finished it */
+  d.pos=0; d.finished=false; d.lastRead=0; d.keepFinished=false; d.finishedAt=null; d.nearAsked=null; LS.set('pos.'+d.id,{pos:0,t:0,fin:false}); touch(d); }
 /* the card collapses (fade + shrink) before the list redraws, so you see where it went */
 async function leaveCard(id){
   const c=$('#docList')&&$('#docList').querySelector(`.doc[data-open="${CSS.escape(id)}"]`);
@@ -636,11 +643,11 @@ async function leaveCard(id){
   c.style.height='0'; c.style.opacity='0'; c.style.marginTop='0'; c.style.marginBottom='0'; c.style.paddingTop='0'; c.style.paddingBottom='0'; c.style.borderWidth='0';
   await new Promise(r=>setTimeout(r,270));
 }
-async function removeBook(id){
-  dlDrop(id);
+async function removeBook(id, archived){
+  dlDrop(id); if(!archived) FINLOG.keep(LIB.find(x=>x.id===id));
   if(R.meta&&R.meta.id===id){ if(R.mode) closeReader(true); R.meta=null; }
   try{ localStorage.removeItem('rf.pos.'+id); }catch(e){}
-  await Store.del('meta',id).catch(()=>{}); await Store.del('texts',id).catch(()=>{}); abDelete(id).catch(()=>{}); LIB=LIB.filter(x=>x.id!==id); BK.cache.delete(id);
+  await Store.del('meta',id).catch(()=>{}); await Store.del('texts',id).catch(()=>{}); abDelete(id).catch(()=>{}); LIB=LIB.filter(x=>x.id!==id); BK.cache.delete(id); FTX.delete(id);
 }
 
 /* ---------- tag suggestions: keywords in the book's own text ---------- */
@@ -826,15 +833,15 @@ async function archiveBook(d, finished, st){
   await bookSnips(d).catch(()=>{});
   const t=d.pending?null:((R.meta&&R.meta.id===d.id&&R.text)||await Store.get('texts',d.id).catch(()=>null)||fetchText(d));
   const full=(s,e)=> t&&t.words? joinWords(t,s,e) : snip(d,s,e);
-  const k=st.keep;
+  const refOf=(s,e)=>vref(d,s,e)? {ref:vref(d,s,e)} : {}, k=st.keep;
   const rec={id:d.id, title:d.title, author:d.author||'', tags:[...tagsOf(d)], kind:d.kind, source:d.source||null, count:d.count||0,
     status:finished?'finished':'dnf', finishedAt:finished?(d.finishedAt||Date.now()):null, archivedAt:Date.now(),
-    rating:finished?(st.rating||0):0, review:finished?(st.review||'').trim():'',
+    rating:finished?(st.rating||0):0, review:finished?(st.review||'').trim():'', ...((d.history||[]).length?{history:d.history}:{}),
     kept:{ dashSplit: !!d.dashSplit, rangeJoin: !!d.rangeJoin, progress: k.progress? {pos:finished?Math.max(0,(d.count||1)-1):(d.pos||0), pct:pctRead(d)} : null,
-      bookmarks: k.bookmarks? (d.bookmarks||[]).map(b=>({i:b.i, name:b.name||'', at:b.at, ...bmLook(b), q:snip(d,b.i,b.i+11)})) : [],
-      highlights: (d.highlights||[]).filter(h=>k.highlights || (k.notes && h.note)).map(h=>({s:h.s, e:h.e, c:h.c, at:h.at, note:k.notes?(h.note||''):'', q:full(h.s,h.e), noteOnly:!k.highlights})) } };
+      bookmarks: k.bookmarks? (d.bookmarks||[]).map(b=>({i:b.i, name:b.name||'', at:b.at, ...bmLook(b), q:snip(d,b.i,b.i+11), ...refOf(b.i,b.i+11)})) : [],
+      highlights: (d.highlights||[]).filter(h=>k.highlights || (k.notes && h.note)).map(h=>({s:h.s, e:h.e, c:h.c, at:h.at, note:k.notes?(h.note||''):'', q:full(h.s,h.e), ...refOf(h.s,h.e), noteOnly:!k.highlights})) } };
   ARCH.list().unshift(rec); ARCH.save();
-  await removeBook(d.id); await leaveCard(d.id); renderLibrary(); if(!$('#v-settings').hidden) renderSettings();
+  await removeBook(d.id, true); await leaveCard(d.id); renderLibrary(); if(!$('#v-settings').hidden) renderSettings();
   toast('Archived “'+d.title+'”', null, 3500);
 }
 const starsTxt=n=>n?'★'.repeat(n)+'☆'.repeat(5-n):'';
@@ -853,17 +860,17 @@ function openArchived(k, confirmDel){
     <p style="margin:0 0 6px"><b>${a.status==='finished'?'Finished '+fmtDay(a.finishedAt):'Did not finish'}</b>${a.status!=='finished'&&a.kept.progress?' · stopped at '+a.kept.progress.pct+'%':''}${a.rating?` · <span style="color:var(--accent);letter-spacing:2px">${starsTxt(a.rating)}</span>`:''}</p>
     ${a.review?`<blockquote class="note" style="white-space:pre-wrap;border-left:3px solid var(--line);margin:8px 0;padding-left:12px">${esc(a.review)}</blockquote>`:''}
     ${(a.tags||[]).length?`<div class="tagchips" style="margin-bottom:8px">${a.tags.map(t=>`<span class="chip" style="cursor:default">${esc(t)}</span>`).join('')}</div>`:''}
-    ${hl.length?`<h3 class="grp">Highlights and notes <span>${hl.length}</span></h3>${hl.map(h=>`<div class="hlrow"><span class="bar" style="background:var(--hl${h.c||1})"></span><div class="grow"><div class="t">${h.noteOnly?'':esc(h.q.length>400?h.q.slice(0,400)+'…':h.q)}</div>${h.note?`<div class="nt">${esc(h.note)}</div>`:''}</div></div>`).join('')}`:''}
-    ${bm.length?`<h3 class="grp">Bookmarks <span>${bm.length}</span></h3>${bm.map(b=>`<div class="hlrow"><span class="bar" style="background:var(--accent)"></span><div class="grow"><div class="t"><b>${esc(b.name||'Bookmark')}</b></div><div class="where">${esc(b.q||'')}…</div></div></div>`).join('')}`:''}
+    ${hl.length?`<h3 class="grp">Highlights and notes <span>${hl.length}</span></h3>${hl.map(h=>`<div class="hlrow"><span class="bar" style="background:var(--hl${h.c||1})"></span><div class="grow"><div class="t">${h.noteOnly?'':esc(h.q.length>400?h.q.slice(0,400)+'…':h.q)}</div>${h.note?`<div class="nt">${esc(h.note)}</div>`:''}${h.ref?`<div class="where">${esc(h.ref)}</div>`:''}</div></div>`).join('')}`:''}
+    ${bm.length?`<h3 class="grp">Bookmarks <span>${bm.length}</span></h3>${bm.map(b=>`<div class="hlrow"><span class="bar" style="background:var(--accent)"></span><div class="grow"><div class="t"><b>${esc(b.name||'Bookmark')}</b></div><div class="where">${b.ref?esc(b.ref)+' · ':''}${esc(b.q||'')}…</div></div></div>`).join('')}`:''}
     ${hl.length?'<button class="btn block" type="button" data-act="copy">Copy highlights and notes</button>':''}${hl.length||bm.length?'<button class="btn block" type="button" data-act="export">Export highlights and notes</button>':''}
     <button class="btn primary block" type="button" data-act="back">Add back to the library</button>
     ${canAuto?'':'<p class="note" style="margin:0">The book file was deleted when it was archived, so you’ll open or paste it again and your saved data is added to it.</p>'}
     <div id="arcDel">${confirmDel?`<p class="note">Delete “${esc(a.title)}” from the archive for good, with its rating, review and everything kept with it?</p><div class="row"><button class="btn" type="button" data-act="keep">Keep it</button><button class="btn primary" style="background:var(--danger);border-color:var(--danger)" type="button" data-act="del">Delete for good</button></div>`:`<button class="btn block danger" type="button" data-act="ask">${ICON.trash} Delete permanently</button>`}</div>`, {
-    copy:async()=>{ const txt=a.title+(a.author?' — '+a.author:'')+'\n\n'+hl.map(h=>(h.noteOnly?'':'“'+h.q+'”')+(h.note?(h.noteOnly?'':'\n')+'Note: '+h.note:'')).join('\n\n'); try{ await navigator.clipboard.writeText(txt); toast('Copied'); }catch(e){ toast('Couldn’t copy on this device.'); } },
+    copy:async()=>{ const txt=a.title+(a.author?' — '+a.author:'')+'\n\n'+hl.map(h=>(h.noteOnly?'':'“'+h.q+'”')+(h.ref?(h.noteOnly?h.ref:' — '+h.ref):'')+(h.note?(h.noteOnly&&!h.ref?'':'\n')+'Note: '+h.note:'')).join('\n\n'); try{ await navigator.clipboard.writeText(txt); toast('Copied'); }catch(e){ toast('Couldn’t copy on this device.'); } },
     export:()=>exportSheet(a),
     back:()=>restoreArchived(k),
     ask:()=>{ openArchived(k,true); revealEnd('#arcDel'); }, keep:()=>openArchived(k,false),
-    del:()=>{ ARCH.list().splice(k,1); ARCH.save(); closeSheet(); renderSettings(); toast('Deleted for good'); }
+    del:()=>{ FINLOG.keep(a); ARCH.list().splice(k,1); ARCH.save(); closeSheet(); renderSettings(); toast('Deleted for good'); }
   });
 }
 function applyKept(m, a){
@@ -875,7 +882,7 @@ function applyKept(m, a){
   m.highlights=(kp.highlights||[]).map(h=>({s:h.s, e:h.e, c:h.c||1, at:h.at, ...(h.note?{note:h.note}:{})}));
   const tg=tagsOf(m).slice(); for(const t of a.tags||[]) if(!tg.some(x=>x.toLowerCase()===t.toLowerCase())) tg.push(t); m.tags=tg;
   if(a.author && !m.author) m.author=a.author;
-  m.history=[...(m.history||[]), {status:a.status, finishedAt:a.finishedAt, rating:a.rating, review:a.review}];
+  m.history=[...(m.history||[]), ...(a.history||[]), {status:a.status, finishedAt:a.finishedAt, rating:a.rating, review:a.review}];
   touch(m);
 }
 async function restoreArchived(k){
@@ -1053,7 +1060,7 @@ async function fetchShelfBook(meta){
   moveToAnchors(meta, text.words);
   Object.assign(meta,{count:text.words.length, chapters, imageCount:d.images?d.images.at.length:0, pending:null, subjects:(d.subjects||[]).slice(0,20)}); SUGG.delete(meta.id);
   if(!meta.author && d.author) meta.author=d.author;
-  delete meta.dl; touch(meta); BK.cache.delete(meta.id); renderLibrary(); $('#toast').hidden=true;
+  delete meta.dl; touch(meta); BK.cache.delete(meta.id); FTX.delete(meta.id); stgForget('book:'+meta.id); renderLibrary(); $('#toast').hidden=true;
   return true;
 }
 /* Free books sheet: the starter shelf, plus a search of Project Gutenberg's 75,000 books */
@@ -1101,11 +1108,23 @@ async function addGutenberg(r){
 /* ---------- Notes tab: highlights, notes and bookmarks from every book ---------- */
 let NOTESEG=LS.get('notesSeg','hl'), notesTok=0; const SNIPS=new Map();
 function joinWords(t,s,e){ const wf=(t.wf&&t.wf.length===t.words.length)?t.wf:null; let o=''; for(let k=s;k<=e&&k<t.words.length;k++){ if(k>s && !(wf&&(wf[k]&F_GLUE))) o+=' '; o+=t.words[k]; } return o; }
+/* where a highlight or bookmark is in a Bible ("Jeremiah 3:12"), found without opening the book */
+const REFS=new Map(), vref=(d,s,e)=>REFS.get(d.id+'|'+s+'|'+e)||'';
+function bookRefs(d,t,need){
+  const keep={}, K=['meta','text','words','n','wf','blocks','books','gridC','secC','vFor','vHas']; for(const k of K) keep[k]=R[k];
+  const open=R.meta===d && R.text===t;
+  try{
+    if(!open) Object.assign(R,{meta:d, text:t, words:t.words, n:t.words.length, wf:t.wf&&t.wf.length===t.words.length?t.wf:null, books:[], gridC:null, secC:null, vFor:null, vHas:false});
+    if(!open) R.blocks=deriveBlocks(t, d.chapters);
+    const bib=hasVerses(); for(const [s,e,b] of need) REFS.set(d.id+'|'+s+'|'+e, bib&&s<R.n? verseRef(s, b? s : Math.min(e,R.n-1)) : '');
+  }catch(e){ console.error(e); } finally{ if(!open) Object.assign(R,keep); }
+}
 async function bookSnips(d){
-  const need=[]; for(const h of d.highlights||[]) need.push([h.s,h.e]); for(const b of d.bookmarks||[]) need.push([b.i,b.i+11]);
+  const need=[]; for(const h of d.highlights||[]) need.push([h.s,h.e]); for(const b of d.bookmarks||[]) need.push([b.i,b.i+11,1]);
   if(need.every(([s,e])=>SNIPS.has(d.id+'|'+s+'|'+e))) return;
   let t=(R.meta&&R.meta.id===d.id&&R.text)||await Store.get('texts',d.id).catch(()=>null)||fetchText(d); if(!t||!t.words) return;
   for(const [s,e] of need) SNIPS.set(d.id+'|'+s+'|'+e, joinWords(t,s,e));
+  bookRefs(d,t,need);
 }
 const snip=(d,s,e)=>SNIPS.get(d.id+'|'+s+'|'+e)||'';
 const pctOf=pctAt;
@@ -1120,7 +1139,7 @@ const latestOf=L=>L.reduce((m,x,k)=>(m==null||(x.at||0)>=(L[m].at||0))?k:m, null
 function noteLast(d,hl){
   const L=d[hl?'highlights':'bookmarks']||[]; if(!L.length) return '';
   if(hl){ const wn=L.filter(h=>h.note); if(wn.length) return wn[latestOf(wn)].note; const h=L[latestOf(L)]; return snip(d,h.s,h.e); }
-  const b=L[latestOf(L)]; return (b.name||'Bookmark')+' · '+pctOf(d,b.i)+'%';
+  const b=L[latestOf(L)]; return (b.name||'Bookmark')+' · '+(vref(d,b.i,b.i+11)||pctOf(d,b.i)+'%');
 }
 /* escape text and wrap the search matches in <mark> (matching ignores case and curly quotes) */
 function markQ(t,q){
@@ -1148,8 +1167,8 @@ async function renderNotes(){
     if(q && !titleHit) rowsOf=L.filter(x=> hl? (normQ(snip(d,x.s,x.e)).includes(q) || normQ(x.note||'').includes(q)) : (normQ(x.name||'').includes(q) || normQ(snip(d,x.i,x.i+11)).includes(q)));
     if(q && !rowsOf.length) continue; shown++;
     const mq=q&&!titleHit? q : '';
-    const rows=hl? rowsOf.map(h=>{ const t=snip(d,h.s,h.e), tt=t.length>320?t.slice(0,320)+'…':t; return `<div class="hlrow"><span class="bar" style="background:var(--hl${h.c||1})"></span><div class="grow" data-nb="${d.id}" data-ni="${h.s}"><div class="t">${markQ(tt,mq)}</div>${h.note?`<div class="nt">${markQ(h.note,mq)}</div>`:''}<div class="where">${esc(chapterName(d,h.s))}${chapterName(d,h.s)?' · ':''}${pctOf(d,h.s)}%</div></div></div>`; }).join('')
-      : rowsOf.map(b=>`<div class="swrow" data-bmbook="${d.id}" data-bmi="${b.i}" data-bmat="${b.at||0}"><button class="swdel" type="button" tabindex="-1">Delete</button><div class="hlrow swfront"><button class="bmic" type="button" data-bmedit="1" aria-label="Change this bookmark’s mark">${bmIcon(b)}</button><div class="grow" data-nb="${d.id}" data-ni="${b.i}"><div class="t"><b>${markQ(b.name||'Bookmark',mq)}</b></div><div class="where">${pctOf(d,b.i)}% · ${markQ(snip(d,b.i,b.i+11),mq)}…</div></div></div></div>`).join('');
+    const rows=hl? rowsOf.map(h=>{ const t=snip(d,h.s,h.e), tt=t.length>320?t.slice(0,320)+'…':t; return `<div class="hlrow"><span class="bar" style="background:var(--hl${h.c||1})"></span><div class="grow" data-nb="${d.id}" data-ni="${h.s}"><div class="t">${markQ(tt,mq)}</div>${h.note?`<div class="nt">${markQ(h.note,mq)}</div>`:''}<div class="where">${esc(vref(d,h.s,h.e)||(chapterName(d,h.s)?chapterName(d,h.s)+' · ':'')+pctOf(d,h.s)+'%')}</div></div></div>`; }).join('')
+      : rowsOf.map(b=>`<div class="swrow" data-bmbook="${d.id}" data-bmi="${b.i}" data-bmat="${b.at||0}"><button class="swdel" type="button" tabindex="-1">Delete</button><div class="hlrow swfront"><button class="bmic" type="button" data-bmedit="1" aria-label="Change this bookmark’s mark">${bmIcon(b)}</button><div class="grow" data-nb="${d.id}" data-ni="${b.i}"><div class="t"><b>${markQ(b.name||'Bookmark',mq)}</b></div><div class="where">${esc(vref(d,b.i,b.i+11)||pctOf(d,b.i)+'%')} · ${markQ(snip(d,b.i,b.i+11),mq)}…</div></div></div></div>`).join('');
     const nk=NOTESEG+'|'+d.id, open= q? true : (NFOLD.has(nk)? NFOLD.get(nk) : books.length===1);
     const last=noteLast(d,hl);
     out+=`<div class="nbook nfold${open?' open':''}" data-nk="${nk}"><button class="nsum" type="button" aria-expanded="${open}"><span class="nsum-r"><b>${esc(d.title)}</b><span class="chev">${ICON.fwd}</span></span><span class="small">${noteCounts(d,hl)}</span>${last?`<span class="nlast">${esc(last.replace(/\s+/g,' '))}</span>`:''}</button><div class="nbody"><div class="nbody-in"><div class="nacts">${hl?`<button class="btn" type="button" data-copy="${d.id}">Copy</button>`:''}<button class="btn" type="button" data-exp="${d.id}">Export</button></div>${rows}</div></div></div>`;
@@ -1205,7 +1224,7 @@ for(const id of ['#notesHl','#notesBm']) $(id).addEventListener('click',async e=
   const ed=e.target.closest('[data-bmedit]'); if(ed){ const r=ed.closest('.swrow'), d=LIB.find(x=>x.id===r.dataset.bmbook); const b=d&&(d.bookmarks||[]).find(x=>x.i===+r.dataset.bmi && String(x.at||0)===r.dataset.bmat); if(b) bmEdit(d,b); return; }
   const x=e.target.closest('[data-exp]'); if(x){ const d=LIB.find(y=>y.id===x.dataset.exp); if(d) exportSheet(d); return; }
   const c=e.target.closest('[data-copy]');
-  if(c){ const d=LIB.find(x=>x.id===c.dataset.copy); if(!d) return; await bookSnips(d); const txt=d.title+'\n\n'+d.highlights.map(h=>'“'+snip(d,h.s,h.e)+'”'+(h.note?'\nNote: '+h.note:'')).join('\n\n'); try{ await navigator.clipboard.writeText(txt); toast('Copied '+d.highlights.length+' highlight'+(d.highlights.length===1?'':'s')); }catch(err){ toast('Couldn’t copy on this device.'); } return; }
+  if(c){ const d=LIB.find(x=>x.id===c.dataset.copy); if(!d) return; await bookSnips(d); const txt=d.title+'\n\n'+d.highlights.map(h=>'“'+snip(d,h.s,h.e)+'”'+(vref(d,h.s,h.e)?' — '+vref(d,h.s,h.e):'')+(h.note?'\nNote: '+h.note:'')).join('\n\n'); try{ await navigator.clipboard.writeText(txt); toast('Copied '+d.highlights.length+' highlight'+(d.highlights.length===1?'':'s')); }catch(err){ toast('Couldn’t copy on this device.'); } return; }
   const g=e.target.closest('[data-nb]'); if(!g) return;
   const i=+g.dataset.ni; if(await openDoc(g.dataset.nb)!==false){ R.returnTo='words'; goTo(i,true,true); }
 });
@@ -1270,7 +1289,7 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=37;
+const SAMPLE_V=38;
 const SAMPLE_HTML=`
 <h2>Welcome to eReader</h2>
 <p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
@@ -1300,7 +1319,7 @@ const SAMPLE_HTML=`
 <p>The phone’s own menu stays hidden while you select. <strong>Define</strong> looks up the word you selected, and from there you can still reach the phone’s dictionary.</p>
 <blockquote><p>Try it on this sentence: highlight it, then add a note saying what you think of it.</p></blockquote>
 <p>Every word you define is saved in the <strong>Notes</strong> tab under Words, along with the sentence you found it in. The Notes tab also gathers the highlights, notes and bookmarks from every book, folded into one row per book; tap a book to open it up, or search them all at once. Tap a bookmark’s icon (there or in the contents) to put a letter, number or emoji inside it and give it a colour. To delete a bookmark there, swipe it to the left and tap <strong>Delete</strong>.</p>
-<p>To keep them somewhere else, tap <strong>Export</strong> beside a book in the Notes tab, or <strong>Export highlights and notes</strong> in the book’s three dots. You get one document with every highlight, note and bookmark, grouped by chapter, to print, save as a PDF or paste into another app.</p>
+<p>To keep them somewhere else, tap <strong>Export</strong> beside a book in the Notes tab, or <strong>Export highlights and notes</strong> in the book’s three dots. You get one document with every highlight, note and bookmark, grouped by chapter, to print, save as a PDF or paste into another app. In a Bible, each one names its verse.</p>
 <h2>Footnotes</h2>
 <p>Books often tuck extra detail into footnotes.<a href="#note1"><sup>1</sup></a> Tap the small number and the note opens without losing your place.</p>
 <p>Bible references like Rom. 8:28 have a faint dotted line under them. Tap one and the verse appears from the Bible in your library; Read it in context takes you there, with the verses tinted until you go back. Whenever you jump somewhere in a book, “‹ Back to …” appears at the top: tap it to go back, or swipe it away. From the Bible, a line under the header names the book you came from: tap it to go back.</p>
@@ -1332,7 +1351,7 @@ const SAMPLE_HTML=`
 <h2>Finishing and archiving</h2>
 <p>When you reach the end of a book and leave it, eReader asks whether to keep it, archive it or delete it. Archiving removes the book itself but can keep your place, bookmarks, highlights and notes, along with an optional star rating and review. The date you finished is saved for you, and the book stays finished if you open it again, unless you choose <strong>Start over</strong>.</p>
 <p>You can also archive a book from its three dots at any time. Unless you have reached the very end, eReader asks whether you finished it; if not, it is kept as <em>Did not finish</em>. Archived books live in <strong>Settings → Library and books</strong>, where you can read your notes, add a book back to your library with everything you kept, or delete it for good.</p>
-<p><strong>Start over from the beginning</strong>, also in the three dots, puts a book back to <em>Not started</em>.</p>
+<p><strong>Start over from the beginning</strong>, also in the three dots, puts a book back to <em>Not started</em>. A book you finished stays in your count, and <strong>Undo</strong> brings your place back.</p>
 <h2>Keeping your library safe</h2>
 <p>In <strong>Settings → Backup and storage</strong>, <strong>Save backup</strong> keeps everything in one file, including your archive and your settings. <strong>Storage</strong> lists everything eReader keeps on your phone, biggest first: books, saved audio and voices. Swipe one to the left to delete it (Undo brings it back). If you ever want a clean slate, <strong>Erase all data</strong> removes every book, note and setting from this device.</p>
 <p>When eReader is updated, a short <em>What’s new</em> note appears the next time you open it. You can read it again, and see the version number, in <strong>Settings → Help</strong>.</p>
@@ -1415,6 +1434,7 @@ async function boot(){
   for(const m of LIB) if(m.finishedAt && !m.finished){ m.finished=true; m.keepFinished=true; const p=LS.get('pos.'+m.id,null); if(p){ p.fin=true; LS.set('pos.'+m.id,p); } Store.put('meta',m).catch(()=>{}); }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{}); }catch(e){}
   try{ if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){}
+  await stgFinish();
   for(const m of LIB) delete m.dl;
   let firstRun=null;
   if(!LS.get('seeded',false) && !LIB.length){ try{ const sm=await addDocPlain(sampleDoc()); sm.sv=SAMPLE_V; touch(sm); LS.set('seeded',true); firstRun=sm.id; }catch(e){} }

@@ -3,6 +3,18 @@
 Newest first. One short entry per decision: date, what was decided, why, who decided (Mick or Claude). Mick's
 feel-check feedback goes here too. Older history (before Nov 22) is summarized in `HISTORY.md` and `PRODUCT.md`.
 
+## 2026-12-31
+
+- **Mick: "fix all flaws and make both improvements" (second flaw review; all 17, plus verse references in Notes and Undo for
+  Start over; 2026.12.31.1).** Test: `flaws2.js` (numbered like the review); also checked on his ESV file. Claude's calls:
+  - A finish counts for good: deleting a book, or its archive entry, moves it to `finlog` (in backups too). Only "I haven't
+    finished it" takes one away. Books finished without a date count in both tiles.
+  - A theme tapped at night lasts until that night ends and leaves the day and night themes as they were.
+  - A Bible for looking up references is one whose contents list 20 or more books of the Bible (or a starter Bible); a smaller one
+    is used only when it really has the verse, and another Bible is only downloaded if there is none.
+  - Reset reading options also leaves the idle limit alone, since it belongs to Stats.
+- **Mick: no before-and-after pictures unless he asks.** Report fixes in words.
+
 ## 2026-12-30
 
 - **Mick: the chapter list should pop up from the book's name at the top, not be a page you read through (2026.12.30.8).**

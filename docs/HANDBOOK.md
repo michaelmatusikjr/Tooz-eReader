@@ -38,7 +38,7 @@ whole.**
 | Where you were: "‹ Back to …" toast (replaced the hollow drop) | `e_reader.js` `setBack`, `showBackToast`, `clearBack`, `ghostBack`; re-shown in `setChrome`; swipe → `R.backGone` (`f_js3.js` toast swipe) |
 | Verses tinted after Read it in context | `R.flash` {s,e} set in the peek's ctx handler, drawn in `decorate`, cleared by `clearFlash`/`openDoc`/closing |
 | Toast placement (below the reader's controls) | `f_js3.js` `placeToast` |
-| Scripture peek (tap a reference) | `e_reader.js` | `scanRefs`, `R.refMap`, `w.sref`, `openRefPeek`, `pickBible`, `findVerses` (→ `bibleBookSpan`, `textChapters`, `textVerses` when the contents don't list chapters; cached in `R.bibleCache`); `refsIn` finds references in any word range; note cards show only the tapped entry (`R.noteT`), take the book from the tapped verse (`bookAt`) so "ch. 3:28"/"ver. 33"/"Rev. 1:4, 8" work; import reads stylesheet-raised classes (`cssClasses` → `ctx.supCls`) as superscripts; note cards (`openFootnote`) make them tappable (`.nref` → `peekRef`) |
+| Scripture peek (tap a reference) | `e_reader.js` | `scanRefs`, `R.refMap`, `w.sref`, `openRefPeek`, `pickBibles`, `findVerses` (→ `bibleBookSpan`, `textChapters`, `textVerses` when the contents don't list chapters; cached in `R.bibleCache`); `refsIn` finds references in any word range; note cards show only the tapped entry (`R.noteT`), take the book from the tapped verse (`bookAt`) so "ch. 3:28"/"ver. 33"/"Rev. 1:4, 8" work; import reads stylesheet-raised classes (`cssClasses` → `ctx.supCls`) as superscripts; note cards (`openFootnote`) make them tappable (`.nref` → `peekRef`) |
 | Bible contents: parts (front matter, OT, NT, back matter) → books → number grids (chapter → verse) | `e_reader.js` | `bibleSections` (null = plain list), `testamentOf`, `R.tocSec`, acts `sec`/`sback`; `bookChapters`, `capChapters`, `chapterVerses`, `gridHTML`, `R.tocGrid`, `gridShow`, acts `bk`/`gch`/`gv`/`gback`; CSS `.vgrid`, `.gridhd` |
 | Stylesheet-hidden content left out at import; Crossway hidden copies repaired on open | `c_js1.js`, `e_reader.js` | `cssClasses` → `hide`, `ctx.hideCls`; `hiddenCopiesText` (flag `text.hidCopies`) |
 | Read aloud: verse numbers silent, "John chapter 3.", poem lines run on | `i_speech.js` | `vnSilent`, `chapOpen`, `runOn` |
@@ -51,6 +51,15 @@ whole.**
 | Settings screen, backup (no reminders since Dec 2), erase | `f_js3.js` | `renderSettings`, `buildBackup`, `eraseAll`; categories: `SET_CATS`, `SET_CAT`, `catSummary`, `openSettingsCat(key)`, `closeSettingsCat` (all pages always in the DOM, `.catpage[data-cat]` hidden; ids unchanged) |
 | Suggested books, download queue, first-time Welcome | `f_js3.js` | `sugHTML`, `sugAdd`, `downloadQueue`/`DLQ` (one at a time; `meta.dl` transient), `welcomeFlow`, `#welcome`; boot: `__toozKeepSample` alone = old seeding, no Welcome; add `__toozWelcome` to get the Welcome in tests |
 | Quick look (place kept), finished mark, end of a Bible | `e_reader.js` | `goTo(…, peek)`, `R.peek` (ended in `saveProgress`, patched in `assemble.py`), `markFinished`, `R.justFin`, `setBookEnd`, `docEnd`, `pctAt` |
+| Going back after several looks | `e_reader.js` | `goTo(i, jump, peek, place)`, `R.backKeep`/`R.viaKeep` (your real place while “‹ Back” points at an earlier look), `RT.back.keep` |
+| Chapter of a Bible book when the contents list only books | `e_reader.js` | `bibChap`, `chapTop`, `chapLabel` ("Jeremiah 3"), `chapterEnd`, `bibleAt` |
+| One-time text repairs, needed before anything keeps word numbers | `e_reader.js` | `prepText` (called by `openDoc` and `ftIndex`) |
+| Speed mode skips note marks | `e_reader.js` | `isNote`, `speedAt`, `speedNext`, `gluedOn`, `speedPos` |
+| Finished-book count | `g_extra.js` | `finishedRecords`, `finishedCount`, `FINLOG` (LS `finlog`: books that are gone) |
+| Verse references without opening the book | `f_js3.js` | `bookRefs` (borrows `R` for a moment, no awaits inside), `vref`, `REFS` |
+| Theme in force, theme tapped at night | `c_js1.js` | `pickedTheme`, `pickTheme`, `S.nightNow` |
+| Storage delete finished at next start | `g_extra.js`, `f_js3.js` | `stgCommit`, `stgFinish` (boot), LS `stgDel` |
+| Text file encodings | `c_js1.js` | `decodeText` |
 | Reading time | `e_reader.js`, `h_voice.js`, `f_js3.js` | `noteProgress`, `creditLastPage`, `creditHold`, `CLK.paid`, `ttsPart` (part of a sentence heard), `recordStats` |
 | Adding: same book twice, adding back an archived one | `f_js3.js` | the `addDoc` wrapper, `askSheet`, `titleKey`, `ARCH_RESTORE`; sheets closed without a button call `sheetActs.__gone` (`dismissSheet`) |
 | Tutorial book, starter shelf, boot | `f_js3.js` | `SAMPLE_HTML`, `SAMPLE_V`, `SHELF` |

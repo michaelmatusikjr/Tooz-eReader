@@ -78,7 +78,14 @@ function dashParts(k){
   if(p.length>1 && /^(?:[—–]+|-{2,})$/.test(p[0])){ p[1]=p[0]+p[1]; p.shift(); }
   return p.length>1? p : null;
 }
-function speedText(s,e,first){ let t=''; for(let k=s;k<=e&&k<R.n;k++){ if(k>s && !glued(k) && !isDashTok(k)) t+=' '; t+= (k===s&&first!=null)? first : R.words[k]; } return t; }
+/* footnote numbers and cross-reference letters are left out of Speed mode: "In a the" is not a sentence */
+const isNote=k=>!!(R.wf && (R.wf[k]&F_N));
+const speedNext=k=>{ while(k<R.n && isNote(k)) k++; return k; };
+const gluedOn=k=>glued(k) && !(isNote(k-1) && !glued(k-1));   /* joined to the last word shown */
+/* the word to show for place i: the start of a joined-up word, never a note mark */
+function speedAt(i){ let k=speedNext(i); if(k>=R.n){ k=i; while(k>0 && isNote(k)) k--; } while(k>0 && glued(k) && !isNote(k-1)) k--; return k; }
+const speedPos=i=>{ const end=docEnd(R.meta), n=i<end? end : R.n; return `${pctAt(R.meta,i)}% · ${(i+1).toLocaleString()}/${n.toLocaleString()}`; };
+function speedText(s,e,first){ let t=''; for(let k=s;k<=e&&k<R.n;k++){ if(k>s && isNote(k)) continue; if(k>s && !gluedOn(k) && !isDashTok(k)) t+=' '; t+= (k===s&&first!=null)? first : R.words[k]; } return t; }
 /* hyphenated words get a little longer on screen */
 function hyphenSlow(w){ const n=(w.match(/\p{L}-(?=\p{L})/gu)||[]).length; return n? Math.min(.8, .35+.15*(n-1)) : 0; }
 function textOf(s,e){ let t=''; for(let k=s;k<=e&&k<R.n;k++){ if(k>s && !(R.wf && (R.wf[k]&F_GLUE))) t+=' '; t+=R.words[k]; } return t.replace(/(?:[—–]|-{2,})$/,''); }   /* a highlight ends before a trailing dash */
@@ -556,17 +563,20 @@ function stopActivity(){ if(R.playing) pause(); if(SC.auto) asStop(true); if(TTS
    tap it and you flow back (and it moves to where you'd jumped to, so you can go back and forth).
    Across books (a scripture peek) it waits at the start of the line and takes you back to the other book.
    It fades away after a few minutes of not being needed. ---------- */
-function setBack(prev, name){ R.backPos=prev; R.backName=name||null; R.backVia=null; R.backGone=false; showBackToast(); }
+/* keep: your real place, when the spot to go back to was itself only a quick look (going back there must not make it your place) */
+function setBack(prev, name, keep){ R.backPos=prev; R.backName=name||null; R.backKeep=keep==null?null:keep; R.backVia=R.viaKeep=null; R.backGone=false; showBackToast(); }
 /* a toast at the top: "‹ Back to Genesis". It stays until it's swiped away; after 3 minutes it tucks itself away and
    comes back the next time the controls are shown (Mick, Nov 25: replaces the hollow drop on the progress line) */
-function backLabel(){ if(R.backName) return R.backName; const c=currentChapter(R.backPos); return c? c.t : placeLabel(R.backPos); }
+function backLabel(){ return R.backName || chapLabel(R.backPos) || placeLabel(R.backPos); }
 function showBackToast(){
   if(R.backPos==null || R.backGone || !R.meta) return;
   toast('', {label:'‹ Back to '+backLabel(), fn:ghostBack}, 0); $('#toast').dataset.back='1';
   clearTimeout(R.backT); R.backT=setTimeout(()=>{ const t=$('#toast'); if(t.dataset.back) t.hidden=true; }, 180000);
 }
-function clearBack(){ R.backPos=null; R.backName=null; R.backVia=null; clearTimeout(R.backT); const t=$('#toast'); if(t.dataset.back){ t.hidden=true; delete t.dataset.back; } }
-async function ghostBack(){ const p=R.backPos, via=R.backVia; if(p==null) return; clearFlash(); await goTo(p,true,via!=null); clearBack(); if(via!=null) setBack(via); }
+function clearBack(){ R.backPos=R.backName=R.backKeep=R.backVia=R.viaKeep=null; clearTimeout(R.backT); const t=$('#toast'); if(t.dataset.back){ t.hidden=true; delete t.dataset.back; } }
+async function ghostBack(){ const p=R.backPos, via=R.backVia, keep=R.backKeep, vk=R.viaKeep; if(p==null) return;
+  clearFlash(); await goTo(p, true, via!=null||keep!=null, keep); clearBack();
+  if(via!=null) setBack(via, null, vk); else if(R.peek) setBack(R.peek.pos); }   /* back at an earlier look: the next Back is your place */
 /* the verses a reference took you to stay tinted until you go back or leave the book */
 function clearFlash(){ if(R.flash){ R.flash=null; redecorate(); } }
 /* a link into another book (a scripture peek → the Bible): the back arrow becomes "‹ <book you came from>", like the
@@ -586,11 +596,11 @@ function endReturnLink(leaving){
   const c=$('#rCrumb'), v=$('#v-reader'); if(c.hidden) return;
   c.hidden=true; v.classList.remove('crumbing'); if(!leaving && R.meta){ holdPlace(); relayoutSoon(); }
 }
-async function returnBack(){ const to=RT.back; if(!to) return; endReturnLink(true); if(await openDoc(to.id)!==false) goTo(to.pos); }
+async function returnBack(){ const to=RT.back; if(!to) return; endReturnLink(true); if(await openDoc(to.id)===false) return; await goTo(to.pos, false, to.keep!=null, to.keep); if(R.peek) setBack(R.peek.pos); }
 $('#rCrumb').addEventListener('click',e=>{ e.stopPropagation(); returnBack(); });
 /* go to a spot in another book; remember this one so the return toast can bring you back */
 async function jumpDoc(id, pos){
-  const from= R.meta? {id:R.meta.id, pos:R.pos} : null;
+  const from= R.meta? {id:R.meta.id, pos:R.pos, keep:R.peek? R.peek.pos : null} : null;
   if(!R.meta || id!==R.meta.id){ if(await openDoc(id)===false) return false; if(from) R.returnTo=R.returnTo||'library'; }
   await goTo(typeof pos==='function'? pos() : pos, true, true);
   if(from && from.id!==R.meta.id){ clearBack(); RT.back=from; RT.inId=R.meta.id; RT.t=Date.now(); showReturnLink(); }
@@ -610,15 +620,16 @@ function buildBacklinks(){
   }
 }
 /* peek: a quick look (a highlight, a search result from the library, a Bible reference). Your saved place stays where it was
-   until you read on about two pages from there; saveProgress ends the peek (R.peek = {pos: your place, at: the spot, w: words}). */
-async function goTo(i, jump, peek){
+   until you read on about two pages from there; saveProgress ends the peek (R.peek = {pos: your place, at: the spot, w: words}).
+   place: your place, when it isn't the spot you're leaving (going back to an earlier look). */
+async function goTo(i, jump, peek, place){
   if(!R.meta || !R.mode) return;
   R.anchor=null; creditLastPage();
   const prev=R.pos; stopActivity(); selClear();
-  const keep=R.peek? R.peek.pos : prev;
+  const was=R.peek? R.peek.pos : null, keep= place!=null? place : was!=null? was : prev;
   R.pos=shownAt(clamp(i|0,0,R.n-1)); R.lastNav=true;
   R.peek= peek && Math.abs(keep-R.pos)>30 ? {pos:keep, at:R.pos, w:300} : null;
-  if(jump && Math.abs(prev-R.pos)>30) setBack(prev);
+  if(jump && Math.abs(prev-R.pos)>30) setBack(prev, null, was);
   if(jump) setChrome(true);
   await MODES[R.mode].show(R.pos);
   if(R.peek && R.mode!=='speed'){ const l=lastVisibleWord(); if(l!=null) R.peek.w=Math.round(1.6*Math.max(80, l-R.pos)); }
@@ -639,9 +650,9 @@ const MODES={
     async relayout(){ if(R.anchor==null) R.anchor=R.pos; await scShow(R.anchor); }
   },
   speed:{
-    async enter(){ while(R.pos>0 && glued(R.pos)) R.pos--; $('#speedView').hidden=false; el.scrub.max=Math.max(1,R.n-1); setWpm(S.wpm); await new Promise(r=>requestAnimationFrame(r)); buildScrollText(); enableManualScroll(); showPaused(); positionLine(); syncScroll(true); },
+    async enter(){ R.pos=speedAt(R.pos); $('#speedView').hidden=false; el.scrub.max=Math.max(1,R.n-1); setWpm(S.wpm); await new Promise(r=>requestAnimationFrame(r)); buildScrollText(); enableManualScroll(); showPaused(); positionLine(); syncScroll(true); },
     leave(){ if(R.playing) pause(); $('#speedView').hidden=true; $('#scrollText').innerHTML=''; R.spans=null; R.curSpan=null; R.winA=R.winB=null; },
-    show(i){ while(i>0 && glued(i)) i--; R.pos=i; showPaused(); syncScroll(true); },
+    show(i){ R.pos=speedAt(i); showPaused(); syncScroll(true); },
     relayout(){ showChunk(R.pos); positionLine(); syncScroll(true); }
   }
 };
@@ -694,7 +705,8 @@ function noteProgress(){
   resetClock();
 }
 function readWpm(){ return TTS.mode&&R.mode!=='speed'? ttsWpmNow() : R.mode==='speed'?S.wpm : (R.mode==='scroll'&&S.autoScroll)?S.scrollWpm : (S.measuredWpm||230); }
-function chapterEnd(i){ const c=R.meta.chapters||[]; for(const ch of c){ if(ch.i>i) return ch.i; } return R.n; }
+function chapterEnd(i){ const b=bibChap(i); if(b) return b.x+1<b.chs.length? chapTop(b.chs[b.x+1]) : tocSpan(b.k)[1];
+  const c=R.meta.chapters||[]; for(const ch of c){ if(ch.i>i) return ch.i; } return R.n; }
 function infoText(){
   const wpm=readWpm(), pct=pctAt(R.meta,R.pos), end=docEnd(R.meta);
   if(S.info===1) return pct>=100? '100%' : `${pct}% · ${fmtMins((end-R.pos)/wpm)} left in book`;
@@ -790,7 +802,8 @@ function bmEdit(meta,b,back,place){   /* place: a new bookmark not yet in the bo
     +`<label class="swatch custom${b.c&&!COLORS.some(c=>c[1]===b.c)?' on':''}" aria-label="Custom color"><input type="color" id="bmColor" value="${b.c||'#3478f6'}"></label>`;
   openSheet('Bookmark', `<div class="bmprev" id="bmPrev">${bmIcon(b)}</div><input class="input bmch" id="bmCh" type="text" value="${esc(b.ch||'')}" placeholder="+" aria-label="One character" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="chips bmdots" id="bmDots">${dots}</div>${place?'<button type="button" class="btn primary block" data-act="bmplace">Place the bookmark</button>':'<button type="button" class="btn danger block" data-act="bmrm">Remove bookmark</button>'}`, {
     bmplace:()=>{ closeSheet(); place(); },
-    bmrm:()=>{ const bm=meta.bookmarks, k=bm.indexOf(b); if(k<0) return; bm.splice(k,1); closeSheet(); if(R.meta===meta) bmChanged(); else touch(meta); toast('Bookmark removed',{label:'Undo',fn:()=>{ bm.push(b); if(R.meta===meta) bmChanged(); else touch(meta); }}); },
+    bmrm:()=>{ const bm=meta.bookmarks, k=bm.indexOf(b); if(k<0) return; const shown=()=>{ if(R.meta===meta) bmChanged(); else touch(meta); if(!$('#v-words').hidden) renderNotes(); };
+      bm.splice(k,1); closeSheet(); shown(); toast('Bookmark removed',{label:'Undo',fn:()=>{ bm.push(b); bmSort(bm); shown(); }}); },
     bmc:(x)=>{ if(x.dataset.c) b.c=x.dataset.c; else delete b.c; $('#bmDots').querySelectorAll('.swatch').forEach(y=>y.setAttribute('aria-pressed',y===x)); $('#bmDots .custom').classList.remove('on'); save(); },
     __back:back
   }, 'short');
@@ -951,6 +964,17 @@ function dashSplitText(text, meta){
   remapWords(text, meta, words, wf, WF, M, MI, 'dashSplit');
   return true;
 }
+/* one-time changes to a book's words (each renumbers its places). Anything that keeps word numbers of a book, like search
+   inside every book, needs them done first */
+function prepText(text, meta){
+  let fixed=false;
+  if(!text.dashSplit && dashSplitText(text, meta)) fixed=true;
+  if(!text.rangeJoin && rangeJoinText(text, meta)) fixed=true;
+  if(!text.hidCopies && hiddenCopiesText(text, meta)) fixed=true;
+  if(!fixed) return;
+  FTX.delete(meta.id); BK.cache.delete(meta.id); for(const k of [...SNIPS.keys()]) if(k.startsWith(meta.id+'|')) SNIPS.delete(k);
+  Store.put('texts',text).catch(()=>{}); touch(meta);
+}
 async function openDoc(id){
   const meta=LIB.find(x=>x.id===id); if(!meta){ toast('That document couldn’t be found.'); return false; }
   if(RT.back && id!==RT.inId) endReturnLink(true);   /* leaving the linked-to book ends the return link */
@@ -959,11 +983,7 @@ async function openDoc(id){
   let text=await Store.get('texts',id).catch(()=>null);
   if(!text){ text=fetchText(meta); if(!text){ toast('That document’s text is missing. Delete it and add the file again.', null, 6000); return false; } Store.put('texts',text).catch(()=>{}); }
   if(R.meta){ creditLastPage(); stopActivity(); saveProgress(true); if(R.mode) MODES[R.mode].leave(); R.mode=null; }
-  let fixed=false;
-  if(!text.dashSplit && dashSplitText(text, meta)) fixed=true;
-  if(!text.rangeJoin && rangeJoinText(text, meta)) fixed=true;
-  if(!text.hidCopies && hiddenCopiesText(text, meta)) fixed=true;
-  if(fixed){ Store.put('texts',text).catch(()=>{}); touch(meta); }
+  prepText(text, meta);
   applySavedPos(meta);
   R.meta=meta; R.text=text; R.words=text.words; LS.set('resume', meta.kind==='sample'? null : meta.id); /* reopen here next launch */
   R.n=text.words.length; R.ends=new Set(text.ends);
@@ -1108,11 +1128,19 @@ function defineIdx(s,e){ for(let k=s;k<=e;k++){ if(R.wf && (R.wf[k]&F_N)) contin
    ("Thomas à Kempis, The Imitation of Christ, Book I, ch. XII") */
 function verseAt(k, from){ for(let q=k;q>=from;q--) if(R.wf && (R.wf[q]&F_P) && /^\d{1,3}$/.test(R.words[q])) return +R.words[q]; return 0; }
 /* book, chapter and verse at word i when the contents list only the books (Crossway's ESV) */
+const chapTop=c=>c.st!=null? c.st : (c.st=chapStart(c.i));
+function bibChap(i){
+  const cur=currentChapter(i); if(!cur || !isBookTitle(cur.t) || !hasVerses()) return null;
+  const k=R.meta.chapters.indexOf(cur), chs=bookChapters(k); if(!chs.length) return null;
+  let x=-1; for(let q=0;q<chs.length;q++) if(chapTop(chs[q])<=i) x=q;
+  return {k, chs, x, t:cur.t};
+}
+/* the name of the chapter word i is in: "Jeremiah 3", also when the contents list only "Jeremiah" */
+function chapLabel(i){ const b=bibChap(i); if(b) return b.t.replace(/^Psalms$/,b.x<0?'Psalms':'Psalm')+(b.x<0||b.chs.length<2? '' : ' '+b.chs[b.x].c); const c=currentChapter(i); return c? c.t : ''; }
 function bibleAt(i){
-  const ch=R.meta.chapters||[], cur=currentChapter(i); if(!cur || !isBookTitle(cur.t)) return null;
-  const k=ch.indexOf(cur), chs=bookChapters(k); let x=-1; for(let q=0;q<chs.length;q++) if(chs[q].i<=i) x=q; if(x<0) return null;
-  let v=0; for(const z of chapterVerses(k,x)) if(z.i<=i) v=z.n;
-  return {b:cur.t.replace(/^Psalms$/,'Psalm'), c:chs[x].c, v};
+  const b=bibChap(i); if(!b || b.x<0) return null;
+  let v=0; for(const z of chapterVerses(b.k,b.x)){ if(z.i<=i) v=z.n; else if(!v){ v=z.n; break; } }   /* a chapter's title counts as its first verse */
+  return {b:b.t.replace(/^Psalms$/,'Psalm'), c:b.chs[b.x].c, v};
 }
 function verseRef(s,e){
   const cs=currentChapter(s), ce=currentChapter(e); if(!cs) return '';
@@ -1352,8 +1380,9 @@ function oldLinks(){
    the reading. With "Use pop-up navigation: No" the list is shown and the name goes there.
    R.books: [{k: contents row, a, b}]; R.menus: k → {bi, be: its blocks, s, ret, items}; R.bkn: word → k. */
 const nameKey=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-/* a chapter opens at the section title above it */
+/* a chapter opens at the section title above it (in the Psalms with "A Psalm of David" between the two) */
 function chapStart(i){ const B=R.blocks; let t=blockAt(i); if(B[t].s<i-3) return i;   /* John 8 starts inside a paragraph */
+  if(/^psalm/i.test((currentChapter(i)||{}).t||'')) for(let q=t-1; q>0 && q>=t-3; q--){ if(/^h/.test(B[q].t)){ if(!isBookTitle(R.words.slice(B[q].s,B[q].e).join(' '))) t=q+1; break; } if(B[q].e-B[q].s>60 || versesIn(B[q].s,B[q].e).length) break; }
   while(t>0 && /^h/.test(B[t-1].t) && B[t-1].s>0 && !isBookTitle(R.words.slice(B[t-1].s,B[t-1].e).join(' '))) t--;
   return B[t].s; }
 function loadBooks(){
@@ -1397,7 +1426,7 @@ function tapBookPref(i){
   const act=R.acts&&R.acts.get(i); if(!act) return; const [n,verb]=act.split('.'), k=BP_KEY[n];
   if(prefOn(act)) return;
   R.meta.bp=Object.assign({}, R.meta.bp, {[k]: verbOn(verb)}); touch(R.meta); applyBookPrefs();
-  if(k==='nav'){ R._nb=null; buildSections(); }
+  if(k==='nav'){ R._nb=null; R.sIdx=null; buildSections(); }
   document.querySelectorAll('#v-reader w.pa').forEach(w=>{ const x=R.acts.get(idxOf(w)); if(x) w.classList.toggle('on', prefOn(x)); });
   relayoutSoon();
 }
@@ -1453,10 +1482,15 @@ function scanRefs(){
 }
 function refName(r){ const b=(r.ord?r.ord+' ':'')+r.book; return `${b} ${r.c}:${r.v}`+(r.y? `–${r.x}:${r.y}` : r.x? `–${r.x}` : ''); }
 function bibleAbbr(m){ const t=(m.title||'')+' '+(m.author||''); return /king james/i.test(t)?'KJV' : /world english/i.test(t)?'WEB' : /english standard|\besv\b/i.test(t)?'ESV' : (m.title||'Bible'); }
-function pickBible(){
-  const isBible=m=>/bible|english standard version|\besv\b|new international version|\bniv\b|\bnasb\b|\bcsb\b|\bnkjv\b/i.test(m.title||'') || /^shelf-(kjv|web)$/.test(m.id);
-  return LIB.filter(isBible).sort((a,b)=>(!a.pending-!b.pending)*-1 || (b.lastRead||0)-(a.lastRead||0) || (a.id==='shelf-kjv'?-1:1))[0] || null;
+/* Bibles to look a reference up in, best first: real ones (their contents list the Bible's books), then one that is
+   called a Bible but lists few books or none (used only when the verse is really in it), then a starter Bible not downloaded yet. "The Children's Bible" isn't one. */
+function pickBibles(){
+  const named=m=>/bible|english standard version|\besv\b|new international version|\bniv\b|\bnasb\b|\bcsb\b|\bnkjv\b/i.test(m.title||''), shelf=m=>/^shelf-(kjv|web)$/.test(m.id);
+  const books=m=>new Set((m.chapters||[]).filter(c=>isBookTitle(c.t)).map(c=>BK_KEY(c.t))).size;
+  const rank=m=>shelf(m)? (m.pending?3:1) : !named(m)||m.pending? 0 : (k=>k>=20? 1 : k||(m.count||0)>=100000? 2 : 0)(books(m));
+  return LIB.map(m=>({m, r:rank(m)})).filter(x=>x.r).sort((a,b)=>a.r-b.r || (b.m.lastRead||0)-(a.m.lastRead||0) || (a.m.id==='shelf-kjv'?-1:1));
 }
+const pickBible=()=>(pickBibles()[0]||{}).m||null;
 async function bibleText(m){
   if(R.bible && R.bible.id===m.id) return R.bible.t;
   if(m.pending){ toast('Getting the Bible…', null, 0); const ok=await fetchShelfBook(m); $('#toast').hidden=true; if(!ok) return null; }
@@ -1562,13 +1596,20 @@ async function openRefPeek(i){ scanRefs(); const r=R.refMap.get(i); if(!r) retur
   if(!bookPrefs().nav){ const v=findVerses(R.meta, R.text, r); if(v && v.s>=0) return goFlash(v.i, v.s, v.e, true); }   /* pop-ups off: straight to the verse */
   return peekRef(r); }
 /* go somewhere in this book for a look: the spot is tinted, "‹ Back to …" returns, the saved place stays */
-async function goFlash(i, s, e, fromNote){ const at=R.pos, via=R.backPos; R.flash={s, e}; await goTo(i, true, true); redecorate();
-  if(fromNote && R.backPos===at){ setBack(at, 'the note'); R.backVia=via; } }   /* verse → note → another verse: back to the note, then to the verse */
+async function goFlash(i, s, e, fromNote){ const at=R.pos, via=R.backPos, vk=R.backKeep, place=R.peek? R.peek.pos : null; R.flash={s, e}; await goTo(i, true, true); redecorate();
+  if(fromNote && R.backPos===at){ setBack(at, 'the note', place); R.backVia=via; R.viaKeep=vk; } }   /* verse → note → another verse: back to the note, then to the verse */
 async function peekRef(r){
-  const m=pickBible(); const name=refName(r);
-  if(!m){ openSheet(name, '<p class="note">Add a Bible to your library to see verses here.</p>', {}, 'short'); return; }
-  const t=await bibleText(m); if(!t){ toast('Couldn’t get the Bible right now.'); return; }
-  const at=findVerses(m, t, r);
+  const name=refName(r); let m=null, t=null, at=null, real=false, low=null;
+  for(const x of pickBibles()){
+    if(x.r===3 && real) break;   /* a Bible is here already; don't download another for a verse it hasn't got */
+    const tx=await bibleText(x.m); if(!tx) continue; const v=findVerses(x.m, tx, r);
+    if(x.r===2 && !(v && v.s>=0)){ low=low||[x.m,tx,v]; continue; }
+    if(x.r!==2) real=true;
+    if(!m || (!at&&v) || (v&&v.s>=0)){ m=x.m; t=tx; at=v; }
+    if(at && at.s>=0) break;
+  }
+  if(!m && low) [m,t,at]=low;
+  if(!m){ if(pickBibles().some(x=>x.r!==2)) toast('Couldn’t get the Bible right now.'); else openSheet(name, '<p class="note">Add a Bible to your library to see verses here.</p>', {}, 'short'); return; }
   if(!at){ openSheet(name, `<p class="note">${esc(name)} isn’t in this Bible.</p>`, {}, 'short'); return; }
   const body= at.s>=0? `<div class="peek">${versesHTML(t, at.s, at.e, at.vs)}${at.more?' …':''}</div>` : `<p class="note">That verse isn’t in this chapter; you can open the chapter.</p>`;
   openSheet(name+' · '+bibleAbbr(m), body+`<button class="btn primary block" type="button" data-act="ctx">Read it in context</button>`, {
@@ -1777,7 +1818,10 @@ function wheelLabel(j,k){ const t=shortTitle(j,k), m=/^([^:]{1,18}):\s+\S/.exec(
 const REF_ABBR={jn:'john',jhn:'john',jon:'jonah',jnh:'jonah',jdg:'judges',judg:'judges',jud:'jude',jde:'jude',mk:'mark',mrk:'mark',mt:'matthew',mat:'matthew',lk:'luke',luk:'luke',php:'philippians',phil:'philippians',phm:'philemon',philem:'philemon',ps:'psalms',psa:'psalm',psalm:'psalm',ez:'ezekiel',ezk:'ezekiel',sos:'song',rv:'revelation',rm:'romans',ro:'romans',gn:'genesis',ex:'exodus',lv:'leviticus',nm:'numbers',nu:'numbers',dt:'deuteronomy',jas:'james',jm:'james',co:'corinthians',cor:'corinthians',th:'thessalonians',thes:'thessalonians',ti:'timothy',tim:'timothy',pe:'peter',pt:'peter',jo:'john',sa:'samuel',sam:'samuel',ki:'kings',kgs:'kings',ch:'chronicles',chr:'chronicles'};
 function refTarget(q){
   if(!hasVerses()) return null;
-  const m=/^([1-3])?\s*([a-z]+)\.?\s*(?:(\d{1,3})(?:\s*[:. ]\s*(\d{1,3}))?)?$/.exec(q.toLowerCase().trim()); if(!m) return null;
+  q=q.toLowerCase().trim().replace(/[–—]/g,'-').replace(/^(first|second|third|i{1,3}|1st|2nd|3rd)\s+(?=[a-z])/,w=>({f:1,s:2,t:3,1:1,2:2,3:3})[w[0]]||w.trim().length)
+    .replace(/^song of (solomon|songs)\b/,'song');
+  /* a range ("3:16-18", "3:16-4:2") goes to its first verse */
+  const m=/^([1-3])?\s*([a-z]+)\.?\s*(?:(\d{1,3})(?:\s*[:. ]\s*(\d{1,3}))?(?:\s*[-,]\s*\d{1,3}(?:\s*[:.]\s*\d{1,3})?)*)?$/.exec(q); if(!m) return null;
   const nm=(m[1]||'')+(REF_ABBR[m[2]]||m[2]), ch=R.meta.chapters||[];
   const books=ch.map((c,k)=>k).filter(k=>isBookTitle(ch[k].t) || (kidsOf(k).length>=1 && kidsOf(k).every(j=>!kidsOf(j).length)));   /* a Bible's contents may list only the books */
   const key=k=>ch[k].t.toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -1788,7 +1832,7 @@ function refTarget(q){
   const chs=bookChapters(k);
   if(m[3] && chs.length){   /* the same chapters and verses as the number grids; a one-chapter book takes "jude 5" as a verse */
     let c=+m[3], v=m[4]&&+m[4]; if(chs.length===1 && !v && c>1){ v=c; c=1; }
-    const x=chs.findIndex(o=>o.c===c); if(x<0) return null; t=t.replace(/^Psalms$/,'Psalm')+' '+c; i=chs[x].i;
+    const x=chs.findIndex(o=>o.c===c); if(x<0) return null; t=t.replace(/^Psalms$/,'Psalm')+' '+c; i=chapTop(chs[x]);
     if(v){ const w=chapterVerses(k,x).find(o=>o.n===v); if(!w) return null; t+=':'+v; i=w.i; } }
   else if(m[3]){ const kids=kidsOf(k), j=kids[+m[3]-1]; if(j==null) return null; t=ch[j].t; i=ch[j].i;
     if(m[4]){ const [a,b]=tocSpan(j), v=versesIn(a,b).find(v=>v.t===m[4]); if(!v) return null; t+=':'+m[4]; i=v.i; } }
@@ -1820,7 +1864,7 @@ function openToc(tab, inPlace, pop){
       R.tocGrid.x=+b.dataset.x; gridShow(1); },
     gback:()=>{ if(R.tocGrid.x!=null){ R.tocGrid.x=null; gridShow(-1); } else { const k=R.tocGrid.k; R.tocGrid=null; gridShow(-1); const r=$('#tocOut .li[data-k="'+k+'"]'); r&&r.scrollIntoView({block:'center'}); } },
     gv:(b)=>{ const g=R.tocGrid, vs=chapterVerses(g.k, g.x), q=+b.dataset.q, c=bookChapters(g.k)[g.x], v=vs[q]||{i:c.i}, e=vs[q+1]? vs[q+1].i : c.e;
-      R.tocGrid=null; closeSheet(); goTo(v.i, true).then(()=>flashFound(v.i, Math.min(60, Math.max(1,e-v.i)))); },
+      R.tocGrid=null; closeSheet(); goTo(q? v.i : chapTop(c), true).then(()=>flashFound(v.i, Math.min(60, Math.max(1,e-v.i)))); },
     res:(b)=>{ const i=+b.dataset.i, len=+b.dataset.l; closeSheet(); goTo(i,true).then(()=>flashFound(i,len)); },
     bmedit:(b)=>{ const x=R.meta.bookmarks[+b.dataset.k]; if(x) bmEdit(R.meta,x,()=>openToc()); },
     rmbm:(b)=>{ const bm=R.meta.bookmarks, k=+b.dataset.k, gone=bm[k]; bm.splice(k,1); bmChanged(); $('#tocOut').innerHTML=tocList();
@@ -1846,7 +1890,10 @@ function gridShow(dir){ const o=$('#tocOut'); if(!o) return; o.innerHTML=tocList
 /* ---------- search ---------- */
 function buildSearchIndex(){
   if(R.sIdx) return R.sIdx; let s=''; const off=new Int32Array(R.n);
-  for(let k=0;k<R.n;k++){ if(k>0 && !glued(k)) s+=' '; off[k]=s.length; s+=R.words[k].toLowerCase().replace(/[’‘]/g,"'").replace(/[“”]/g,'"'); }
+  /* a Bible's printed chapter lists aren't shown, so they aren't found either */
+  const hid=popNav()&&R.menus? [...R.menus.values()].map(m=>[R.blocks[m.bi].s, R.blocks[m.be-1].e]).sort((a,b)=>a[0]-b[0]) : []; let h=0;
+  for(let k=0;k<R.n;k++){ if(k>0 && !glued(k)) s+=' '; off[k]=s.length; while(h<hid.length && k>=hid[h][1]) h++;
+    if(h<hid.length && k>=hid[h][0]){ s+='\u0000'; continue; } s+=R.words[k].toLowerCase().replace(/[’‘]/g,"'").replace(/[“”]/g,'"'); }
   return R.sIdx={s,off};
 }
 function wordAtChar(c){ const off=R.sIdx.off; let lo=0, hi=off.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(off[m]<=c) lo=m; else hi=m-1; } return lo; }
@@ -2019,7 +2066,7 @@ function panelHTML(){
   let h=`<div class="panel-sec">${pSeg('mode',[['pages','Pages'],['scroll','Scroll'],['speed','Speed']])}</div>
   <div class="panel-sec aaquick">
     ${sizeRow}
-    <div class="themes" data-set="theme" data-type="seg">${chunk6(themeKeys).map(r=>r.map(k=>`<button type="button" data-v="${k}" aria-pressed="${S.theme===k}" style="${swatch(k)}" aria-label="${k==='auto'?'Match phone':thName(k)}">Aa</button>`).join('')+'<i></i>'.repeat(6-r.length)+r.map(k=>`<span class="lbl">${thName(k)}</span>`).join('')).join('')}</div>
+    <div class="themes" data-set="theme" data-type="seg">${chunk6(themeKeys).map(r=>r.map(k=>`<button type="button" data-v="${k}" aria-pressed="${pickedTheme()===k}" style="${swatch(k)}" aria-label="${k==='auto'?'Match phone':thName(k)}">Aa</button>`).join('')+'<i></i>'.repeat(6-r.length)+r.map(k=>`<span class="lbl">${thName(k)}</span>`).join('')).join('')}</div>
     ${quickFonts(m==='speed'?'speedFont':'font')}
   </div>`;
   if(m!=='speed'){
@@ -2067,7 +2114,7 @@ function themesHTML(){
   const cur=effectiveTheme();
   const cards=S.themes.map(t=>{ const T=resolveTheme(t); return `<div class="tcard" style="background:${T.bg};color:${T.ink};border-color:${T.line}"><button type="button" class="tpick" data-tpick="${esc(t.id)}" aria-pressed="${t.id===cur}" aria-label="${esc(t.label)}"><span class="taa">Aa</span><span class="tname">${esc(t.label)}</span></button><i class="tdotc" style="background:${T.accent}"></i><button type="button" class="tedit" data-tedit="${esc(t.id)}" aria-label="Edit ${esc(t.label)}" style="color:${T.ink}">${ICON.pencil}</button></div>`; }).join('');
   const add=S.themes.length<MAX_THEMES?`<button type="button" class="tcard tadd" data-tadd="1" aria-label="New theme">+</button>`:'';
-  const ph=`<button type="button" class="tcard tphone" data-tpick="auto" aria-pressed="${S.theme==='auto'}" aria-label="Match phone">Match phone</button>`;
+  const ph=`<button type="button" class="tcard tphone" data-tpick="auto" aria-pressed="${pickedTheme()==='auto'}" aria-label="Match phone">Match phone</button>`;
   return `<div class="tcards">${cards}${add}${ph}</div><div class="group" style="margin-top:12px">
       ${S.theme==='auto'?`${pSeg('themeLight',S.themes.map(t=>[t.id,esc(t.label)]),'Phone in light mode')}${pSeg('themeDark',S.themes.map(t=>[t.id,esc(t.label)]),'Phone in dark mode')}`:''}
       ${pToggle('nightAuto','Switch theme at night')}
@@ -2084,11 +2131,11 @@ function bindThemes(){
   const el=$('#themeSet'); if(!el) return; bindPanel(el);
   el.addEventListener('click',e=>{
     const p=e.target.closest('[data-tpick]'), ed=e.target.closest('[data-tedit]'), ad=e.target.closest('[data-tadd]');
-    if(p){ S.theme=p.dataset.tpick; saveSettings(); applyLook(); themesRefresh(); }
+    if(p){ pickTheme(p.dataset.tpick); saveSettings(); applyLook(); themesRefresh(); }
     else if(ed) openThemeEditor(ed.dataset.tedit);
     else if(ad && S.themes.length<MAX_THEMES){
       const c=S.themes.find(t=>t.id===effectiveTheme())||S.themes[0], id='t'+Date.now().toString(36);
-      S.themes.push({id, label:'New theme', bg:c.bg, ink:c.ink, accent:c.accent}); S.theme=id; themesChanged(); openThemeEditor(id);
+      S.themes.push({id, label:'New theme', bg:c.bg, ink:c.ink, accent:c.accent}); pickTheme(id); themesChanged(); openThemeEditor(id);
     }
   });
 }
@@ -2172,10 +2219,12 @@ function refreshPanel(){
   const st=body.scrollTop; body.innerHTML=html; body.scrollTop=st; if(body.dataset.sheet==='voice'){ natStateUI(); abUI(); }
 }
 function resetReading(){
-  const keep={themes:S.themes, linkService:S.linkService, goalMins:S.goalMins, measuredWpm:S.measuredWpm, info:S.info};
+  const keep={themes:S.themes, linkService:S.linkService, goalMins:S.goalMins, measuredWpm:S.measuredWpm, info:S.info,
+    yearGoal:S.yearGoal, goalLegacy:S.goalLegacy, wildAdded:S.wildAdded, idleMins:S.idleMins};   /* goals and the theme list aren't reading options */
   Object.assign(S, DEFAULTS, keep, {mode:S.mode}); normThemes(); saveSettings(); applyLook(); setWpm(S.wpm); asUI(); relayoutSoon();
 }
 function afterSet(key){
+  if(/^night/.test(key)) S.nightNow=null;
   saveSettings();
   if(key==='mode'){ refreshPanel(); switchMode(S.mode).then(refreshPanel); return; }
   if(key==='wpm') setWpm(S.wpm);
@@ -2213,7 +2262,7 @@ function bindPanel(root){
     if(st){ const key=st.dataset.step; S[key]=clamp(S[key]+(+st.dataset.d),+(st.dataset.min||12),+(st.dataset.max||40)); const v=body.querySelector(`[data-val="${key}"]`); if(v) v.textContent=FMT[key](S[key]); afterSet(key); return; }
     const b=e.target.closest('button[data-v]'); if(!b) return; const grp=b.closest('[data-set]'); if(!grp||grp.dataset.type!=='seg') return;
     const key=grp.dataset.set; let v=b.dataset.v; if(typeof DEFAULTS[key]==='number') v=+v;
-    S[key]=v; grp.querySelectorAll('button[data-v]').forEach(x=>x.setAttribute('aria-pressed', x===b)); afterSet(key);
+    if(key==='theme') pickTheme(v); else S[key]=v; grp.querySelectorAll('button[data-v]').forEach(x=>x.setAttribute('aria-pressed', x===b)); afterSet(key);
   });
 }
 $('#rAa').onclick=openPanel;

@@ -77,7 +77,7 @@ const DEFAULTS = {
   turn:'slide', tapZones:'edges', twoCol:true, focus:true,
   autoScroll:false, scrollWpm:220, asRamp:true, asPauses:true,
   wpm:350, multi:false, charBudget:14, ramp:true, rampSecs:6, commaPause:1.6, sentPause:2.3, paraPause:3.0, longWord:true, autoRewind:3, speedSize:44, focusColor:'#E0303F', context:true,
-  speedFont:'same', adaptive:false, ttsRate:1, ttsVoice:'', ttsEngine:'natural', pipVoice:'en_US-lessac-medium', ttsWpm:0, info:0, measuredWpm:0, goalLegacy:-1, goalMins:0, linkService:'', idleMins:5, yearGoal:0
+  speedFont:'same', adaptive:false, ttsRate:1, ttsVoice:'', ttsEngine:'natural', pipVoice:'en_US-lessac-medium', ttsWpm:0, info:0, measuredWpm:0, goalLegacy:-1, goalMins:0, linkService:'', idleMins:5, yearGoal:0, nightNow:null
 };
 const S = (()=>{
   const saved=LS.get('settings',{})||{};
@@ -118,8 +118,15 @@ function isNightNow(){
   const d=new Date(), c=d.getHours()*60+d.getMinutes(), a=m(S.nightFrom), b=m(S.nightTo);
   return a===b ? false : a<b ? (c>=a && c<b) : (c>=a || c<b);
 }
+/* the theme in force: at night the night theme, unless another was tapped tonight (S.nightNow, until the night is over) */
+function pickedTheme(){ const n=S.nightNow; return !(S.nightAuto && isNightNow())? S.theme : n && Date.now()<n.until && (n.id==='auto' || S.themes.some(t=>t.id===n.id))? n.id : S.nightTheme; }
+function pickTheme(id){
+  if(!(S.nightAuto && isNightNow())){ S.theme=id; S.nightNow=null; return; }
+  const [h,m]=String(S.nightTo).split(':').map(Number), e=new Date(); e.setHours(h||0,m||0,0,0); if(e<=Date.now()) e.setDate(e.getDate()+1);
+  S.nightNow= id===S.nightTheme? null : {id, until:+e};
+}
 function effectiveTheme(){
-  let t=S.theme; if(S.nightAuto && isNightNow()) t=S.nightTheme;
+  let t=pickedTheme();
   if(t==='auto'){ let dark=false; try{ dark=matchMedia('(prefers-color-scheme: dark)').matches; }catch(e){} t=dark?S.themeDark:S.themeLight; }
   return S.themes.some(x=>x.id===t)?t:S.themes[0].id;
 }
@@ -534,6 +541,21 @@ async function epubFont(items, read, files, encSet){
 }
 
 /*@@OLD:554-587@@*/
+/* text files come in more than one encoding: UTF-8, UTF-16 (Windows Notepad's "Unicode") and, in older files and web pages, Windows-1252 */
+function decodeText(buf, html){
+  const u=new Uint8Array(buf), D=(enc,o)=>new TextDecoder(enc,o).decode(u);
+  if(u[0]===0xFF && u[1]===0xFE) return D('utf-16le');
+  if(u[0]===0xFE && u[1]===0xFF) return D('utf-16be');
+  let z=[0,0]; const N=Math.min(u.length,4000); for(let k=0;k<N;k++) if(!u[k]) z[k%2]++;   /* UTF-16 without its mark: every other byte is 0 */
+  if(N>7 && z[1]>N*0.3 && z[0]<N*0.05) return D('utf-16le');
+  if(N>7 && z[0]>N*0.3 && z[1]<N*0.05) return D('utf-16be');
+  try{ return D('utf-8',{fatal:true}); }catch(e){}
+  const t=D('utf-8'), bad=(t.match(/\uFFFD/g)||[]).length, good=(t.match(/[^\x00-\x7F\uFFFD]/g)||[]).length;
+  if(good>bad*10) return t;   /* UTF-8 with a few broken letters */
+  const m=html && /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(D('windows-1252').slice(0,4000));
+  if(m && !/^utf-?8$/i.test(m[1])) try{ return D(m[1]); }catch(e){}
+  return D('windows-1252');
+}
 async function parseFile(file, onP){
   const name=file.name||'Document'; const ext=(name.split('.').pop()||'').toLowerCase();
   (onP||(()=>{}))('Opening “'+name+'”…', 3);
@@ -542,7 +564,7 @@ async function parseFile(file, onP){
   if(ext==='epub'||(isZip&&ext!=='docx')) return parseEpub(buf,name,onP);
   if(ext==='pdf'||isPdf) return parsePdf(buf,name,onP);
   if(ext==='docx') throw new Error('Word files aren’t supported yet. Open the document, copy the text, and use Paste text.');
-  const text=new TextDecoder('utf-8').decode(buf);
-  if(ext==='html'||ext==='htm'||ext==='xhtml'){ const d=new DOMParser().parseFromString(text,'text/html'); const ctx=newCtx(false); walkHTML(d.body,ctx,''); return {title:(d.title||name.replace(/\.[^.]+$/,'')).trim(), kind:'web', words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, breaks:ctx.breaks, chapters:[]}; }
+  const isHtml=/^(html?|xhtml)$/.test(ext), text=decodeText(buf, isHtml);
+  if(isHtml){ const d=new DOMParser().parseFromString(text,'text/html'); const ctx=newCtx(false); walkHTML(d.body,ctx,''); return {title:(d.title||name.replace(/\.[^.]+$/,'')).trim(), kind:'web', words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, breaks:ctx.breaks, chapters:[]}; }
   const m=fromPlainText(text); return {title:name.replace(/\.[^.]+$/,''), kind: ext==='md'?'md':'text', ...m};
 }

@@ -1,9 +1,32 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.30.8';
+const APP_VERSION='2026.12.31.1';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.31.1', d:'Dec 31, 2026',
+    items:[
+      { k:'new', h:'The verse, in your Notes', snip:'noteref',
+        t:'Highlights and bookmarks in a Bible show their verse in the Notes tab, and in what you copy or export.' },
+      { k:'new', h:'Undo for Start over',
+        t:'Start over from the beginning can be undone; your place comes back.' }
+    ],
+    fixes:['Reset reading options no longer freezes Stats, clears your yearly goal or brings back a deleted theme.',
+      'After several quick looks, or going to a saved word, your place in the book stays where it was, and “‹ Back” leads to it.',
+      'Finished books stay counted when you start them over, delete them or archive them again. Both tiles in Stats agree.',
+      'A place restored from a backup stays after you reopen eReader.',
+      'Speed mode shows the same percentage as Pages and Scroll.',
+      '“Left in chapter” counts the chapter in the ESV, not the whole book of the Bible; “‹ Back to …” names the chapter.',
+      'Search inside every book opens the right spot in a book you hadn’t opened yet.',
+      'Tapping a Bible reference no longer looks in a book that only has “Bible” in its name.',
+      'Speed mode skips cross-reference letters and footnote numbers.',
+      'Search no longer finds the ESV’s printed chapter lists, which aren’t shown.',
+      'Older text files and web pages keep their curly quotes, dashes and accents.',
+      'Something deleted in Storage stays deleted if you close eReader right after.',
+      'Contents search takes “john 3:16-18”, “First John 4:8” and “I John 4:8”.',
+      'A bookmark removed in the Notes tab leaves the list at once.',
+      'Going to a psalm shows its title.',
+      'A theme tapped at night is used for that night.'] },
   { v:'2026.12.30.8', d:'Dec 30, 2026',
     items:[
       { k:'change', h:'Tap a Bible book’s name for its chapters', snip:'bookname',
@@ -139,6 +162,9 @@ const TOUR_SNIPS={
     <div class="sn-card">
       <div class="sn-row"><span>Use pop-up navigation</span><span class="sn-btns"><span class="sn-btn">Yes</span><span class="sn-btn sn-hit">No<i class="sn-tap"></i></span></span></div>
     </div>
+  </div>`,
+  noteref:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card"><div class="sn-line w80" style="background:var(--hl1);height:9px"></div><div class="sn-line w60" style="background:var(--hl1);height:9px"></div><div class="sn-row"><span class="sn-hit" style="color:var(--accent);font-weight:700;font-size:12px">Jeremiah 3:12</span></div></div>
   </div>`,
   bookname:()=>`<div class="snip" style="--snt:4.4s">
     <div class="sn-card"><div class="sn-row" style="justify-content:center"><span class="sn-btn sn-hit">Jeremiah ⌄<i class="sn-tap"></i></span></div><div class="sn-line w80"></div></div>
@@ -321,34 +347,47 @@ function stgCollapse(row){
   if(!row) return; row.style.height=row.offsetHeight+'px'; row.style.transition='height .22s ease'; void row.offsetHeight; row.style.height='0';
   setTimeout(()=>row.remove(), 240);
 }
+/* what's been deleted here but can still be undone: written down, so it's finished at the next start if eReader is closed first */
+const stgWaiting=()=>LS.get('stgDel',[]);
+const stgForget=k=>{ const L=stgWaiting(); if(L.includes(k)) LS.set('stgDel',L.filter(x=>x!==k)); };
+async function stgCommit(k){
+  const type=k.slice(0,k.indexOf(':')), id=k.slice(k.indexOf(':')+1), d=LIB.find(x=>x.id===id);
+  if(type==='audio'){ if(TTS.on && TTS.ab && R.meta && R.meta.id===id) ttsStop(); await abDelete(id); }
+  else if(type==='voice'){ if(TTS.on && pipVoice()===id) ttsStop(); await pipRemove(id); }
+  else if(d && d.source && SHELF.some(s=>s.id===id)){ if(!d.pending) return; await keepAnchors(d); await Store.del('texts',id).catch(()=>{}); BK.cache.delete(id); FTX.delete(id); touch(d); }
+  else await removeBook(id);
+}
+/* at the start, before the library is drawn */
+async function stgFinish(){
+  for(const k of stgWaiting()){ const d=k.startsWith('book:') && LIB.find(x=>x.id===k.slice(5)); if(d && d.source && SHELF.some(s=>s.id===d.id)) d.pending={src:d.source};
+    try{ await stgCommit(k); }catch(e){} stgForget(k); }
+}
 function stgDelete(row){
   const k=row.dataset.k, type=k.slice(0,k.indexOf(':')), id=k.slice(k.indexOf(':')+1);
-  let msg, undo, commit; const hide=[k];
+  let msg, undo, commit=()=>stgCommit(k); const hide=[k];
   if(type==='book'){
     const d=LIB.find(x=>x.id===id); if(!d) return;
     if(R.meta&&R.meta.id===id&&R.mode) closeReader(true);
     if(d.source && SHELF.some(s=>s.id===id)){   /* starter-shelf book: only the download goes; places and notes stay */
       d.pending={src:d.source}; renderLibrary(); msg='Deleted download of '+d.title;
       undo=()=>{ d.pending=null; renderLibrary(); };
-      commit=async()=>{ if(!d.pending) return; await keepAnchors(d); await Store.del('texts',id).catch(()=>{}); BK.cache.delete(id); FTX.delete(id); touch(d); };
     } else {                                    /* a book he added: gone from the library, with its saved audio */
       const at=LIB.indexOf(d); LIB.splice(at,1); renderLibrary(); hide.push('audio:'+id); msg='Deleted '+d.title;
       undo=()=>{ LIB.splice(Math.min(at,LIB.length),0,d); renderLibrary(); };
-      commit=()=>removeBook(id);
+      commit=()=>{ if(!LIB.includes(d)) FINLOG.keep(d); return stgCommit(k); };
     }
   } else if(type==='audio'){
     const d=LIB.find(x=>x.id===id); msg='Deleted audio'+(d?' for '+d.title:'');
     undo=()=>{};
-    commit=async()=>{ if(TTS.on && TTS.ab && R.meta && R.meta.id===id) ttsStop(); await abDelete(id); };
   } else {
     const kv=PIP_VOICES.flatMap(g=>g[1]).find(x=>x[0]===id); msg='Deleted '+(kv?kv[1]:id)+' voice';
     undo=()=>{};
-    commit=async()=>{ if(TTS.on && pipVoice()===id) ttsStop(); await pipRemove(id); };
   }
   for(const h of hide){ STG.hide.add(h); stgCollapse(h===k?row:document.querySelector('#stgList [data-k="'+h+'"]')); }
-  STG.timers[k]=setTimeout(async()=>{ delete STG.timers[k]; try{ await commit(); }catch(e){} for(const h of hide) STG.hide.delete(h); }, 5400);
+  LS.set('stgDel',[...stgWaiting().filter(x=>x!==k), k]);
+  STG.timers[k]=setTimeout(async()=>{ delete STG.timers[k]; try{ await commit(); }catch(e){} stgForget(k); for(const h of hide) STG.hide.delete(h); }, 5400);
   toast(msg, {label:'Undo', fn:()=>{
-    clearTimeout(STG.timers[k]); delete STG.timers[k]; undo(); for(const h of hide) STG.hide.delete(h);
+    clearTimeout(STG.timers[k]); delete STG.timers[k]; stgForget(k); undo(); for(const h of hide) STG.hide.delete(h);
     if(!$('#sheet').hidden && $('#stgList')) storageSheet(true);
   }});
 }
@@ -358,10 +397,22 @@ const FTX=new Map(); /* id -> {s: lower-case text, o: word start offsets} */
 async function ftIndex(d){
   if(FTX.has(d.id)) return FTX.get(d.id);
   const t=(R.meta&&R.meta.id===d.id&&R.text)||await Store.get('texts',d.id).catch(()=>null)||fetchText(d); if(!t||!t.words) return null;
+  if(t!==R.text) prepText(t, d);
   const o=new Int32Array(t.words.length); let s=''; const parts=[];
   let len=0; for(let k=0;k<t.words.length;k++){ o[k]=len; const w=(t.words[k]||'').toLowerCase(); parts.push(w); len+=w.length+1; }
   s=parts.join(' ');
-  const x={s,o,t}; FTX.set(d.id,x); return x;
+  const x={s,o,t,hid:printedLists(t)}; FTX.set(d.id,x); return x;
+}
+/* where a Bible not open now has its printed chapter lists ("Jeremiah 1 • Jeremiah 2 …", with the "return to table of contents"
+   above): they're left out of the reading unless "Use pop-up navigation" is No, so search leaves them out too */
+function printedLists(t){
+  const B=t.blocks||[], W=t.words, said=b=>b.e-b.s>30? '' : nameKey(W.slice(b.s,b.e).join(' ')), out=[]; if(!t.wf) return out;
+  for(let q=0;q<B.length;q++){ const b=B[q]; if(/^h/.test(b.t)) continue; const top=q>0 && said(B[q-1])==='return to table of contents';
+    if(![2,3,4,5].some(n=>W[b.s+n]==='•') && !(top && b.e-b.s<=4)) continue;
+    const it=W.slice(b.s,b.e).join(' ').split('•').map(nameKey), m=/^(.+) 1$/.exec(it[0]);
+    if(it.length>1? !(m && isBookTitle(m[1]) && it.every((x,n)=>x===m[1]+' '+(n+1))) : !(top && isBookTitle(it[0]))) continue;
+    out.push([top? B[q-1].s : b.s, b.e]); }
+  return out;
 }
 const normQ=q=>q.toLowerCase().replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/\s+/g,' ').trim();
 function wordAt(o,pos){ let lo=0,hi=o.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(o[m]<=pos) lo=m; else hi=m-1; } return lo; }
@@ -375,7 +426,8 @@ async function searchAllBooks(q){
     const x=await ftIndex(d); if(!x) continue;
     const s=x.s.replace(/[’‘]/g,"'").replace(/[“”]/g,'"'); /* same length as x.s */
     const hits=[]; let p=s.indexOf(q), n=0;
-    while(p>=0){ n++; if(hits.length<FT_PER_BOOK) hits.push(wordAt(x.o,p)); p=s.indexOf(q,p+q.length); }
+    const hid=x.hid.length && !(d.bp && d.bp.nav===false)? x.hid : null;
+    while(p>=0){ const i=hid||hits.length<FT_PER_BOOK? wordAt(x.o,p) : 0; if(!hid || !hid.some(([a,b])=>i>=a&&i<b)){ n++; if(hits.length<FT_PER_BOOK) hits.push(i); } p=s.indexOf(q,p+q.length); }
     if(n){ total+=n; res.push({d,x,hits,n}); }
     await new Promise(r=>setTimeout(r,0));
   }
@@ -407,12 +459,12 @@ function exportSheet(src){
 async function exportData(src){
   const arch=!!src.kept; const items=[];
   if(arch){
-    for(const h of src.kept.highlights||[]) items.push({kind:'h', i:h.s, q:h.noteOnly?'':h.q, note:h.note||'', c:h.c, at:h.at});
-    for(const b of src.kept.bookmarks||[]) items.push({kind:'b', i:b.i, q:b.q||'', name:b.name||'', at:b.at});
+    for(const h of src.kept.highlights||[]) items.push({kind:'h', i:h.s, q:h.noteOnly?'':h.q, note:h.note||'', c:h.c, at:h.at, ref:h.ref});
+    for(const b of src.kept.bookmarks||[]) items.push({kind:'b', i:b.i, q:b.q||'', name:b.name||'', at:b.at, ref:b.ref});
   } else {
     await bookSnips(src);
-    for(const h of src.highlights||[]) items.push({kind:'h', i:h.s, q:snip(src,h.s,h.e), note:h.note||'', c:h.c, at:h.at});
-    for(const b of src.bookmarks||[]) items.push({kind:'b', i:b.i, q:snip(src,b.i,b.i+11), name:b.name||'', at:b.at});
+    for(const h of src.highlights||[]) items.push({kind:'h', i:h.s, q:snip(src,h.s,h.e), note:h.note||'', c:h.c, at:h.at, ref:vref(src,h.s,h.e)});
+    for(const b of src.bookmarks||[]) items.push({kind:'b', i:b.i, q:snip(src,b.i,b.i+11), name:b.name||'', at:b.at, ref:vref(src,b.i,b.i+11)});
   }
   items.sort((a,b)=>a.i-b.i);
   const ch=i=>arch?'':chapterName(src,i);
@@ -424,7 +476,7 @@ async function exportBook(src, fmt){
   const nH=items.filter(x=>x.kind==='h'&&x.q).length, nN=items.filter(x=>x.note).length, nB=items.filter(x=>x.kind==='b').length;
   const day=new Date().toLocaleDateString([], {month:'long', day:'numeric', year:'numeric'});
   const sum=`${nH} highlight${nH===1?'':'s'}, ${nN} note${nN===1?'':'s'}, ${nB} bookmark${nB===1?'':'s'}`;
-  const where=it=>{ const p=pct(it.i); return [p!=null?p+'%':'', it.at?fmtDay(it.at):''].filter(Boolean).join(' · '); };
+  const where=it=>{ const p=pct(it.i); return [it.ref || (p!=null?p+'%':''), it.at?fmtDay(it.at):''].filter(Boolean).join(' · '); };
   let out, type, ext;
   if(fmt==='txt'){
     const L=[src.title, src.author?'by '+src.author:'', 'Exported from eReader on '+day+' · '+sum, ''];
@@ -456,15 +508,24 @@ blockquote{margin:0}.n{margin:6px 0 0;font-family:system-ui,sans-serif;font-size
 }
 
 /* ---------- year in books ---------- */
+/* books that are gone (deleted, or deleted from the archive) stay counted as finished */
+const FINLOG={ list:()=>LS.get('finlog',[]),
+  merge(L){ const all=FINLOG.list(), key=x=>x.id+'|'+(x.at?dayKey(new Date(x.at)):''), have=new Set(all.map(key)); let n=0;
+    for(const x of L) if(x && x.id && !have.has(key(x))){ have.add(key(x)); all.push(x); n++; } if(n) LS.set('finlog',all); },
+  keep(d){ if(!d || d.kind==='sample') return; const x=(at,rating)=>({id:d.id, title:d.title, author:d.author||'', at:at||null, rating:rating||0});
+    FINLOG.merge([...(d.history||[]).filter(h=>h.status==='finished').map(h=>x(h.finishedAt,h.rating)), ...(d.finished||(d.kept&&d.status==='finished')? [x(d.finishedAt,d.rating)] : [])]); } };
+const finishedCount=()=>{ const {list, undated}=finishedRecords(); return list.length+undated; };
 function finishedRecords(){
   const seen=new Set(), out=[];
   const add=(id,title,author,at,rating)=>{ const k=id+'|'+new Date(at).toDateString(); if(seen.has(k)) return; seen.add(k); out.push({id,title,author,at,rating:rating||0}); };
-  for(const a of ARCH.list()) if(a.status==='finished' && a.finishedAt) add(a.id,a.title,a.author,a.finishedAt,a.rating);
   let undated=0;
+  for(const a of ARCH.list()){ if(a.status==='finished' && a.finishedAt) add(a.id,a.title,a.author,a.finishedAt,a.rating);
+    for(const h of a.history||[]) if(h.status==='finished' && h.finishedAt) add(a.id,a.title,a.author,h.finishedAt,h.rating); }
   for(const d of LIB){
     for(const h of d.history||[]) if(h.status==='finished' && h.finishedAt) add(d.id,d.title,d.author,h.finishedAt,h.rating);
     if(d.finished && d.kind!=='sample'){ if(d.finishedAt) add(d.id,d.title,d.author,d.finishedAt,0); else undated++; }
   }
+  for(const x of FINLOG.list()){ if(x.at) add(x.id,x.title,x.author,x.at,x.rating); else if(!LIB.some(d=>d.id===x.id && d.finished)) undated++; }
   out.sort((a,b)=>b.at-a.at);
   return {list:out, undated};
 }
@@ -485,7 +546,7 @@ function yearHTML(st, met){
       <div class="topbar" style="padding:0"><h2>${yr} in books</h2><span class="val" style="font-family:var(--f-mono);color:var(--accent)">${thisYear}${goal?' / '+goal:''}</span></div>
       ${goal?`<p class="note" style="margin:6px 0 0">${thisYear} of ${goal} books finished${thisYear>=goal?' · goal reached':thisYear>=pace?' · on pace':' · '+Math.max(1,Math.ceil(pace-thisYear))+' behind pace'}</p><div class="goalbar"><i data-k="y" data-to="${Math.min(100,Math.round(100*thisYear/goal))}" style="width:${Math.min(100,Math.round(100*thisYear/goal))}%"></i></div>`:'<p class="note" style="margin:6px 0 0">Set a goal for the number of books to finish this year.</p>'}
       <div class="chips" id="yearChips" style="margin-top:10px">${[0,6,12,24,36,52].map(v=>`<button class="chip" type="button" data-ygoal="${v}" aria-pressed="${goal===v}">${v?v+' books':'Off'}</button>`).join('')}<input class="chip chipnum" id="yearCustom" type="number" inputmode="numeric" min="1" max="9999" placeholder="books" aria-label="Custom number of books"${[0,6,12,24,36,52].includes(goal)?'':' value="'+goal+'" aria-pressed="true"'}></div>
-      <div class="tiles" style="margin-top:12px"><div class="tile"><div class="v">${best}</div><div class="k">Longest streak (days)</div></div><div class="tile"><div class="v">${list.length}</div><div class="k">Books finished, all time</div></div></div>
+      <div class="tiles" style="margin-top:12px"><div class="tile"><div class="v">${best}</div><div class="k">Longest streak (days)</div></div><div class="tile"><div class="v">${list.length+undated}</div><div class="k">Books finished, all time</div></div></div>
       ${years.length?years.map(y=>{ const L=byYear.get(y); return `<details class="tdet yr"${y===yr?' open':''}><summary>${y} <span>· ${L.length} book${L.length===1?'':'s'}</span></summary><div class="list">${L.map(r=>`<div class="li" style="cursor:default"><span class="grow" style="min-width:0"><b>${esc(r.title)}</b><span class="small" style="display:block">${r.author?esc(r.author)+' · ':''}${fmtDay(r.at)}${r.rating?' · <span style="color:var(--accent)">'+starsTxt(r.rating)+'</span>':''}</span></span></div>`).join('')}</div></details>`; }).join(''):'<p class="note">Books you finish, in your library or archive, are listed here by year.</p>'}
       ${undated?`<p class="note">Not counted by year: ${undated} book${undated===1?'':'s'} marked finished before eReader recorded finish dates.</p>`:''}
     </div>`;

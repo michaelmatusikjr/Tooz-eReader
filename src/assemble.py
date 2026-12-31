@@ -48,6 +48,8 @@ def fill(s):
             assert t.count(o)==1, 'pu2'; t=t.replace(o,"speedBrowseRebuild(); }\n    else{ /* a plain tap or mouse click: jump to the word, or open the picture, under the pointer */\n      const hit=document.elementFromPoint(e.clientX,e.clientY); const fig=hit&&hit.closest('#scrollText figure.scroll-img'); const w=hit&&hit.closest('#scrollText .w');\n      if(fig||w){ suppressStageClick=true; setTimeout(()=>{ suppressStageClick=false; },400); }\n      if(fig){ if(R.playing) pause(); const a=R.imgList[+fig.dataset.img]; if(a) showImage(a); }\n      else if(w){ const i=+w.dataset.i; if(!isNaN(i)) goTo(i); }\n    }")
             o="    if(R.ends.has(k)){ h+='</p>'; open=false; } else h+=' ';"
             assert t.count(o)==1; t=t.replace(o,"    if(R.ends.has(k)){ h+='</p>'; open=false; } else if(!glued(k+1)) h+=' ';")
+            o='<span class="w" data-i="${k}">'
+            assert t.count(o)==1, 'bgnote'; t=t.replace(o,'<span class="w" data-i="${k}"${isNote(k)?\' style="display:none"\':\'\'}>')   # note marks aren't shown behind the word either
         if (a,b)==(1023,1057):
             o="  else if(SOFT.test(R.words[last])) t+=base*(S.commaPause-1);\n  return t;"
             assert t.count(o)==1; t=t.replace(o,"  else if(SOFT.test(R.words[last])) t+=base*(S.commaPause-1);\n  if(S.adaptive) t*=difficulty(i);\n  return t;")
@@ -61,22 +63,35 @@ def fill(s):
             assert t.count(o)==1, 'lw'; t=t.replace(o,"if(S.longWord){ const L=R.words[k].replace(/[^\\p{L}\\p{N}]/gu,'').length; if(L>7) m+=Math.min(.7,(L-7)*.07); } m+=hyphenSlow(R.words[k]); t+=base*m; }")
             o="h+=`<span data-i=\"${k}\"${k>=R.pos&&k<j?' class=\"cur\"':''}>${esc(R.words[k])}</span> `;"
             assert t.count(o)==1, 'ctx'; t=t.replace(o,"h+=(k>s&&!glued(k)?' ':'')+`<span data-i=\"${k}\"${k>=R.pos&&k<j?' class=\"cur\"':''}>${esc(R.words[k])}</span>`;")
+            i0=t.index("  const pct=Math.round(100*R.pos/"); i1=t.index("  const ch=currentChapter(R.pos); $('#rSub')")
+            t=t[:i0]+"  const end=docEnd(R.meta), last=R.pos>=end-1;   /* the same measure as Pages and Scroll: a Bible ends with Revelation */\n  el.scrub.value=R.pos; el.pos.textContent=speedPos(R.pos);\n  el.left.textContent=last? '' : fmtMins((end-R.pos)/S.wpm*1.12)+' left';\n"+t[i1:]
+            # note letters are never shown as words
+            o="  const last=j-1;"
+            assert t.count(o)==1, 'dlast'; t=t.replace(o,"  let last=j-1; while(last>i && isNote(last)) last--;")
+            o="(glued(k)||isDashTok(k))) continue;"
+            assert t.count(o)==1, 'dnote'; t=t.replace(o,"(glued(k)||isDashTok(k)||isNote(k))) continue;")
+            o="for(let k=s;k<=e;k++) h+=(k>s&&!glued(k)?' ':'')"
+            assert t.count(o)==1, 'cnote'; t=t.replace(o,"for(let k=s;k<=e;k++) if(!isNote(k)) h+=(k>s&&!gluedOn(k)?' ':'')")
         if (a,b)==(1058,1080):
             o="R.meta.finished=true; pause();"
             assert t.count(o)==1, 'fin'; t=t.replace(o,"pause(); markFinished();")
             o="    if(!R.playing) return;\n    R.runWords+=j-i;"
             assert t.count(o)==1, 'tick'; t=t.replace(o,"    if(!R.playing) return;\n    { const P=dashParts(i), sub=R.subFor===i?R.sub:0; if(P && sub<P.length-1){ R.sub=sub+1; R.subFor=i; tick(); return; } }\n    R.subFor=-1; R.runWords+=j-i;")
             o="    R.pos=j; tick();"
-            assert t.count(o)==1, 'skip'; t=t.replace(o,"    R.pos=Math.min(R.n-1, shownAt(j,true)); tick();")
+            assert t.count(o)==1, 'skip'; t=t.replace(o,"    R.pos=nx; tick();")
+            o="    if(j>=R.n){"
+            assert t.count(o)==1, 'fend'; t=t.replace(o,"    const nx= j<R.n? speedNext(shownAt(j,true)) : j;\n    if(nx>=R.n){")
         if (a,b)==(1104,1113):
             o="el.stage.addEventListener('keydown',e=>{ if(e.key===' '||e.key==='Enter'){ e.preventDefault(); toggle(); } });\n"
             assert t.count(o)==1, 'kd'; t=t.replace(o,"")
             o="el.stage.addEventListener('click',toggle);"
             assert t.count(o)==1; t=t.replace(o,"el.stage.addEventListener('click',e=>{ if(suppressStageClick){ suppressStageClick=false; return; } toggle(); });")
             o="renderWord(R.words.slice(i,chunkEnd(i)).join(' '));"
-            assert t.count(o)==1, 'scrubprev'; t=t.replace(o,"renderWord(textOf(i,chunkEnd(i)-1));")
+            assert t.count(o)==1, 'scrubprev'; t=t.replace(o,"{ const k=speedAt(i); renderWord(speedText(k,chunkEnd(k)-1)); }")
+            i0=t.index("el.pos.textContent=`${Math.round("); i1=t.index("});",i0)
+            t=t[:i0]+"el.pos.textContent=speedPos(i); "+t[i1:]
             o="$('#bWord').onclick=()=>goTo(R.pos-1);"
-            assert t.count(o)==1; t=t.replace(o,"$('#bWord').onclick=()=>{ let k=R.pos-1; while(k>0 && glued(k)) k--; goTo(k); };")
+            assert t.count(o)==1; t=t.replace(o,"$('#bWord').onclick=()=>{ let k=R.pos-1; while(k>0 && (isNote(k) || (glued(k) && !isNote(k-1)))) k--; goTo(k); };")
         if (a,b)==(1082,1102):
             o="  R.meta.pos=R.pos; R.meta.lastRead=now;"
             assert t.count(o)==1, 'sp1'; t=t.replace(o,"  if(R.peek && Math.abs(R.pos-R.peek.at)>=R.peek.w) R.peek=null;   /* read on from there: that's your place now */\n  const pos=R.peek? R.peek.pos : R.pos;\n  R.meta.pos=pos; R.meta.lastRead=now;")
@@ -90,6 +105,10 @@ def fill(s):
             o="return {title, kind:'pdf', words, ends, chapters};"
             assert t.count(o)==1; t=t.replace(o,"return {title, author, kind:'pdf', words, ends, chapters};")
         if (a,b)==(1151,1203):
+            o="goto:async()=>{ closeSheet(); await openDoc(x.docId); goTo(x.pos); }"
+            assert t.count(o)==1, 'wgoto'; t=t.replace(o,"goto:async()=>{ closeSheet(); if(await openDoc(x.docId)!==false){ R.returnTo='words'; goTo(x.pos,true,true); } }")   # a quick look: your place stays
+            o="for(let k=R.pos;k<j;k++){ const c=clean"
+            assert t.count(o)==1, 'wnote'; t=t.replace(o,"for(let k=R.pos;k<j;k++){ if(isNote(k)) continue; const c=clean")
             o="return {text:R.words.slice(s,e+1).join(' '), s, e};"
             assert t.count(o)==1; t=t.replace(o,"return {text:textOf(s,e), s, e};")
             o='<div class="src">${esc(x.docTitle)} · ${new Date(x.at).toLocaleDateString()}</div></div></div></div>`;'

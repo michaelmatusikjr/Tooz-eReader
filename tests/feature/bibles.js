@@ -132,12 +132,13 @@ async function epub(title, style, chapterNav, extra){
     return {title:(document.querySelector('#sheet h2')||{}).textContent, card:$('#sheet .quote').innerText, bs:[...document.querySelectorAll('#sheet .nref')].map(b=>b.textContent)}; });
   ok('ESV-like: card shows one entry, titled with the verse', rr.title==='John 1:1' && !/Gen\. 1:1/.test(rr.card), rr);
   ok('ESV-like: "ver. 2", "ch. 3:16", "Rev. 1:4, 8", "1 Cor. 13:4–5" all tappable', JSON.stringify(rr.bs)===JSON.stringify(['ver. 2','ch. 3:16','Rev. 1:4','8','1 Cor. 13:4–5']), rr.bs);
-  const tapR=async t=>{ await pg.evaluate(t=>[...document.querySelectorAll('#sheet .nref')].find(b=>b.textContent===t).click(), t); await sleep(800);
+  const tapR=async (t,long)=>{ await pg.evaluate(t=>[...document.querySelectorAll('#sheet .nref')].find(b=>b.textContent===t).click(), t); await sleep(800);
+    if(long) await pg.waitForFunction(()=>/ · /.test((document.querySelector('#sheet h2')||{}).textContent||''),null,{timeout:long}).catch(()=>{});
     const o=await pg.evaluate(()=>({h:(document.querySelector('#sheet h2')||{}).textContent, p:(document.querySelector('#sheet .peek')||{}).textContent||''})); await pg.evaluate(()=>closeSheet()); return o; };
   const reopen=async()=>{ await sleep(600); await pg.evaluate(async()=>{ const c=R.meta.chapters.find(c=>c.t==='John'); const n=[...R.notes.keys()].filter(i=>i>=c.i).sort((a,b)=>a-b)[0]; openFootnote(n); await new Promise(r=>setTimeout(r,700)); }); };
   let o=await tapR('ver. 2'); ok('ver. 2 → John 1:2', /^John 1:2/.test(o.h) && /He was in the beginning/.test(o.p), o);
   await reopen(); o=await tapR('ch. 3:16'); ok('ch. 3:16 → John 3:16', /^John 3:16/.test(o.h) && /For God so loved/.test(o.p), o);
-  await reopen(); o=await tapR('8'); ok('"8" after Rev. 1:4 → Revelation 1:8', /^Revelation 1:8/.test(o.h), o);
+  await reopen(); o=await tapR('8',8000); /* not in this small Bible, so the King James is fetched for it (Dec 31) */ ok('"8" after Rev. 1:4 → Revelation 1:8', /^Revelation 1:8/.test(o.h), o);
   // the book's own Preferences links work (Mick, Nov 25: "the preferences don't work")
   const pf=await pg.evaluate(async()=>{ const c=R.meta.chapters.find(c=>c.t==='Preferences')||{i:0}; await goTo(c.i,true); await new Promise(r=>setTimeout(r,500));
     const pa=[...document.querySelectorAll('#v-reader w.pa')].map(w=>[w.textContent.trim(), R.acts.get(idxOf(w)), w.classList.contains('on'), w.classList.contains('n')]);
