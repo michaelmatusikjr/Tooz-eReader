@@ -40,7 +40,7 @@ function renderStats(again){
       <div class="tile"><div class="v">${streak}</div><div class="k">${goal?'Days in a row goal met':'Day streak'}</div></div>
       <div class="tile"><div class="v">${today.words.toLocaleString()}</div><div class="k">Words today</div></div>
       <div class="tile"><div class="v">${avg||'—'}</div><div class="k">Average words per minute</div></div>
-      <div class="tile"><div class="v">${fmtMins(tms/60000)}</div><div class="k">Time reading</div></div>
+      <div class="tile"><div class="v">${fmtMins(Math.floor(tms/60000))}</div><div class="k">Time reading</div></div>
       <div class="tile"><div class="v">${fin}</div><div class="k">Books finished</div></div>
     </div>
     ${yearHTML(st, met)}
@@ -137,7 +137,7 @@ function renderSettings(){
         <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name it <b>Send to eReader</b>.</li>
         <li>Tap the <b>ⓘ</b> button and turn on <b>Show in Share Sheet</b>. Set it to receive <b>Text</b>, <b>URLs</b> and <b>Safari web pages</b>.</li>
         <li>Add the action <b>Copy to Clipboard</b> (it copies the Shortcut Input).</li>
-        <li>Share any text or link to <b>Send to eReader</b>, open eReader from your Home Screen, tap <b>Paste text</b>, then <b>Paste from clipboard</b>. A link loads the article; text is added as is.</li>
+        <li>Share any text or link to <b>Send to eReader</b>, open eReader from your Home Screen, tap <b>Paste text</b>, then <b>Paste from clipboard</b>. A link loads the article; text is added to your library.</li>
       </ol>
       <div class="desc">A shortcut can’t open the Home Screen app directly. It would open Safari, which keeps a separate library.</div>
     </details></div>
@@ -1148,9 +1148,14 @@ function noteLast(d,hl){
   const b=L[latestOf(L)]; return (b.name||'Bookmark')+' · '+(vref(d,b.i,b.i+11)||pctOf(d,b.i)+'%');
 }
 /* escape text and wrap the search matches in <mark>; q comes from norm(), so punctuation between its letters and words is skipped over */
+const qRx=q=>new RegExp(q.split(' ').map(w=>[...w].join("['’‘ʼ`´]*")).join('[^\\p{L}\\p{N}\\p{M}]+'),'giu');
+/* a long highlight is shown in part: its start, or the stretch around the first match */
+function excerpt(t,q){ const N=320; if(t.length<=N) return t;
+  const m=q? qRx(q).exec(t) : null; if(!m || m.index+m[0].length<=N) return t.slice(0,N)+'…';
+  const a=t.lastIndexOf(' ', Math.min(m.index-80, t.length-N))+1; return '…'+t.slice(a,a+N)+(a+N<t.length?'…':''); }
 function markQ(t,q){
   if(!q) return esc(t);
-  const rx=new RegExp(q.split(' ').map(w=>[...w].join("['’‘ʼ`´]*")).join('[^\\p{L}\\p{N}\\p{M}]+'),'giu'); let o='', p=0, m;
+  const rx=qRx(q); let o='', p=0, m;
   while((m=rx.exec(t))){ o+=esc(t.slice(p,m.index))+'<mark>'+esc(m[0])+'</mark>'; p=m.index+m[0].length; }
   return o+esc(t.slice(p));
 }
@@ -1173,7 +1178,7 @@ async function renderNotes(){
     if(q && !titleHit) rowsOf=L.filter(x=> hl? (norm(snip(d,x.s,x.e)).includes(q) || norm(x.note||'').includes(q)) : (norm(x.name||'').includes(q) || norm(snip(d,x.i,x.i+11)).includes(q)));
     if(q && !rowsOf.length) continue; shown++;
     const mq=q&&!titleHit? q : '';
-    const rows=hl? rowsOf.map(h=>{ const t=snip(d,h.s,h.e), tt=t.length>320?t.slice(0,320)+'…':t; return `<div class="hlrow"><span class="bar" style="background:var(--hl${h.c||1})"></span><div class="grow" data-nb="${d.id}" data-ni="${h.s}"><div class="t">${markQ(tt,mq)}</div>${h.note?`<div class="nt">${markQ(h.note,mq)}</div>`:''}<div class="where">${esc(vref(d,h.s,h.e)||(chapterName(d,h.s)?chapterName(d,h.s)+' · ':'')+pctOf(d,h.s)+'%')}</div></div></div>`; }).join('')
+    const rows=hl? rowsOf.map(h=>{ const t=snip(d,h.s,h.e), tt=excerpt(t,mq); return `<div class="hlrow"><span class="bar" style="background:var(--hl${h.c||1})"></span><div class="grow" data-nb="${d.id}" data-ni="${h.s}"><div class="t">${markQ(tt,mq)}</div>${h.note?`<div class="nt">${markQ(h.note,mq)}</div>`:''}<div class="where">${esc(vref(d,h.s,h.e)||(chapterName(d,h.s)?chapterName(d,h.s)+' · ':'')+pctOf(d,h.s)+'%')}</div></div></div>`; }).join('')
       : rowsOf.map(b=>`<div class="swrow" data-bmbook="${d.id}" data-bmi="${b.i}" data-bmat="${b.at||0}"><button class="swdel" type="button" tabindex="-1">Delete</button><div class="hlrow swfront"><button class="bmic" type="button" data-bmedit="1" aria-label="Change this bookmark’s mark">${bmIcon(b)}</button><div class="grow" data-nb="${d.id}" data-ni="${b.i}"><div class="t"><b>${markQ(b.name||'Bookmark',mq)}</b></div><div class="where">${esc(vref(d,b.i,b.i+11)||pctOf(d,b.i)+'%')} · ${markQ(snip(d,b.i,b.i+11),mq)}…</div></div></div></div>`).join('');
     const nk=NOTESEG+'|'+d.id, open= q? true : (NFOLD.has(nk)? NFOLD.get(nk) : books.length===1);
     const last=noteLast(d,hl);
@@ -1295,7 +1300,7 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=39;
+const SAMPLE_V=40;
 const SAMPLE_HTML=`
 <h2>Welcome to eReader</h2>
 <p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
@@ -1309,7 +1314,7 @@ const SAMPLE_HTML=`
 <p>In Scroll, tap the <strong>auto-scroll</strong> button (the arrow pointing down) at the bottom. A play button and a speed slider appear. The text then moves by itself at the words per minute you set, easing in gently when it starts. Tap the page to pause. After that, a tap simply shows or hides the controls so you can read at your own pace; press the play button when you want it to move again.</p>
 <p>Tap <strong>⋯</strong> on the auto-scroll controls to have it ease into speed or pause for a moment at pictures and headings. Tap the auto-scroll button again to put the controls away.</p>
 <h2>Speed reading</h2>
-<p>In Speed, press play and keep your eyes on the coloured letter. Tap anywhere to pause, and the whole sentence appears so you can find your place. The buttons step back or forward by a word or a sentence, and the slider sets your speed.</p>
+<p>In Speed, press play and keep your eyes on the coloured letter. Tap anywhere to pause, and the whole sentence appears so you can find your place. The buttons step back or forward by a word or a sentence, and the slider sets your speed. To keep a place, tap <strong>Bookmarks</strong>, then <strong>Bookmark this place</strong>.</p>
 <p>Tap the <strong>gear</strong> next to the speed slider for the rest: pauses at commas and full stops, a gentle ramp up to speed, two or three words at once, and more. The colour of the focus letter is in Aa under <strong>Word display</strong>.</p>
 <p>Hyphenated words like well-known and twenty-five stay on screen a little longer. A dash joins the word before it—like this—and gets the same short pause as a comma.</p>
 <h2>Make it yours</h2>

@@ -60,7 +60,9 @@ whole.**
 | Theme in force, theme tapped at night | `c_js1.js` | `pickedTheme`, `pickTheme`, `S.nightNow` |
 | Storage delete finished at next start | `g_extra.js`, `f_js3.js` | `stgCommit`, `stgFinish` (boot), LS `stgDel` |
 | Text file encodings | `c_js1.js` | `decodeText` |
-| Markdown import | `c_js1.js` | `fromMarkdown`, `mdBlocks`, `mdInline` |
+| Markdown import, pasted text | `c_js1.js` | `fromMarkdown` (footnotes become notes at the end), `mdBlocks`, `mdInline`; `fromPasted` picks Markdown or plain |
+| Chapters in plain text | `c_js1.js` | `fromPlainText`, `findChapters`, `chapterLine` |
+| Text of a web article | `c_js1.js` | `articleParas` (called by `extractArticle`, which `assemble.py` patches from `old.html`) |
 | How every search compares text; text taken from a book | `e_reader.js` | `norm`, `searchKey`, `searchText`, `wordAt`, `hitHTML`; `plainText`, `textOf`, `joinWords` (`f_js3.js`) |
 | Reading time | `e_reader.js`, `h_voice.js`, `f_js3.js` | `noteProgress`, `creditLastPage`, `creditHold`, `CLK.paid`, `ttsPart` (part of a sentence heard), `recordStats` |
 | Adding: same book twice, adding back an archived one | `f_js3.js` | the `addDoc` wrapper, `askSheet`, `titleKey`, `ARCH_RESTORE`; sheets closed without a button call `sheetActs.__gone` (`dismissSheet`) |

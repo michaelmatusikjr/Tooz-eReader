@@ -160,6 +160,17 @@ parts.append(open(D+'j_audiobook.js',encoding='utf-8').read())
 parts.append(open(D+'g_extra.js',encoding='utf-8').read())
 parts.append(open(D+'f_js3.js',encoding='utf-8').read())
 out=fill('\n'.join(parts))
+# fixes to the original app's own code (Dec 31, 2026, fourth flaw review)
+out=rep(out,"function fmtMins(m){ if(m<1) return '<1 min'; if(m<60) return Math.round(m)+' min'; const h=Math.floor(m/60); return h+' h '+Math.round(m%60)+' min'; }",
+  "function fmtMins(m){ if(m<1) return '<1 min'; m=Math.round(m); return m<60? m+' min' : Math.floor(m/60)+' h '+m%60+' min'; }   /* rounded once, or 59.6 minutes past the hour reads \"60 min\" */")
+out=rep(out,"Math.max(14,Math.floor(S.fontSize*half/need))","Math.max(14,Math.floor(S.speedSize*half/need))")
+out=rep(out,"if(p.quote) b.q=1;","if(p.quote) b.q=1; if(p.d) b.d=p.d; if(p.o) b.o=1;")
+a=out.index("  const paras=[];\n  root.querySelectorAll('h1,h2,h3,h4,p,li,blockquote,pre')"); b=out.index("  const h1=(root.querySelector('h1')",a)
+out=out[:a]+"  const paras=articleParas(root);\n"+out[b:]
+out=rep(out,"const ch=ctx.blocks.filter(b=>/^h[1-3]$/.test(b.t)&&b.e-b.s<=20).map(b=>({t:ctx.words.slice(b.s,b.e).join(' ').slice(0,100), i:b.s, d:+b.t[1]-1})); out=","const ch=headChapters(ctx); out=")
+out=rep(out,"const m=fromPlainText(t); let title","const m=fromPasted(t), head=!m.auto&&m.chapters[0]; let title")
+out=rep(out,"title=m.chapters[0]?.t || m.words","title=head? head.t : m.words")
+out=rep(out,"if(m.words.length>6&&!m.chapters[0]) title","if(m.words.length>6&&!head) title")
 left=re.findall(r'@@OLD',out); assert not left, left
 open(os.path.join(D,'..','index.html'),'w',encoding='utf-8').write(out)
 print('lines',out.count('\n'))

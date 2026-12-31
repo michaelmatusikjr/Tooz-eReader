@@ -5,6 +5,14 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-31
 
+- **Mick: "Fix all and implement both improvements" (fourth flaw review; all 8, plus Markdown marks in pasted text and chapters in
+  plain text; 2026.12.31.3).** Test: `flaws4.js` (numbered like the review). Claude's calls:
+  - A web page's list or table is left out only when most of it is links (a menu). Pages already saved aren't changed.
+  - Pasted text counts as Markdown when it has bold or italic stars, two or more list lines, a quote, a code fence, a web link or a
+    table; otherwise it stays as typed. Without empty lines, each line stays its own paragraph.
+  - A chapter line must stand alone and there must be two or more. A printed contents list isn't chapters, and lines with # win.
+  - Speed's bookmark goes on the word showing, from the Bookmarks list, so Speed gets no extra button on its screen.
+  - Time reading on Stats rounds down, like Minutes today.
 - **Mick: "Go for all" (third flaw review of the day's version; all 13, plus search that ignores punctuation; 2026.12.31.2).** Test:
   `flaws3.js` (numbered like the review); also checked on his ESV file. Claude's calls:
   - Every search (in a book, across books, the Notes tab) compares words alone: no punctuation, apostrophes dropped, note marks

@@ -1,9 +1,25 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.31.2';
+const APP_VERSION='2026.12.31.3';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.31.3', d:'Dec 31, 2026',
+    items:[
+      { k:'change', h:'Pasted text looks right', snip:'pastemd',
+        t:'Text copied from a chat or a notes app shows its bold, lists and quotes instead of stars and dashes.' },
+      { k:'new', h:'Chapters in plain text', snip:'txtchap',
+        t:'Lines like “CHAPTER I” in a text file or pasted text become chapters. Add an old file again to see it.' },
+      { k:'new', h:'Bookmark in Speed',
+        t:'In Speed, tap Bookmarks, then Bookmark this place.' }
+    ],
+    fixes:['Web pages keep every line of their lists, and their tables. Add an old page again to get what was missing.',
+      'Markdown files keep their footnotes, which open with a tap, and lines that start with a label in brackets.',
+      'Long words fit in Speed, with the coloured letter on its marks.',
+      'HTML files have contents, made from their headings.',
+      'A long name with no spaces no longer pushes the ✕ or the Stats page off the screen.',
+      'Times no longer read “1 h 60 min”.',
+      'Search in Notes shows the part of a long highlight that matches.'] },
   { v:'2026.12.31.2', d:'Dec 31, 2026',
     items:[
       { k:'change', h:'Search by the words alone', snip:'nopunct',
@@ -157,6 +173,20 @@ const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  pastemd:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card" style="font-family:var(--f-read,Georgia,serif);font-size:13px;gap:6px">
+      <div class="sn-row" style="justify-content:flex-start;gap:4px"><b>Key point:</b><i>Romans 8</i></div>
+      <div class="sn-row" style="justify-content:flex-start"><span style="color:var(--accent)">•</span><div class="sn-line w60"></div></div>
+      <div class="sn-row" style="justify-content:flex-start"><span style="color:var(--accent)">•</span><div class="sn-line w70"></div></div>
+    </div>
+  </div>`,
+  txtchap:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card">
+      <div class="sn-row sn-hit" style="position:relative"><b style="color:var(--accent)">CHAPTER I</b><span class="sn-mono">1</span><i class="sn-tap"></i></div>
+      <div class="sn-row"><b>CHAPTER II</b><span class="sn-mono">48</span></div>
+      <div class="sn-row"><b>CHAPTER III</b><span class="sn-mono">95</span></div>
+    </div>
+  </div>`,
   nopunct:()=>`<div class="snip" style="--snt:4.4s">
     <div class="sn-card">
       <div class="sn-row"><span class="sn-btn" style="flex:1;font-weight:400">my shepherd i shall</span></div>

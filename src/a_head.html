@@ -708,6 +708,9 @@ body:has(#v-reader:not([hidden])) #toast button{color:var(--page-link)}
 .winner .w{font-family:var(--f-display);font-weight:600;font-size:1.25rem}
 .winner .s{font-size:.9rem;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
 .winner .s b{color:var(--ink)}
+/* a name with no spaces (often a file's name) breaks onto the next line instead of widening the screen */
+.sheet-head h2,#sheet .note,.li b,.winner .w,.winner .src{overflow-wrap:anywhere}
+.sheet-head h2{min-width:0}
 .winner .src{font-size:.75rem;color:var(--muted);margin-top:4px}
 
 /* Stats */

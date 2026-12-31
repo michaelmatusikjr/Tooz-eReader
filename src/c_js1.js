@@ -174,7 +174,72 @@ function fromParagraphs(paras){
   }
   return {words, ends, chapters, blocks};
 }
-/*@@OLD:395-409@@*/
+/* chapter lines in plain text ("CHAPTER I", "Part Two: The Sea", "Chapter 3" with its title on the next line). A line only
+   counts if it says nothing else, and only when the text has two or more. A printed contents list (chapter lines with no
+   text between them) is left as text. */
+const CH_NUM='(?:[IVXLCDM]+|\\d{1,3}|(?:the )?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last))';
+const CH_RANK={volume:0,book:1,part:1,act:1,chapter:2,canto:2,letter:2,scene:3};
+const CH_LINE=new RegExp('^(volume|book|part|act|chapter|canto|letter|scene) ('+CH_NUM+')(?:([.:]|\\s*[—–-])(?:\\s+(\\S.*))?|\\s+(\\S.*))?$','i');
+const CH_SOLO=/^(?:prologue|epilogue|preface|introduction|foreword|afterword|conclusion)[.:]?$/i;
+function chapterLine(l){
+  l=l.replace(/\s+/g,' ').trim(); if(!l || l.length>90 || !/^\p{Lu}/u.test(l)) return null;
+  if(CH_SOLO.test(l)) return {rank:2, key:l.toLowerCase().replace(/\W/g,''), solo:true};
+  const m=CH_LINE.exec(l); if(!m || (/^[ivxlcdm]+$/i.test(m[2]) && m[2]!==m[2].toUpperCase())) return null;
+  const t=m[4]||m[5]; if(m[5] && (!/^[\p{Lu}\p{N}“"‘']/u.test(t) || /[.,;:]$/.test(t))) return null;   /* "Part one of the plan", "Book I Read last year." */
+  return {rank:CH_RANK[m[1].toLowerCase()], key:(m[1]+' '+m[2]).toLowerCase(), bare:!t};
+}
+/* paras: [{text, lines}] → the same, with the chapter lines made headings; null when there are none */
+function findChapters(paras){
+  const out=[];
+  for(const p of paras){
+    const ls=(p.lines||[p.text]).map(x=>x.trim()).filter(Boolean), c=ls.length? chapterLine(ls[0]) : null;
+    if(!c || ls.slice(1).some(chapterLine)){ out.push(p); continue; }
+    if(ls.length===1){ out.push({...p, ch:c}); continue; }
+    /* the title on the line below, or the text starting right below */
+    const rest=ls.slice(1), title=c.bare && rest.length<=2 && rest.join(' ').length<=80 && !/[,;.]$/.test(rest[rest.length-1]) && /^[\p{Lu}\p{N}“"‘']/u.test(rest[0]);
+    if(title) out.push({text:ls.join(' '), ch:c}); else { out.push({text:ls[0], ch:c}); out.push({text:rest.join(' ')}); }
+  }
+  for(let a=0;a<out.length;a++){ if(!out[a].ch) continue; let b=a; while(b+1<out.length && out[b+1].ch) b++;
+    const run=out.slice(a,b+1), up=(L)=>L.every((x,k)=>!k || x.ch.rank>L[k-1].ch.rank || L[k-1].ch.solo);
+    if(run.length>1 && !up(run)){ let from=run.length; while(from>0 && run.findIndex(x=>x.ch.key===run[from-1].ch.key)<from-1) from--;   /* the real first chapter right after the list */
+      const tail=run.slice(from); run.forEach((x,k)=>{ if(k<from || !up(tail)) delete x.ch; }); }
+    a=b; }
+  const hs=out.filter(x=>x.ch); if(hs.filter(x=>!x.ch.solo).length<2) return null;
+  const ranks=[...new Set(hs.map(x=>x.ch.rank))].sort();
+  return out.map(x=>x.ch? {text:x.text, heading:true, level:ranks.indexOf(x.ch.rank)} : x);
+}
+function fromPlainText(text){
+  text=text.replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ');
+  const blocks = /\n[ \t]*\n/.test(text) ? text.split(/\n[ \t]*\n+/) : text.split(/\n/);
+  const paras=[]; let marked=false;
+  for(const b of blocks){
+    let acc=[]; const put=()=>{ if(acc.length) paras.push({text:acc.join(' '), lines:acc}); acc=[]; };
+    for(const line of b.split('\n')){
+      const m=line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
+      if(m){ put(); marked=true; paras.push({text:m[2].replace(/#+\s*$/,''), heading:true, level:m[1].length-1}); }
+      else acc.push(line);
+    }
+    put();
+  }
+  const found=marked? null : findChapters(paras);
+  return Object.assign(fromParagraphs(found||paras), found?{auto:true}:{});
+}
+/* pasted text: when it carries Markdown marks (copied from a chat or a notes app) they're read like a .md file's; anything else stays as typed */
+function fromPasted(text){
+  text=text.replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ');
+  const n=re=>(text.match(re)||[]).length;
+  const md=n(/\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*/g) || n(/(?:^|[\s(“"])\*[^\s*](?:[^*\n]*[^\s*])?\*(?=$|[\s).,;:!?”"])/gm) || n(/^\s*[-*+] +\S/gm)>1 || n(/^ {0,3}> ?\S/gm) || n(/^ {0,3}(?:```|~~~)/gm) || n(/\[[^\[\]\n]+\]\(https?:[^\s)]+\)/g) || n(/^\s*\|?[ :]*-{3,}[ :]*\|[ :|-]*$/gm);
+  if(!md) return fromPlainText(text);
+  const ITEM=/^\s*(?:[-*+]|\d{1,9}[.)])\s+\S/, L=text.split('\n'), spaced=/\n[ \t]*\n\s*\S/.test(text), out=[]; let list=false, code=false;
+  for(const l of L){
+    if(/^ {0,3}(?:```|~~~)/.test(l)){ code=!code; out.push(l); continue; }
+    if(code || !l.trim()){ out.push(l); continue; }
+    const item=ITEM.test(l); if(item) list=true; else if(/^\S/.test(l)) list=false;
+    if(!spaced && !item && !/^\s*[|>]/.test(l) && !(list && /^\s/.test(l))) out.push('');   /* no empty lines anywhere: each line is its own paragraph */
+    out.push(!list && /^\s/.test(l)? l.trimStart() : l);   /* an indented first line isn't code */
+  }
+  return fromMarkdown(out.join('\n'));
+}
 const BLOCK=new Set(['p','div','h1','h2','h3','h4','h5','h6','li','blockquote','section','article','tr','dd','dt','figcaption','pre','header','footer','aside','table','ul','ol','hr','br','td','th','caption','nav','figure','main','body']);
 const SKIP=new Set(['script','style','head','title','svg','noscript','rt','rp','template','annotation','annotation-xml']);   /* math is read as text: its tokens are spaced out in walkHTML */
 const MATH_TOK=new Set(['mi','mo','mn','mtext','ms']);
@@ -557,6 +622,33 @@ function decodeText(buf, html){
   return D('windows-1252');
 }
 /* Markdown → HTML → the same import as a web page. Links and pictures keep their words; other markup shows as formatting */
+/* a web page's own headings are its chapters */
+function headChapters(ctx){ return ctx.blocks.filter(b=>/^h[1-3]$/.test(b.t)&&b.e-b.s<=20).map(b=>({t:ctx.words.slice(b.s,b.e).join(' ').slice(0,100), i:b.s, d:+b.t[1]-1})); }
+/* the text of an article, in order: headings, paragraphs, list lines (numbered lists keep their numbers) and table rows.
+   Left out: lists and tables that are mostly links (menus, "read more"). */
+function articleParas(root){
+  const flat=(el,skip)=>{ let s=''; for(const c of el.childNodes){ if(c.nodeType===3) s+=c.nodeValue; else if(c.nodeType===1 && !(skip&&skip.has(c.localName))){ const b=BLOCK.has(c.localName); s+=(b?' ':'')+flat(c,skip)+(b?' ':''); } } return s; };
+  const tidy=s=>s.replace(/\s+/g,' ').trim(), LISTS=new Set(['ul','ol']), TEXT='p,blockquote,pre,h1,h2,h3,h4,h5,h6', paras=[], menus=new Map(), tables=new Map(), nums=new Map();
+  const onlyLink=el=>{ const t=tidy(flat(el)); return !!t && tidy([...el.querySelectorAll('a')].map(a=>flat(a)).join(' ')).length>=t.length*.8; };
+  const isMenu=l=>{ if(!menus.has(l)){ const it=[...l.children].filter(x=>x.localName==='li'); menus.set(l, it.filter(onlyLink).length*2>it.length); } return menus.get(l); };
+  const isData=t=>{ if(!tables.has(t)){ const cells=[...t.querySelectorAll('td,th')].map(c=>tidy(flat(c))); tables.set(t, !t.querySelector('table') && [...t.rows].some(r=>[...r.cells].filter(c=>tidy(flat(c))).length>1) && cells.every(c=>c.length<=300) && !onlyLink(t)); } return tables.get(t); };
+  root.querySelectorAll('h1,h2,h3,h4,p,li,blockquote,pre,tr,dt,dd,caption').forEach(el=>{
+    const tag=el.localName, up=el.parentElement; if(!up || up.closest(TEXT)) return;
+    const table=el.closest('table'); if(table && root.contains(table) && isData(table)){ if(tag!=='tr' && tag!=='caption') return; } else if(tag==='tr' || tag==='caption') return;
+    const li=up.closest('li'); if(li && root.contains(li) && tag!=='li') return;
+    if((tag==='dt'||tag==='dd') && el.querySelector('p,li,blockquote,pre,dl')) return;
+    if(tag==='tr'){ const t=[...el.cells].map(c=>tidy(flat(c))).filter(Boolean).join(' · '); if(t) paras.push({text:t}); return; }
+    const t=tidy(flat(el, tag==='li'? LISTS : null)); if(!t) return;
+    if(/^h[1-4]$/.test(tag)){ paras.push({text:t, heading:true, level:+tag[1]-1}); return; }
+    if(tag==='li'){
+      const l=up.closest('ul,ol'); if(l && isMenu(l) && (t.length<25 || onlyLink(el))) return;
+      const p={text:t, type:'li'}; let d=0; for(let x=l&&l.parentElement&&l.parentElement.closest('ul,ol'); x && root.contains(x); x=x.parentElement&&x.parentElement.closest('ul,ol')) d++; if(d) p.d=Math.min(3,d);
+      if(l && l.localName==='ol' && !listNoNum(l)){ const v=parseInt(el.getAttribute('value'),10), st=parseInt(l.getAttribute('start'),10), n=!isNaN(v)? v : nums.has(l)? nums.get(l)+1 : isNaN(st)? 1 : st; nums.set(l,n); p.text=n+'. '+t; p.o=1; }
+      paras.push(p); return; }
+    paras.push({text:t, type:tag==='pre'?'pre':'p', quote:tag==='blockquote'});
+  });
+  return paras;
+}
 function mdInline(t){
   const keep=[], hold=h=>'\u0001'+(keep.push(h)-1)+'\u0002';
   t=t.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g,(m,q,c)=>hold('<code>'+esc(c.trim())+'</code>')).replace(/\\([!-\/:-@\[-`{-~])/g,(m,c)=>hold(esc(c)))
@@ -569,6 +661,7 @@ function mdInline(t){
   for(let n=0;n<3 && /\u0001/.test(t);n++) t=t.replace(/\u0001(\d+)\u0002/g,(m,k)=>keep[k]);
   return t;
 }
+const MD_REF=['\u0003','\u0004'];   /* a footnote's number, until it's made a link */
 function mdBlocks(L){
   let h='', para=[]; const ITEM=/^( {0,3})([-*+]|\d{1,9}[.)])( +|$)(.*)$/, HR=/^ {0,3}([-*_])[ ]*(?:\1[ ]*){2,}$/, FENCE=/^ {0,3}(`{3,}|~{3,})/, HEAD=/^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
   const text=ls=>mdInline(ls.map((x,k)=>k<ls.length-1? x.trimStart().replace(/ {2,}$|\\$/,'<br>') : x.trim()).join('\n'));
@@ -593,16 +686,27 @@ function mdBlocks(L){
     if(!para.length && /\|/.test(l) && /^ {0,3}\|?[ :]*-+[ :|-]*$/.test(L[k+1]||'') && /\|/.test(L[k+1])){   /* a table: one line for each row */
       const row=x=>'<p>'+x.trim().replace(/^\||\|$/g,'').split('|').map(c=>mdInline(c.trim())).filter(Boolean).join(' · ')+'</p>'; h+=row(l); for(k+=2; k<L.length && /\|/.test(L[k]); k++) h+=row(L[k]); k--; continue; }
     if(!para.length && /^(?: {4}|\t)/.test(l)){ const c=[]; for(; k<L.length && (/^(?: {4}|\t)/.test(L[k])||!L[k].trim()); k++) c.push(L[k].replace(/^(?: {4}|\t)/,'')); k--; h+='<pre><code>'+esc(c.join('\n').trimEnd())+'</code></pre>'; continue; }
-    if(/^ {0,3}\[[^\]]+\]:\s*\S+/.test(l) && !para.length) continue;   /* where a link goes */
+    if(!para.length && /^ {0,3}\[(?!\^)[^\]]+\]:\s*(?:<[^>]*>|(?:[a-z][\w+.-]*:|[.\/#]|[\w-]+(?:\.[\w-]+)*\/|[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?=[\s:?#]|$))\S*)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/i.test(l)) continue;   /* where a link goes; any other line with a label is text */
     para.push(l);
   }
   flush(); return h;
 }
 function fromMarkdown(text){
-  text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ').replace(/[\u0001\u0002]/g,'').replace(/^---\n[\s\S]*?\n(?:---|\.\.\.)\n/,m=>/^[\w-]+\s*:/m.test(m)? '' : m).replace(/<!--[\s\S]*?-->/g,'');
-  const d=new DOMParser().parseFromString('<body>'+mdBlocks(text.split('\n').map(l=>l.replace(/\t/g,'    ')))+'</body>','text/html'), ctx=newCtx(false); walkHTML(d.body,ctx,'');
+  text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ').replace(/[\u0001-\u0004]/g,'').replace(/^---\n[\s\S]*?\n(?:---|\.\.\.)\n/,m=>/^[\w-]+\s*:/m.test(m)? '' : m).replace(/<!--[\s\S]*?-->/g,'');
+  /* footnotes: [^1] in the text, "[^1]: …" anywhere below; they become a list at the end, linked like a book's notes */
+  const src=text.split('\n').map(l=>l.replace(/\t/g,'    ')), L=[], fn=new Map(); let fence='';
+  for(let k=0;k<src.length;k++){ const f=/^ {0,3}(`{3,}|~{3,})/.exec(src[k]), m=!fence && !f && /^ {0,3}\[\^([^\]\s]+)\]:\s*(.*)$/.exec(src[k]);
+    if(f) fence= !fence? f[1][0] : fence===f[1][0]? '' : fence;
+    if(!m || fn.has(m[1])){ L.push(src[k]); continue; }
+    const t=[m[2]]; while(k+1<src.length && ((src[k+1].trim() && !/^ {0,3}(?:\[[^\]]+\]:|#{1,6}\s|[-*+] |>|`{3}|~{3})/.test(src[k+1]) && t[t.length-1]) || /^ {4}/.test(src[k+1]) || (!src[k+1].trim() && /^ {4}\S/.test(src[k+2]||'')))) t.push(src[++k].replace(/^ {1,4}/,''));
+    fn.set(m[1],{n:0,t}); L.push(''); }
+  let last=0; const ref=(all,id)=>{ const x=fn.get(id); if(!x) return all; if(!x.n) x.n=++last; return MD_REF[0]+x.n+MD_REF[1]; };
+  const refs=h=>h.replace(/<(pre|code)>[\s\S]*?<\/\1>|\[\^([^\]\s]+)\]/g,(all,c,id)=>c? all : ref(all,id)).replace(/\u0003(\d+)\u0004/g,'<sup><a role="doc-noteref" href="#fn$1">$1</a></sup>');
+  let html=refs(mdBlocks(L)), notesHTML='', done=new Set();
+  for(let more=true; more;){ more=false; for(const x of [...fn.values()].sort((a,b)=>(a.n||1e9)-(b.n||1e9))) if(!done.has(x)){ if(!x.n) x.n=++last; done.add(x); more=true; notesHTML+=`<div id="fn${x.n}">`+refs(mdBlocks(x.t)).replace(/^(?:<p>)?/,m=>m+x.n+'. ')+'</div>'; break; } }
+  const d=new DOMParser().parseFromString('<body>'+html+(notesHTML?'<hr>'+notesHTML:'')+'</body>','text/html'), ctx=newCtx(true); ctx.images=null; walkHTML(d.body,ctx,'');
   const heads=ctx.blocks.filter(b=>/^h/.test(b.t)), top=Math.min(...heads.map(b=>+b.t[1]));
-  return {words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, breaks:ctx.breaks, chapters:heads.map(b=>({t:plainText(ctx.words,ctx.wf,b.s,b.e-1).slice(0,100), i:b.s, d:+b.t[1]-top}))};
+  return {words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, breaks:ctx.breaks, notes:resolveNotes(ctx,f=>ctx.anchors[f]), chapters:heads.map(b=>({t:plainText(ctx.words,ctx.wf,b.s,b.e-1).slice(0,100), i:b.s, d:+b.t[1]-top}))};
 }
 async function parseFile(file, onP){
   const name=file.name||'Document'; const ext=(name.split('.').pop()||'').toLowerCase();
@@ -613,7 +717,7 @@ async function parseFile(file, onP){
   if(ext==='pdf'||isPdf) return parsePdf(buf,name,onP);
   if(ext==='docx') throw new Error('Word files aren’t supported yet. Open the document, copy the text, and use Paste text.');
   const isHtml=/^(html?|xhtml)$/.test(ext), text=decodeText(buf, isHtml);
-  if(isHtml){ const d=new DOMParser().parseFromString(text,'text/html'); const ctx=newCtx(false); walkHTML(d.body,ctx,''); return {title:(d.title||name.replace(/\.[^.]+$/,'')).trim(), kind:'web', words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, breaks:ctx.breaks, chapters:[]}; }
+  if(isHtml){ const d=new DOMParser().parseFromString(text,'text/html'); const ctx=newCtx(false); walkHTML(d.body,ctx,''); return {title:(d.title||name.replace(/\.[^.]+$/,'')).trim(), kind:'web', words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, breaks:ctx.breaks, chapters:headChapters(ctx)}; }
   const title=name.replace(/\.[^.]+$/,'');
   if(ext==='md'||ext==='markdown') return {title, kind:'md', ...fromMarkdown(text)};
   return {title, kind:'text', ...fromPlainText(text)};

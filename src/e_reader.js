@@ -831,6 +831,7 @@ $('#rMark').onclick=()=>{
     const bm=m.bookmarks||(m.bookmarks=[]); nb.i=tokStart(R.mode==='pages'? pgFirstWord(P.page) : R.pos); nb.o=Date.now();
     const ch=currentChapter(nb.i); nb.name=ch?ch.t:''; bm.push(nb); bmChanged();
     const ic=$('#rMark svg'); if(ic && ic.animate && !reducedMotion()) ic.animate([{transform:'translateY(-6px)'},{transform:'translateY(1.5px)',offset:.65},{transform:'translateY(0)'}],{duration:260,easing:'ease-out'});
+    if(R.mode==='speed'){ toast('Bookmark added'); return; }
     setTimeout(()=>{ bmShow(nb); toast('Drag the bookmark where you want it'); },420);
   });
 };
@@ -1728,7 +1729,9 @@ function tocList(){
   }
   if(!wantCh || !ch.length){
     const list=bm.filter(b=>inScope(b.i));
-    if(wantBm) return (list.length? `<div class="list">${list.map(bmRow).join('')}</div>` : on.notes?'':'<p class="note">No bookmarks yet. Tap the bookmark at the bottom of any page.</p>')+notes();
+    /* Speed has no bookmark button of its own: this list has it */
+    const add=R.mode==='speed'? `<button class="btn block" type="button" data-act="bmadd" style="margin-bottom:10px">${ICON.markAdd} Bookmark this place</button>` : '';
+    if(wantBm) return add+(list.length? `<div class="list">${list.map(bmRow).join('')}</div>` : on.notes||add?'':'<p class="note">No bookmarks yet. Tap the bookmark at the bottom of any page.</p>')+notes();
     if(!wantCh) return notes();
     return '<p class="note">This document has no chapter list. Search above, or use the progress bar to move around.</p>'+notes();
   }
@@ -1898,6 +1901,7 @@ function openToc(tab, inPlace, pop){
       R.tocGrid=null; closeSheet(); goTo(q? v.i : chapTop(c), true).then(()=>flashFound(v.i, Math.min(60, Math.max(1,e-v.i)))); },
     res:(b)=>{ const i=+b.dataset.i, len=+b.dataset.l; closeSheet(); goTo(i,true).then(()=>flashFound(i,len)); },
     bmedit:(b)=>{ const x=R.meta.bookmarks[+b.dataset.k]; if(x) bmEdit(R.meta,x,()=>openToc()); },
+    bmadd:()=>$('#rMark').onclick(),
     rmbm:(b)=>{ const m=R.meta, bm=m.bookmarks, k=+b.dataset.k, gone=bm[k]; bm.splice(k,1); bmChanged(); $('#tocOut').innerHTML=tocList();
       toast('Bookmark deleted', {label:'Undo', fn:()=>{ bm.push(gone); if(R.meta===m) bmChanged(); else { bmSort(bm); touch(m); if(!$('#v-words').hidden) renderNotes(); } if(R.meta===m && !$('#sheet').hidden && $('#tocOut')) $('#tocOut').innerHTML=tocList(); }}); },
     edit:(b)=>{ const h=R.meta.highlights.find(x=>x.id===b.dataset.id); if(h) openHlMenu(h); },
