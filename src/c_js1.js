@@ -556,6 +556,54 @@ function decodeText(buf, html){
   if(m && !/^utf-?8$/i.test(m[1])) try{ return D(m[1]); }catch(e){}
   return D('windows-1252');
 }
+/* Markdown → HTML → the same import as a web page. Links and pictures keep their words; other markup shows as formatting */
+function mdInline(t){
+  const keep=[], hold=h=>'\u0001'+(keep.push(h)-1)+'\u0002';
+  t=t.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g,(m,q,c)=>hold('<code>'+esc(c.trim())+'</code>')).replace(/\\([!-\/:-@\[-`{-~])/g,(m,c)=>hold(esc(c)))
+    .replace(/<br\s*\/?>/gi,()=>hold('<br>')).replace(/<((?:https?:\/\/|mailto:)[^\s>]+)>/g,'$1');
+  t=t.replace(/!\[([^\]]*)\]\((?:[^()\s]|\([^()]*\))*(?:\s+"[^"]*")?\)/g,'$1').replace(/\[([^\[\]]+)\]\((?:[^()\s]|\([^()]*\))*(?:\s+["'][^"']*["'])?\)/g,'$1').replace(/\[([^\[\]]+)\]\[[^\]]*\]/g,'$1');
+  t=esc(t);
+  const W='[\\p{L}\\p{N}]';
+  t=t.replace(/\*\*\*(?=\S)([\s\S]*?\S)\*\*\*/g,'<strong><em>$1</em></strong>').replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g,'<strong>$1</strong>').replace(new RegExp('(?<!'+W+')__(?=\\S)([\\s\\S]*?\\S)__(?!'+W+')','gu'),'<strong>$1</strong>')
+    .replace(/\*(?=[^\s*])([^*]*[^\s*])\*/g,'<em>$1</em>').replace(new RegExp('(?<!'+W+')_(?=[^\\s_])([^_]*[^\\s_]|[^\\s_])_(?!'+W+')','gu'),'<em>$1</em>').replace(/\*([^\s*])\*/g,'<em>$1</em>').replace(/~~(?=\S)([\s\S]*?\S)~~/g,'$1');
+  for(let n=0;n<3 && /\u0001/.test(t);n++) t=t.replace(/\u0001(\d+)\u0002/g,(m,k)=>keep[k]);
+  return t;
+}
+function mdBlocks(L){
+  let h='', para=[]; const ITEM=/^( {0,3})([-*+]|\d{1,9}[.)])( +|$)(.*)$/, HR=/^ {0,3}([-*_])[ ]*(?:\1[ ]*){2,}$/, FENCE=/^ {0,3}(`{3,}|~{3,})/, HEAD=/^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
+  const text=ls=>mdInline(ls.map((x,k)=>k<ls.length-1? x.trimStart().replace(/ {2,}$|\\$/,'<br>') : x.trim()).join('\n'));
+  const flush=()=>{ if(para.length){ h+='<p>'+text(para)+'</p>'; para=[]; } };
+  for(let k=0;k<L.length;k++){
+    const l=L[k]; let m;
+    if(!l.trim()){ flush(); continue; }
+    if((m=FENCE.exec(l))){ flush(); const c=[], f=m[1]; for(k++; k<L.length && !(new RegExp('^ {0,3}'+f[0]+'{'+f.length+',}\\s*$')).test(L[k]); k++) c.push(L[k]); h+='<pre><code>'+esc(c.join('\n'))+'</code></pre>'; continue; }
+    if((m=HEAD.exec(l))){ flush(); const n=Math.min(6,m[1].length+1); if(m[2]) h+=`<h${n}>${mdInline(m[2])}</h${n}>`; continue; }
+    if(para.length && /^ {0,3}(=+|-+)\s*$/.test(l)){ const n=l.includes('=')? 2 : 3, t=text(para); para=[]; h+=`<h${n}>${t}</h${n}>`; continue; }
+    if(HR.test(l)){ flush(); h+='<hr>'; continue; }
+    if(/^ {0,3}>/.test(l)){ flush(); const q=[]; for(; k<L.length && (/^ {0,3}>/.test(L[k]) || (L[k].trim() && !ITEM.test(L[k]) && !HEAD.test(L[k]) && !FENCE.test(L[k]))); k++) q.push(L[k].replace(/^ {0,3}> ?/,'')); k--; h+='<blockquote>'+mdBlocks(q)+'</blockquote>'; continue; }
+    if((m=ITEM.exec(l)) && !(para.length && (!m[4].trim() || (/^\d/.test(m[2]) && parseInt(m[2])!==1)))){
+      flush(); const ol=/^\d/.test(m[2]), same=x=>x && (ol? /^\d+/.test(x[2]) && x[2].slice(-1)===m[2].slice(-1) : x[2]===m[2]), items=[]; let cur=null, w=0;
+      for(; k<L.length; k++){ const x=L[k], y=ITEM.exec(x), ind=/^ */.exec(x)[0].length;
+        if(cur && x.trim() && ind>=w){ cur.push(x.slice(w)); continue; }
+        if(y && !HR.test(x)){ if(items.length && !same(y)) break; w=y[1].length+y[2].length+Math.min(4,Math.max(1,y[3].length)); cur=[y[4].replace(/^\[ \]\s+/,'☐ ').replace(/^\[[xX]\]\s+/,'☑ ')]; items.push(cur); continue; }
+        if(!x.trim()){ let q=k+1; while(q<L.length && !L[q].trim()) q++; const z=L[q]; if(z==null) break; const zi=/^ */.exec(z)[0].length; if(zi>=w || same(ITEM.exec(z))){ cur.push(''); continue; } break; }
+        if(L[k-1].trim() && !HEAD.test(x) && !FENCE.test(x) && !HR.test(x) && !/^ {0,3}>/.test(x)){ cur.push(x.trim()); continue; }   /* a wrapped line of the same item */
+        break; }
+      k--; h+=(ol? `<ol start="${parseInt(m[2])}">` : '<ul>')+items.map(it=>'<li>'+mdBlocks(it).replace(/^<p>([\s\S]*?)<\/p>/,'$1 ')+'</li>').join('')+(ol?'</ol>':'</ul>'); continue; }
+    if(!para.length && /\|/.test(l) && /^ {0,3}\|?[ :]*-+[ :|-]*$/.test(L[k+1]||'') && /\|/.test(L[k+1])){   /* a table: one line for each row */
+      const row=x=>'<p>'+x.trim().replace(/^\||\|$/g,'').split('|').map(c=>mdInline(c.trim())).filter(Boolean).join(' · ')+'</p>'; h+=row(l); for(k+=2; k<L.length && /\|/.test(L[k]); k++) h+=row(L[k]); k--; continue; }
+    if(!para.length && /^(?: {4}|\t)/.test(l)){ const c=[]; for(; k<L.length && (/^(?: {4}|\t)/.test(L[k])||!L[k].trim()); k++) c.push(L[k].replace(/^(?: {4}|\t)/,'')); k--; h+='<pre><code>'+esc(c.join('\n').trimEnd())+'</code></pre>'; continue; }
+    if(/^ {0,3}\[[^\]]+\]:\s*\S+/.test(l) && !para.length) continue;   /* where a link goes */
+    para.push(l);
+  }
+  flush(); return h;
+}
+function fromMarkdown(text){
+  text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ').replace(/[\u0001\u0002]/g,'').replace(/^---\n[\s\S]*?\n(?:---|\.\.\.)\n/,m=>/^[\w-]+\s*:/m.test(m)? '' : m).replace(/<!--[\s\S]*?-->/g,'');
+  const d=new DOMParser().parseFromString('<body>'+mdBlocks(text.split('\n').map(l=>l.replace(/\t/g,'    ')))+'</body>','text/html'), ctx=newCtx(false); walkHTML(d.body,ctx,'');
+  const heads=ctx.blocks.filter(b=>/^h/.test(b.t)), top=Math.min(...heads.map(b=>+b.t[1]));
+  return {words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, breaks:ctx.breaks, chapters:heads.map(b=>({t:plainText(ctx.words,ctx.wf,b.s,b.e-1).slice(0,100), i:b.s, d:+b.t[1]-top}))};
+}
 async function parseFile(file, onP){
   const name=file.name||'Document'; const ext=(name.split('.').pop()||'').toLowerCase();
   (onP||(()=>{}))('Opening “'+name+'”…', 3);
@@ -566,5 +614,7 @@ async function parseFile(file, onP){
   if(ext==='docx') throw new Error('Word files aren’t supported yet. Open the document, copy the text, and use Paste text.');
   const isHtml=/^(html?|xhtml)$/.test(ext), text=decodeText(buf, isHtml);
   if(isHtml){ const d=new DOMParser().parseFromString(text,'text/html'); const ctx=newCtx(false); walkHTML(d.body,ctx,''); return {title:(d.title||name.replace(/\.[^.]+$/,'')).trim(), kind:'web', words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, breaks:ctx.breaks, chapters:[]}; }
-  const m=fromPlainText(text); return {title:name.replace(/\.[^.]+$/,''), kind: ext==='md'?'md':'text', ...m};
+  const title=name.replace(/\.[^.]+$/,'');
+  if(ext==='md'||ext==='markdown') return {title, kind:'md', ...fromMarkdown(text)};
+  return {title, kind:'text', ...fromPlainText(text)};
 }

@@ -1,9 +1,26 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.31.1';
+const APP_VERSION='2026.12.31.2';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.31.2', d:'Dec 31, 2026',
+    items:[
+      { k:'change', h:'Search by the words alone', snip:'nopunct',
+        t:'Commas, dashes and apostrophes no longer matter in any search. Type “my shepherd i shall” and the verse is found.' },
+      { k:'change', h:'Markdown files look right',
+        t:'Bold, italics, lists, quotes and code show as they should. Add an old file again to see it.' }
+    ],
+    fixes:['Search finds ESV verses that have note letters in them, such as “I shall not want”.',
+      'Highlights, copies, exports and saved words no longer include the ESV’s note letters.',
+      'Restoring an older backup keeps the books you finished since then in your count.',
+      'After a quick look at another page, the word and sentence buttons in Speed keep your place.',
+      'Undo of a deleted bookmark is saved, also after you close the book.',
+      'Listen offline stops at the end of the Bible instead of reading the concordance: about 92 hours for the ESV, not 142.',
+      'The ⋯ next to a highlight works in books that came back from the archive.',
+      'Scrolling to the last line of a book or article finishes it.',
+      'Speed mode no longer lands on a note letter after a pause.',
+      'The tutorial describes how to delete a downloaded voice, and three messages say eReader instead of the old name.'] },
   { v:'2026.12.31.1', d:'Dec 31, 2026',
     items:[
       { k:'new', h:'The verse, in your Notes', snip:'noteref',
@@ -140,6 +157,12 @@ const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  nopunct:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card">
+      <div class="sn-row"><span class="sn-btn" style="flex:1;font-weight:400">my shepherd i shall</span></div>
+      <div class="sn-row" style="justify-content:flex-start;gap:4px;font-size:12px"><span>The Lord is</span><mark class="sn-hit" style="background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent);font-weight:700;border-radius:4px;padding:1px 3px">my shepherd; I shall</mark><span>not…</span></div>
+    </div>
+  </div>`,
   peek:()=>`<div class="snip" style="--snt:4.4s">
     <div class="sn-card">
       <div class="sn-row sn-hit" style="position:relative"><span class="sn-dot"></span><div class="sn-line w80" style="flex:1"></div><i class="sn-tap"></i></div>
@@ -398,10 +421,8 @@ async function ftIndex(d){
   if(FTX.has(d.id)) return FTX.get(d.id);
   const t=(R.meta&&R.meta.id===d.id&&R.text)||await Store.get('texts',d.id).catch(()=>null)||fetchText(d); if(!t||!t.words) return null;
   if(t!==R.text) prepText(t, d);
-  const o=new Int32Array(t.words.length); let s=''; const parts=[];
-  let len=0; for(let k=0;k<t.words.length;k++){ o[k]=len; const w=(t.words[k]||'').toLowerCase(); parts.push(w); len+=w.length+1; }
-  s=parts.join(' ');
-  const x={s,o,t,hid:printedLists(t)}; FTX.set(d.id,x); return x;
+  const wf=t.wf&&t.wf.length===t.words.length? t.wf : null, {s,off:o}=searchText(t.words, wf, []);
+  const x={s,o,wf,t,hid:printedLists(t)}; FTX.set(d.id,x); return x;
 }
 /* where a Bible not open now has its printed chapter lists ("Jeremiah 1 • Jeremiah 2 …", with the "return to table of contents"
    above): they're left out of the reading unless "Use pop-up navigation" is No, so search leaves them out too */
@@ -414,32 +435,27 @@ function printedLists(t){
     out.push([top? B[q-1].s : b.s, b.e]); }
   return out;
 }
-const normQ=q=>q.toLowerCase().replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/\s+/g,' ').trim();
-function wordAt(o,pos){ let lo=0,hi=o.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(o[m]<=pos) lo=m; else hi=m-1; } return lo; }
 const FT_PER_BOOK=25;
 async function searchAllBooks(q){
-  q=normQ(q); if(q.length<3) return;
+  const said=q.trim(); q=norm(q); if(q.length<3) return;
   const books=LIB.filter(d=>!d.pending), skipped=LIB.length-books.length;
-  openSheet('Search inside books', `<p class="note">Searching ${books.length} book${books.length===1?'':'s'} for “${esc(q)}”…</p>`);
+  openSheet('Search inside books', `<p class="note">Searching ${books.length} book${books.length===1?'':'s'} for “${esc(said)}”…</p>`);
   const res=[]; let total=0;
   for(const d of books){
     const x=await ftIndex(d); if(!x) continue;
-    const s=x.s.replace(/[’‘]/g,"'").replace(/[“”]/g,'"'); /* same length as x.s */
+    const s=x.s;
     const hits=[]; let p=s.indexOf(q), n=0;
     const hid=x.hid.length && !(d.bp && d.bp.nav===false)? x.hid : null;
-    while(p>=0){ const i=hid||hits.length<FT_PER_BOOK? wordAt(x.o,p) : 0; if(!hid || !hid.some(([a,b])=>i>=a&&i<b)){ n++; if(hits.length<FT_PER_BOOK) hits.push(i); } p=s.indexOf(q,p+q.length); }
+    while(p>=0){ const i=hid||hits.length<FT_PER_BOOK? wordAt(x.o,p) : 0; if(!hid || !hid.some(([a,b])=>i>=a&&i<b)){ n++; if(hits.length<FT_PER_BOOK) hits.push([i, wordAt(x.o,p+q.length-1)]); } p=s.indexOf(q,p+q.length); }
     if(n){ total+=n; res.push({d,x,hits,n}); }
     await new Promise(r=>setTimeout(r,0));
   }
   if($('#sheet').hidden) return;
   res.sort((a,b)=>b.n-a.n);
-  const snipOf=(x,i)=>{ const a=Math.max(0,i-8), b=Math.min(x.t.words.length-1,i+14); return (a>0?'…':'')+esc(joinWords(x.t,a,b))+(b<x.t.words.length-1?'…':''); };
-  const reEsc=x=>esc(x).replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/ /g,'\\s+');
-  const rx=new RegExp(q.split("'").map(reEsc).join("(?:&#39;|[’‘])"),'gi');
-  const mark=h=>h.replace(rx,m=>'<mark>'+m+'</mark>');
+  const snipOf=(x,i,j)=>{ const a=Math.max(0,i-8), b=Math.min(x.t.words.length-1,j+12); return (a>0?'…':'')+hitHTML(x.t.words,x.wf,a,b,i,j)+(b<x.t.words.length-1?'…':''); };
   openSheet('Search inside books', `
-    <p class="note" style="margin-top:0">${total?`“${esc(q)}” appears ${total.toLocaleString()} time${total===1?'':'s'} in ${res.length} book${res.length===1?'':'s'}.`:`“${esc(q)}” doesn’t appear in any downloaded book.`}</p>
-    ${res.map(r=>`<div class="nbook"><div class="nbook-h"><b>${esc(r.d.title)}</b><span class="small">${r.n.toLocaleString()} match${r.n===1?'':'es'}</span></div>${r.hits.map(i=>`<button class="hlrow ftrow" type="button" data-act="go" data-id="${r.d.id}" data-i="${i}"><span class="bar" style="background:var(--accent)"></span><div class="grow"><div class="t">${mark(snipOf(r.x,i))}</div><div class="where">${esc(chapterName(r.d,i))}${chapterName(r.d,i)?' · ':''}${pctOf(r.d,i)}%</div></div></button>`).join('')}${r.n>r.hits.length?`<p class="note" style="margin:4px 0 0">Showing the first ${r.hits.length} of ${r.n.toLocaleString()}. Open the book and use its search for the rest.</p>`:''}</div>`).join('')}
+    <p class="note" style="margin-top:0">${total?`“${esc(said)}” appears ${total.toLocaleString()} time${total===1?'':'s'} in ${res.length} book${res.length===1?'':'s'}.`:`“${esc(said)}” doesn’t appear in any downloaded book.`}</p>
+    ${res.map(r=>`<div class="nbook"><div class="nbook-h"><b>${esc(r.d.title)}</b><span class="small">${r.n.toLocaleString()} match${r.n===1?'':'es'}</span></div>${r.hits.map(([i,j])=>`<button class="hlrow ftrow" type="button" data-act="go" data-id="${r.d.id}" data-i="${i}"><span class="bar" style="background:var(--accent)"></span><div class="grow"><div class="t">${snipOf(r.x,i,j)}</div><div class="where">${esc(chapterName(r.d,i))}${chapterName(r.d,i)?' · ':''}${pctOf(r.d,i)}%</div></div></button>`).join('')}${r.n>r.hits.length?`<p class="note" style="margin:4px 0 0">Showing the first ${r.hits.length} of ${r.n.toLocaleString()}. Open the book and use its search for the rest.</p>`:''}</div>`).join('')}
     ${skipped?`<p class="note">Not searched: ${skipped} book${skipped===1?'':'s'} on your shelf that ${skipped===1?'hasn’t':'haven’t'} been downloaded yet.</p>`:''}`, {
     go:async(b)=>{ closeSheet(); const id=b.dataset.id, i=+b.dataset.i; if(await openDoc(id)!==false){ R.returnTo='library'; goTo(i,true,true); } }
   });

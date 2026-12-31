@@ -45,12 +45,14 @@ def fill(s):
             assert t.count(o)==1, 'ltop'; t=t.replace(o,"  line.style.top=Math.max(0, topInStage - line.offsetHeight/2)+'px';")
             a0=t.index("  box.addEventListener('click', e=>{"); b0=t.index("function openImageFull(a){"); t=t[:a0]+t[b0:]
             o="speedBrowseRebuild(); }"
-            assert t.count(o)==1, 'pu2'; t=t.replace(o,"speedBrowseRebuild(); }\n    else{ /* a plain tap or mouse click: jump to the word, or open the picture, under the pointer */\n      const hit=document.elementFromPoint(e.clientX,e.clientY); const fig=hit&&hit.closest('#scrollText figure.scroll-img'); const w=hit&&hit.closest('#scrollText .w');\n      if(fig||w){ suppressStageClick=true; setTimeout(()=>{ suppressStageClick=false; },400); }\n      if(fig){ if(R.playing) pause(); const a=R.imgList[+fig.dataset.img]; if(a) showImage(a); }\n      else if(w){ const i=+w.dataset.i; if(!isNaN(i)) goTo(i); }\n    }")
+            assert t.count(o)==1, 'pu2'; t=t.replace(o,"speedBrowseRebuild(); }\n    else{ /* a plain tap or mouse click: jump to the word, or open the picture, under the pointer */\n      const hit=document.elementFromPoint(e.clientX,e.clientY); const fig=hit&&hit.closest('#scrollText figure.scroll-img'); const w=hit&&hit.closest('#scrollText .w');\n      if(fig||w){ suppressStageClick=true; setTimeout(()=>{ suppressStageClick=false; },400); }\n      if(fig){ if(R.playing) pause(); const a=R.imgList[+fig.dataset.img]; if(a) showImage(a); }\n      else if(w){ const i=+w.dataset.i; if(!isNaN(i)) stepTo(i); }\n    }")
             o="    if(R.ends.has(k)){ h+='</p>'; open=false; } else h+=' ';"
             assert t.count(o)==1; t=t.replace(o,"    if(R.ends.has(k)){ h+='</p>'; open=false; } else if(!glued(k+1)) h+=' ';")
             o='<span class="w" data-i="${k}">'
             assert t.count(o)==1, 'bgnote'; t=t.replace(o,'<span class="w" data-i="${k}"${isNote(k)?\' style="display:none"\':\'\'}>')   # note marks aren't shown behind the word either
         if (a,b)==(1023,1057):
+            o="if(s) goTo(+s.dataset.i);"
+            assert t.count(o)==1, 'ctxtap'; t=t.replace(o,"if(s) stepTo(+s.dataset.i);")
             o="  else if(SOFT.test(R.words[last])) t+=base*(S.commaPause-1);\n  return t;"
             assert t.count(o)==1; t=t.replace(o,"  else if(SOFT.test(R.words[last])) t+=base*(S.commaPause-1);\n  if(S.adaptive) t*=difficulty(i);\n  return t;")
             o="  for(let k=i;k<j;k++){ let m=1;"
@@ -73,6 +75,8 @@ def fill(s):
             o="for(let k=s;k<=e;k++) h+=(k>s&&!glued(k)?' ':'')"
             assert t.count(o)==1, 'cnote'; t=t.replace(o,"for(let k=s;k<=e;k++) if(!isNote(k)) h+=(k>s&&!gluedOn(k)?' ':'')")
         if (a,b)==(1058,1080):
+            o="R.pos=Math.max(0,R.pos-S.autoRewind);"
+            assert t.count(o)==1, 'rewind'; t=t.replace(o,"R.pos=speedAt(Math.max(0,R.pos-S.autoRewind));")   # never onto a note mark
             o="R.meta.finished=true; pause();"
             assert t.count(o)==1, 'fin'; t=t.replace(o,"pause(); markFinished();")
             o="    if(!R.playing) return;\n    R.runWords+=j-i;"
@@ -92,6 +96,8 @@ def fill(s):
             t=t[:i0]+"el.pos.textContent=speedPos(i); "+t[i1:]
             o="$('#bWord').onclick=()=>goTo(R.pos-1);"
             assert t.count(o)==1; t=t.replace(o,"$('#bWord').onclick=()=>{ let k=R.pos-1; while(k>0 && (isNote(k) || (glued(k) && !isNote(k-1)))) k--; goTo(k); };")
+            for q in ('goTo(k); };','goTo(chunkEnd(R.pos));','s=sentStart(s-1); goTo(s);','goTo(Math.min(R.n-1,sentEndIdx(R.pos)+1));'):
+                assert t.count(q)==1, q; t=t.replace(q,q.replace('goTo(','stepTo('))
         if (a,b)==(1082,1102):
             o="  R.meta.pos=R.pos; R.meta.lastRead=now;"
             assert t.count(o)==1, 'sp1'; t=t.replace(o,"  if(R.peek && Math.abs(R.pos-R.peek.at)>=R.peek.w) R.peek=null;   /* read on from there: that's your place now */\n  const pos=R.peek? R.peek.pos : R.pos;\n  R.meta.pos=pos; R.meta.lastRead=now;")
@@ -144,7 +150,7 @@ d=rep(d,"{ /* some sites keep text outside paragraph tags","const subjects=[...n
 d=rep(d,"  const subjects=[...new Set(","const byline=[metaC('meta[name=\"author\"]'),metaC('meta[property=\"article:author\"]'),metaC('meta[name=\"byl\"]').replace(/^by\\s+/i,'')].find(x=>x&&!/^https?:/i.test(x))||'';\n  const subjects=[...new Set(")
 d=rep(d,"  return {title:title||h1.slice(0,120), ...out};","  return {title:title||h1.slice(0,120), author:byline.slice(0,80), subjects, ...out};")
 d=rep(d,"chapters:d.chapters||[], bookmarks:[], highlights:[], finished:false,","chapters:d.chapters||[], bookmarks:[], highlights:[], author:(d.author||'').trim(), tags:[], subjects:(d.subjects||[]).slice(0,20), finished:false,")
-d=d.replace('ReadFast asks','Tooz asks').replace('ReadFast couldn','Tooz couldn')
+d=d.replace('ReadFast asks','eReader asks').replace('ReadFast couldn','eReader couldn')
 parts.append('\n/* ---------- library ---------- */\n'+d.split('/* ---------- library ---------- */',1)[-1] if '/* ---------- library' in d else d)
 parts.append(open(D+'e_reader.js',encoding='utf-8').read())
 parts.append(open(D+'i_speech.js',encoding='utf-8').read())

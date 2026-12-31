@@ -34,10 +34,12 @@ function abSaveMf(id, mf){ return abCall({type:'write', book:id, name:'manifest.
 function abUsable(){ const mf=AB.mfFor===(R.meta&&R.meta.id)? AB.mf : null; return mf && mf.n===R.n && mf.voice===pipVoice() && S.ttsEngine!=='system' ? mf : null; }
 function abPartAt(i){ const mf=abUsable(); if(!mf) return null; for(const p of mf.parts) if(i>=p.i && i<p.j) return p; return null; }
 const abTopChapters=()=>(R.meta.chapters||[]).filter(c=>(c.d||0)===0);
-function abChapterEnd(i){ for(const c of abTopChapters()) if(c.i>i) return c.i; return R.n; }
+/* the audio ends where the reading does: a Bible's concordance and tables aren't read (docEnd) */
+const abEnd=()=>R.meta.end||R.n;
+function abChapterEnd(i){ for(const c of abTopChapters()) if(c.i>i) return Math.min(c.i,abEnd()); return abEnd(); }
 function abChapterIndex(i){ let k=0; abTopChapters().forEach((c,q)=>{ if(c.i<=i) k=q; }); return k; }
 function abVoiceName(v){ for(const [,L] of PIP_VOICES) for(const [id,n] of L) if(id===v) return n; return v; }
-const fmtHM=s=>{ s=Math.max(0,Math.round(s)); const h=Math.floor(s/3600), m=Math.round((s%3600)/60); return h? `${h} h ${m} m` : `${Math.max(1,m)} min`; };
+const fmtHM=s=>{ const t=Math.max(0,Math.round(s/60)), h=Math.floor(t/60), m=t%60; return h? `${h} h ${m} m` : `${Math.max(1,m)} min`; };
 
 /* ---- making the audio ---- */
 async function abWakeOn(){ try{ if(navigator.wakeLock && !AB.wake) AB.wake=await navigator.wakeLock.request('screen'); if(AB.wake) AB.wake.addEventListener('release',()=>{ AB.wake=null; }); }catch(e){ AB.wake=null; } }
@@ -69,7 +71,7 @@ async function abGen(text, voice){
 }
 async function abLoop(job){
   const mf=AB.mf;
-  while(job.run && mf.at<R.n){
+  while(job.run && mf.at<abEnd()){
     if(!R.meta || R.meta.id!==job.id){ job.run=false; break; }
     const start=mf.at, end=abChapterEnd(start), k=mf.parts.reduce((m,p)=>Math.max(m,p.k+1),0), encId=++AB.id;
     let i=start, t=0, sr=0; const segs=[];
@@ -95,9 +97,9 @@ async function abLoop(job){
     if(!segs.length){ mf.at= i>start? i : end; continue; }
     const res=await abCall({type:'end', id:encId, book:job.id, name:'p'+k+'.mp3'});
     mf.parts.push({k, i:start, j:i, dur:+t.toFixed(3), size:res.size||0, sr, segs});
-    mf.at=i; mf.done=i>=R.n; await abSaveMf(job.id, mf); abUI();
+    mf.at=i; mf.done=i>=abEnd(); await abSaveMf(job.id, mf); abUI();
   }
-  if(job.run && mf.at>=R.n){ mf.done=true; await abSaveMf(job.id, mf); toast('This book’s audio is downloaded. ', null, 6000); }
+  if(job.run && mf.at>=abEnd()){ mf.done=true; await abSaveMf(job.id, mf); toast('This book’s audio is downloaded. ', null, 6000); }
 }
 async function abDelete(id){
   if(AB.job && AB.job.id===id) abPause();
@@ -158,7 +160,7 @@ function abPlay(p, i, seq){
     clearInterval(TTS.kt); TTS.part=null;
     if(seq!==TTS.seq || !TTS.on) return;
     const g=p.segs[p.segs.length-1]; recordStats(Math.max(300,(p.dur-g[2])*1000/natRate()), g[1]-g[0]);
-    if(p.j>=R.n){ ttsStop(); toast('Finished reading aloud'); return; }
+    if(p.j>=R.n || p.j===abEnd()){ ttsStop(); toast('Finished reading aloud'); return; }
     R.pos=p.j; if(abPartAt(p.j) || natReady()){ natSpeakFrom(p.j, seq); return; }
     TTS.ab=false; natStart();   /* not saved yet: carry on live */
   };
@@ -170,14 +172,14 @@ async function abUI(){
   const el=$('#abSec'); if(!el || !R.meta) return;
   if(S.ttsEngine==='system'){ el.innerHTML=`<p class="note" style="margin:0">Downloading a book’s audio needs a <b>Natural</b> voice (iPhone voices can’t be saved).</p>`; return; }
   const mf=await abManifest(), voice=pipVoice(), job=AB.job && AB.job.id===R.meta.id ? AB.job : null;
-  const wordsLeft=w=>Math.max(0,R.n-w);
+  const wordsLeft=w=>Math.max(0,abEnd()-w), pctDone=w=>Math.min(100,Math.floor(100*w/abEnd()));
   const kbps=48, mbPerHour=kbps*3600/8/1000;
   const estSecs=w=> job && job.words>200 ? wordsLeft(w)*(job.made/job.words) : wordsLeft(w)/155*60;
   const doneSecs=mf? mf.parts.reduce((a,p)=>a+p.dur,0) : 0, doneBytes=mf? mf.parts.reduce((a,p)=>a+(p.size||0),0) : 0;
   const btn=(act,label,cls)=>`<button class="btn${cls?' '+cls:''}" type="button" data-act="${act}" style="margin:8px 8px 0 0">${label}</button>`;
   let h='';
   if(job){
-    const at=mf.prog||mf.at, pct=Math.floor(100*at/R.n), ch=currentChapter(at);
+    const at=mf.prog||mf.at, pct=pctDone(at), ch=currentChapter(at);
     const speed=job.spent>0? job.made/job.spent : 0;
     const left= speed>0? estSecs(at)/speed : 0;
     h=`<div>Making this book’s audio with <b>${esc(abVoiceName(voice))}</b>… ${pct}%${ch?' · '+esc(ch.t):''}</div>
@@ -189,11 +191,11 @@ async function abUI(){
       ${btn('abstart','Download again with '+esc(abVoiceName(voice))+' (replaces it)')}${btn('abdel','Remove','danger')}`;
   } else if(mf && mf.n!==R.n){
     h=`<div>The saved audio no longer matches this book’s text.</div>${btn('abstart','Download again')}${btn('abdel','Remove','danger')}`;
-  } else if(mf && mf.done){
+  } else if(mf && (mf.done || mf.at>=abEnd())){
     h=`<div>Downloaded with <b>${esc(abVoiceName(mf.voice))}</b> · ${fmtHM(doneSecs)} · ${fmtBytes(doneBytes)}.</div>
       ${btn('abshare','Save as audio files')}${btn('abdel','Remove','danger')}`;
   } else if(mf && mf.parts.length){
-    const pct=Math.floor(100*mf.at/R.n);
+    const pct=pctDone(mf.at);
     h=`<div>${pct}% downloaded with <b>${esc(abVoiceName(mf.voice))}</b> (${fmtHM(doneSecs)}, ${fmtBytes(doneBytes)}).</div>
       ${btn('abstart','Continue downloading','primary')}${btn('abshare','Save as audio files')}${btn('abdel','Remove','danger')}`;
   } else {

@@ -309,9 +309,15 @@ async function backup(){
     backupDone(); toast('Backup downloaded');
   }catch(e){ if(e && e.name==='AbortError') toast('Backup cancelled'); else toast('Couldn’t save the backup'); }
 }
+/* a book's copy in a backup replaces the one here: finishes the backup doesn't know about go to the finish log, so they stay counted */
+function keepFinishes(now, then){
+  if(!now) return; const day=t=>t? dayKey(new Date(t)) : '';
+  const known=new Set([...(then.history||[]).filter(h=>h.status==='finished').map(h=>day(h.finishedAt)), ...(then.finished? [day(then.finishedAt)] : [])]);
+  FINLOG.keep({...now, finished:now.finished && !known.has(day(now.finishedAt)), history:(now.history||[]).filter(h=>!known.has(day(h.finishedAt)))});
+}
 $('#restoreIn').addEventListener('change',async e=>{
   const f=e.target.files[0]; if(!f) return;
-  let b; try{ b=JSON.parse(await f.text()); if(!b||!/^(ReadFast|Tooz)$/.test(b.app)||!Array.isArray(b.meta)||!Array.isArray(b.texts)) throw 0; b.words=Array.isArray(b.words)?b.words:[]; b.stats=(b.stats&&typeof b.stats==='object')?b.stats:{}; }catch(err){ toast('That file isn’t a Tooz backup, or it’s incomplete.', null, 6000); return; }
+  let b; try{ b=JSON.parse(await f.text()); if(!b||!/^(ReadFast|Tooz)$/.test(b.app)||!Array.isArray(b.meta)||!Array.isArray(b.texts)) throw 0; b.words=Array.isArray(b.words)?b.words:[]; b.stats=(b.stats&&typeof b.stats==='object')?b.stats:{}; }catch(err){ toast('That file isn’t an eReader backup, or it’s incomplete.', null, 6000); return; }
   openSheet('Restore backup', `<p class="note">This backup from ${esc(new Date(b.savedAt).toLocaleString())} has ${b.meta.length} document${b.meta.length===1?'':'s'} and ${b.words.length} saved word${b.words.length===1?'':'s'}. They’ll be added to what’s here now. Documents already on this phone are replaced by their backed-up copy.</p>${b.settings&&typeof b.settings==='object'?`<label class="set" style="display:flex;gap:10px;align-items:center;margin:0 0 12px"><input type="checkbox" id="rsSettings" checked> <span>Also restore reading and app settings</span></label>`:''}<button class="btn primary block" type="button" data-act="go">Restore</button>`,{
     go:async()=>{
       const withSettings=!!($('#rsSettings')&&$('#rsSettings').checked);
@@ -320,7 +326,7 @@ $('#restoreIn').addEventListener('change',async e=>{
         let k=0; const tot=b.texts.length+b.meta.length;
         BK.cache.clear();
         for(const t of b.texts){ progress('Restoring … '+(++k)+' of '+tot, 100*k/tot); await Store.put('texts',fromPortable(t)); }
-        for(const m of b.meta){ progress('Restoring … '+(++k)+' of '+tot, 100*k/tot); await Store.put('meta',m);
+        for(const m of b.meta){ progress('Restoring … '+(++k)+' of '+tot, 100*k/tot); keepFinishes(LIB.find(x=>x.id===m.id), m); await Store.put('meta',m);
           for(const k of ['pos.','tear.']) try{ localStorage.removeItem('rf.'+k+m.id); }catch(_){} }   /* this phone's newer quick copy of the place would win at the next start */
         FTX.clear(); SNIPS.clear(); LIB=await Store.all('meta');
         const have=new Set(WORDS.map(w=>w.id)); for(const w of b.words) if(!have.has(w.id)) WORDS.push(w); WORDS.sort((a,c)=>c.at-a.at); saveWords();
@@ -879,7 +885,7 @@ function applyKept(m, a){
   m.bookmarks=(kp.bookmarks||[]).map(b=>({i:b.i, name:b.name, at:b.at, ...bmLook(b)}));
   if(kp.dashSplit) m.dashSplit=1;
   if(kp.rangeJoin) m.rangeJoin=1;   /* saved word numbers already use the split-dash words */
-  m.highlights=(kp.highlights||[]).map(h=>({s:h.s, e:h.e, c:h.c||1, at:h.at, ...(h.note?{note:h.note}:{})}));
+  m.highlights=(kp.highlights||[]).map(h=>({id:uid(), s:h.s, e:h.e, c:h.c||1, at:h.at, ...(h.note?{note:h.note}:{})}));
   const tg=tagsOf(m).slice(); for(const t of a.tags||[]) if(!tg.some(x=>x.toLowerCase()===t.toLowerCase())) tg.push(t); m.tags=tg;
   if(a.author && !m.author) m.author=a.author;
   m.history=[...(m.history||[]), ...(a.history||[]), {status:a.status, finishedAt:a.finishedAt, rating:a.rating, review:a.review}];
@@ -1107,7 +1113,7 @@ async function addGutenberg(r){
 
 /* ---------- Notes tab: highlights, notes and bookmarks from every book ---------- */
 let NOTESEG=LS.get('notesSeg','hl'), notesTok=0; const SNIPS=new Map();
-function joinWords(t,s,e){ const wf=(t.wf&&t.wf.length===t.words.length)?t.wf:null; let o=''; for(let k=s;k<=e&&k<t.words.length;k++){ if(k>s && !(wf&&(wf[k]&F_GLUE))) o+=' '; o+=t.words[k]; } return o; }
+function joinWords(t,s,e){ return plainText(t.words, t.wf&&t.wf.length===t.words.length? t.wf : null, s, e); }
 /* where a highlight or bookmark is in a Bible ("Jeremiah 3:12"), found without opening the book */
 const REFS=new Map(), vref=(d,s,e)=>REFS.get(d.id+'|'+s+'|'+e)||'';
 function bookRefs(d,t,need){
@@ -1141,11 +1147,11 @@ function noteLast(d,hl){
   if(hl){ const wn=L.filter(h=>h.note); if(wn.length) return wn[latestOf(wn)].note; const h=L[latestOf(L)]; return snip(d,h.s,h.e); }
   const b=L[latestOf(L)]; return (b.name||'Bookmark')+' · '+(vref(d,b.i,b.i+11)||pctOf(d,b.i)+'%');
 }
-/* escape text and wrap the search matches in <mark> (matching ignores case and curly quotes) */
+/* escape text and wrap the search matches in <mark>; q comes from norm(), so punctuation between its letters and words is skipped over */
 function markQ(t,q){
   if(!q) return esc(t);
-  const low=t.toLowerCase().replace(/[’‘]/g,"'").replace(/[“”]/g,'"'); let o='', p=0, k;
-  while((k=low.indexOf(q,p))>=0){ o+=esc(t.slice(p,k))+'<mark>'+esc(t.slice(k,k+q.length))+'</mark>'; p=k+q.length; }
+  const rx=new RegExp(q.split(' ').map(w=>[...w].join("['’‘ʼ`´]*")).join('[^\\p{L}\\p{N}\\p{M}]+'),'giu'); let o='', p=0, m;
+  while((m=rx.exec(t))){ o+=esc(t.slice(p,m.index))+'<mark>'+esc(m[0])+'</mark>'; p=m.index+m[0].length; }
   return o+esc(t.slice(p));
 }
 async function renderNotes(){
@@ -1160,11 +1166,11 @@ async function renderNotes(){
   if(document.activeElement!==qi) qi.value=NQ;
   if(!books.length){ el.innerHTML=`<div class="empty">${hl?'Highlights and notes from all your books appear here. In a book, press and hold a word, drag to select, then pick a color or tap Note.':'Bookmarks from all your books appear here. In a book, tap the bookmark button at the bottom left.'}</div>`; return; }
   const tok=++notesTok; await Promise.all(books.map(bookSnips)); if(tok!==notesTok) return;
-  const q=canSearch? normQ(NQ) : '';
+  const q=canSearch? norm(NQ) : '';
   let out='', shown=0;
   for(const d of books){
-    const L=d[key], titleHit=!!q && normQ(d.title).includes(q); let rowsOf=L;
-    if(q && !titleHit) rowsOf=L.filter(x=> hl? (normQ(snip(d,x.s,x.e)).includes(q) || normQ(x.note||'').includes(q)) : (normQ(x.name||'').includes(q) || normQ(snip(d,x.i,x.i+11)).includes(q)));
+    const L=d[key], titleHit=!!q && norm(d.title).includes(q); let rowsOf=L;
+    if(q && !titleHit) rowsOf=L.filter(x=> hl? (norm(snip(d,x.s,x.e)).includes(q) || norm(x.note||'').includes(q)) : (norm(x.name||'').includes(q) || norm(snip(d,x.i,x.i+11)).includes(q)));
     if(q && !rowsOf.length) continue; shown++;
     const mq=q&&!titleHit? q : '';
     const rows=hl? rowsOf.map(h=>{ const t=snip(d,h.s,h.e), tt=t.length>320?t.slice(0,320)+'…':t; return `<div class="hlrow"><span class="bar" style="background:var(--hl${h.c||1})"></span><div class="grow" data-nb="${d.id}" data-ni="${h.s}"><div class="t">${markQ(tt,mq)}</div>${h.note?`<div class="nt">${markQ(h.note,mq)}</div>`:''}<div class="where">${esc(vref(d,h.s,h.e)||(chapterName(d,h.s)?chapterName(d,h.s)+' · ':'')+pctOf(d,h.s)+'%')}</div></div></div>`; }).join('')
@@ -1289,7 +1295,7 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=38;
+const SAMPLE_V=39;
 const SAMPLE_HTML=`
 <h2>Welcome to eReader</h2>
 <p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
@@ -1327,11 +1333,11 @@ const SAMPLE_HTML=`
 <p>A row of stars like the one above marks a break in the story. Books you import keep their breaks, headings, <em>italics</em>, quotations and lists.</p>
 <h2>Getting around</h2>
 <p>The list icon at the top opens three on/off pills: <strong>Contents</strong>, <strong>Bookmarks</strong> and <strong>Notes</strong> (this book’s highlights and notes). Turn on any of them; bookmarks sit in their places between the chapters. The search under them looks through the whole book, and the filter icon that appears once you type narrows the list to the chapters that contain it. A Bible opens on its parts (front matter, Old Testament, New Testament, back matter): tap one to see its books, tap a book to see its chapter numbers, tap a chapter to see its verse numbers, and tap a verse to go straight there. In a Bible you can also type a reference like “jn 3:16” in the contents search. The bookmark button at the bottom makes a new bookmark: pick its colour and the character inside it, then tap <strong>Place the bookmark</strong>. It appears at the top of the page; press and hold it to drag it where you want it. While you drag, it floats above your thumb and a thin line in the text shows where it will land. Tap a bookmark in the text to change its look again. The bar above lets you drag to anywhere in the book.</p>
-<p>After any jump, a <strong>Back to where you were</strong> button appears, so a quick look ahead never costs you your place. Wherever you land, nothing moves until you press play.</p>
+<p>After any jump, a <strong>‹ Back to …</strong> button appears, so a quick look ahead never costs you your place. Wherever you land, nothing moves until you press play.</p>
 <h2>Read aloud</h2>
 <p>Tap the speaker at the bottom to open the audio controls. Nothing plays yet: tap a word to choose where to start, then press <strong>play</strong>. Each word is marked as it is spoken and the page turns by itself. Tap another word while it plays to jump there. The arrows go back or forward a sentence, and the slider sets the speed. The controls stay on screen until you tap the speaker again to close them.</p>
 <p>Read aloud skips footnote numbers and the notes themselves, pauses a little longer before a new heading, and reads Bible references in full: Rom. 8:28 is read as “Romans chapter 8 verse 28”, and 1 Cor. 10:31 as “First Corinthians chapter 10 verse 31”. Abbreviations like e.g. and Dr. are read as words. While it reads in Scroll, the page moves so the spoken word stays near the middle of the screen.</p>
-<p>Tap the <strong>voice</strong> button on the audio controls to choose a voice. There are two kinds. <strong>Natural</strong> voices sound like a person reading and run on your phone; each one downloads once (about 60 MB) and then works offline. <strong>Lessac</strong> is a good place to start; tap <strong>Hear this voice</strong> to try others. <strong>iPhone</strong> voices start instantly but sound more robotic. To free up space, Settings → Storage has <strong>Remove all downloaded voices</strong>.</p>
+<p>Tap the <strong>voice</strong> button on the audio controls to choose a voice. There are two kinds. <strong>Natural</strong> voices sound like a person reading and run on your phone; each one downloads once (about 60 MB) and then works offline. <strong>Lessac</strong> is a good place to start; tap <strong>Hear this voice</strong> to try others. <strong>iPhone</strong> voices start instantly but sound more robotic. To free up space, open Settings → Backup and storage → <strong>See what’s stored</strong> and swipe a voice left to delete it.</p>
 <p>With a <strong>Natural</strong> voice you can lock the phone or switch apps and it reads on, with pause and skip on the lock screen. iPhone voices stop when the phone locks. To have a whole book ready ahead of time, open the voice settings and tap <strong>Download this book’s audio</strong> under <strong>Listen offline</strong>; eReader makes it while the app is open. <strong>Save as audio files</strong> exports one MP3 per chapter, so you can play the book in the Files app or another audio app even with eReader closed.</p>
 <h2>Helpful extras</h2>
 <ul><li><strong>Word-start emphasis</strong> bolds the first part of each word, which helps some readers move faster.</li><li><strong>Adaptive pacing</strong> slows Speed and Auto-scroll a little on long sentences and long words, and speeds up on easy stretches.</li><li><strong>Daily reading goal</strong> lives on the Stats tab. Pick a number of minutes and watch your streak grow. Once you’ve set one, a small circle at the bottom right of the page fills as you read, and only closes when you reach your goal; tap it for your minutes today.</li><li><strong>Your year in books</strong>, also on Stats, lists the books you finished each year, your longest streak, and a goal for how many books to finish this year.</li></ul>

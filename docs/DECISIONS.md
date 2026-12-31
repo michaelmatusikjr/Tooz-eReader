@@ -5,6 +5,17 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-31
 
+- **Mick: "Go for all" (third flaw review of the day's version; all 13, plus search that ignores punctuation; 2026.12.31.2).** Test:
+  `flaws3.js` (numbered like the review); also checked on his ESV file. Claude's calls:
+  - Every search (in a book, across books, the Notes tab) compares words alone: no punctuation, apostrophes dropped, note marks
+    left out. Verse numbers still count, so a phrase that runs from one verse into the next isn't found.
+  - Text taken from a book (highlights, copy, share, export, saved words) leaves out note marks everywhere (`plainText`).
+  - A step in Speed during a quick look counts as reading on from there: it becomes your place after a stretch, as elsewhere.
+  - Scrolling by hand to the last line finishes a book after resting there for about a second, not during a quick look; leaving it
+    asks what to do, with "I haven't finished it", as after the last page.
+  - Restoring a backup still replaces a book's copy and place; only the finish is kept, in `finlog`.
+  - Listen offline ends at Revelation (`abEnd`). Live reading that is started or carries on past it still reads the back matter.
+  - Markdown goes through a small converter to HTML (`fromMarkdown`), then the web page import; links keep only their words.
 - **Mick: "fix all flaws and make both improvements" (second flaw review; all 17, plus verse references in Notes and Undo for
   Start over; 2026.12.31.1).** Test: `flaws2.js` (numbered like the review); also checked on his ESV file. Claude's calls:
   - A finish counts for good: deleting a book, or its archive entry, moves it to `finlog` (in backups too). Only "I haven't

@@ -88,7 +88,10 @@ const speedPos=i=>{ const end=docEnd(R.meta), n=i<end? end : R.n; return `${pctA
 function speedText(s,e,first){ let t=''; for(let k=s;k<=e&&k<R.n;k++){ if(k>s && isNote(k)) continue; if(k>s && !gluedOn(k) && !isDashTok(k)) t+=' '; t+= (k===s&&first!=null)? first : R.words[k]; } return t; }
 /* hyphenated words get a little longer on screen */
 function hyphenSlow(w){ const n=(w.match(/\p{L}-(?=\p{L})/gu)||[]).length; return n? Math.min(.8, .35+.15*(n-1)) : 0; }
-function textOf(s,e){ let t=''; for(let k=s;k<=e&&k<R.n;k++){ if(k>s && !(R.wf && (R.wf[k]&F_GLUE))) t+=' '; t+=R.words[k]; } return t.replace(/(?:[—–]|-{2,})$/,''); }   /* a highlight ends before a trailing dash */
+/* words s to e as plain text, without the note marks between them (kept only when nothing else is there) */
+function plainText(W,wf,s,e){ let t='', gap=false; for(let k=s;k<=e&&k<W.length;k++){ const f=wf?wf[k]:0; if(k>s && !(f&F_GLUE)) gap=true; if(f&F_N) continue; if(gap&&t) t+=' '; gap=false; t+=W[k]; }
+  return t || W.slice(s,e+1).join(' '); }
+function textOf(s,e){ return plainText(R.words,R.wf,s,e).replace(/(?:[—–]|-{2,})$/,''); }   /* a highlight ends before a trailing dash */
 
 /* ---------- rendering a section as book text ---------- */
 function figHTML(idx){ const a=R.imgList[idx]; const src=R.imgUrls[a.f]; if(!src) return ''; return `<figure data-img="${idx}"><img src="${src}" alt="${esc(a.alt||'Illustration')}"></figure>`; }
@@ -397,13 +400,18 @@ scView.addEventListener('scroll',()=>{
     if(!SC.busy) await scEnsure();
     /* only the reader's own scrolling (or auto-scroll) moves the place; text reflowing after a rotation or a settings change doesn't */
     if(SC.auto || (R.anchor==null && SC.userScrolled && (SC.touching || performance.now()-(SC.gestureAt||0)<2500))) R.pos=scPos();
-    updateChrome();
+    updateChrome(); scEndSoon();
     const now=performance.now();
     if(now-SC.lastSave>2500){ SC.lastSave=now; saveProgress(); }
     if(now-SC.lastClock>3000){ SC.lastClock=now; noteProgress(); }
     if(S.focus && !SC.auto && R.chrome && SC.userScrolled && performance.now()-(SC.stopT||0)>500) setChrome(false);
   });
 },{passive:true});
+/* scrolled by hand to the last line, and resting there: the book is finished, as when the last page is turned. Not during a quick look */
+const scAtEnd=()=>R.mode==='scroll' && !!R.meta && !SC.auto && !TTS.mode && !SC.touching && !R.peek && SC.userScrolled && !R.meta.finished
+  && !!scFlow.lastElementChild && scFlow.lastElementChild._k>=R.SEC.length-1 && scView.scrollTop+scView.clientHeight>=scView.scrollHeight-4;
+function scEndSoon(){ clearTimeout(SC.endT); SC.endT=setTimeout(()=>{ if(!scAtEnd()) return;
+  creditLastPage(); R.pos=R.n-1; markFinished(); resetClock(); updateChrome(); toast('You’ve reached the end of “'+R.meta.title+'”'); }, 900); }
 let scPt=null;
 scView.addEventListener('pointerdown',e=>{ SC.wasAuto=SC.auto; if(SC.auto) asStop(); scPt={x:e.clientX,y:e.clientY,t:performance.now()}; if(e.pointerType==='mouse'){ SC.userScrolled=true; SC.gestureAt=performance.now(); R.anchor=null; } });
 scView.addEventListener('pointerup',e=>{
@@ -413,7 +421,7 @@ scView.addEventListener('pointerup',e=>{
 });
 scView.addEventListener('touchstart',()=>{ SC.touching=true; },{passive:true});
 scView.addEventListener('touchmove',()=>{ SC.userScrolled=true; SC.gestureAt=performance.now(); R.anchor=null; },{passive:true});
-scView.addEventListener('touchend',()=>{ SC.touching=false; if(SC.userScrolled) SC.gestureAt=performance.now(); clearTimeout(SC.tidyT); SC.tidyT=setTimeout(()=>{ if(R.mode==='scroll' && !SC.touching && performance.now()-(SC.scrollAt||0)>700) scEnsure(); }, 800); },{passive:true});
+scView.addEventListener('touchend',()=>{ SC.touching=false; if(SC.userScrolled){ SC.gestureAt=performance.now(); scEndSoon(); } clearTimeout(SC.tidyT); SC.tidyT=setTimeout(()=>{ if(R.mode==='scroll' && !SC.touching && performance.now()-(SC.scrollAt||0)>700) scEnsure(); }, 800); },{passive:true});
 scView.addEventListener('touchcancel',()=>{ SC.touching=false; },{passive:true});
 scView.addEventListener('wheel',()=>{ SC.userScrolled=true; SC.gestureAt=performance.now(); R.anchor=null; },{passive:true});
 scView.addEventListener('keydown',()=>{ SC.userScrolled=true; SC.gestureAt=performance.now(); R.anchor=null; });
@@ -628,13 +636,15 @@ async function goTo(i, jump, peek, place){
   const prev=R.pos; stopActivity(); selClear();
   const was=R.peek? R.peek.pos : null, keep= place!=null? place : was!=null? was : prev;
   R.pos=shownAt(clamp(i|0,0,R.n-1)); R.lastNav=true;
-  R.peek= peek && Math.abs(keep-R.pos)>30 ? {pos:keep, at:R.pos, w:300} : null;
+  if(peek!=='stay') R.peek= peek && Math.abs(keep-R.pos)>30 ? {pos:keep, at:R.pos, w:300} : null;
   if(jump && Math.abs(prev-R.pos)>30) setBack(prev, null, was);
   if(jump) setChrome(true);
   await MODES[R.mode].show(R.pos);
-  if(R.peek && R.mode!=='speed'){ const l=lastVisibleWord(); if(l!=null) R.peek.w=Math.round(1.6*Math.max(80, l-R.pos)); }
+  if(R.peek && peek!=='stay' && R.mode!=='speed'){ const l=lastVisibleWord(); if(l!=null) R.peek.w=Math.round(1.6*Math.max(80, l-R.pos)); }
   saveProgress(true); resetClock(); updateChrome();
 }
+/* a step or a tapped word in Speed is reading on from there: a quick look stays one until you've read a stretch */
+const stepTo=i=>goTo(i, false, R.peek? 'stay' : false);
 function afterMove(){ const now=performance.now(); if(now-R.lastSave>1500) saveProgress(); noteProgress(); updateChrome(); }
 const MODES={
   pages:{
@@ -991,6 +1001,7 @@ async function openDoc(id){
   R.blocks=deriveBlocks(text, meta.chapters);
   R.notes=new Map(text.notes||[]); R.breaks=new Set(text.breaks||[]); buildBacklinks(); loadMarks(text); R.links=new Map();
   if(!Array.isArray(meta.highlights)) meta.highlights=[]; if(!Array.isArray(meta.bookmarks)) meta.bookmarks=[];
+  if(meta.highlights.some(h=>!h.id)){ for(const h of meta.highlights) if(!h.id) h.id=uid(); touch(meta); }   /* highlights that came back from the archive before Dec 31, 2026 */
   (R.imgUrls||[]).forEach(u=>{ if(u&&u.startsWith('blob:')) try{ URL.revokeObjectURL(u); }catch(e){} });
   R.imgUrls=[]; R.imgList=[]; R.imgAt=new Map(); R.imgBefore=new Map(); R.imgAfter=new Map(); R.imgEnd=[];
   if(text.images){
@@ -1664,7 +1675,28 @@ function placeLabel(i){
   return 'Location '+(i+1).toLocaleString();
 }
 function tocSpan(k){ const ch=R.meta.chapters||[], d=ch[k].d||0; for(let j=k+1;j<ch.length;j++) if((ch[j].d||0)<=d) return [ch[k].i, ch[j].i]; return [ch[k].i, R.n]; }
-function norm(s){ return (s||'').toLowerCase().replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/\s+/g,' ').trim(); }
+/* what every search compares: lower-case words with one space between them and no punctuation ("Lord’s" is "lords", "well—never" is "well never") */
+function searchKey(w){ w=w.toLowerCase(); return /^[a-z0-9]*$/.test(w)? w : w.replace(/['’‘ʼ`´]/g,'').replace(/[^\p{L}\p{N}\p{M}]+/gu,' '); }
+function norm(s){ return searchKey(s||'').replace(/\s+/g,' ').trim(); }
+/* a book's words as one searchable text, and where each word starts in it. Note marks are left out, so a phrase with one in the middle is
+   found; hid: stretches [first, after last] that no match may touch */
+function searchText(W, wf, hid){
+  let s='', gap=false, h=0; const off=new Int32Array(W.length);
+  for(let k=0;k<W.length;k++){
+    const f=wf?wf[k]:0; if(k && !(f&F_GLUE)) gap=true; off[k]=s.length;
+    while(h<hid.length && k>=hid[h][1]) h++;
+    if(h<hid.length && k>=hid[h][0]){ s+='\u0000'; continue; }
+    if(f&F_N) continue;
+    const w=searchKey(W[k]||''), c=w.trim(); if(w[0]===' ') gap=true;
+    if(!c){ if(w) gap=true; continue; }
+    if(gap && s) s+=' ';
+    off[k]=s.length; s+=c; gap=w[w.length-1]===' ';
+  }
+  return {s,off};
+}
+function wordAt(off,c){ let lo=0, hi=off.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(off[m]<=c) lo=m; else hi=m-1; } return lo; }
+/* words a to b with i to j marked, for a search result */
+function hitHTML(W, wf, a, b, i, j){ let t='', gap=false; for(let k=a;k<=b;k++){ const f=wf?wf[k]:0; if(k>a && !(f&F_GLUE)) gap=true; if(f&F_N) continue; const w=esc(W[k]); t+=(gap&&t?' ':'')+(k>=i&&k<=j?'<mark>'+w+'</mark>':w); gap=false; } return t; }
 function bmRow(b){
   const k=R.meta.bookmarks.indexOf(b), ch=currentChapter(b.i), cht=ch?ch.t:'';
   const sub=[cht?'in '+cht:'', b.name&&b.name!==cht? b.name:'', '“'+textOf(b.i,Math.min(R.n-1,b.i+8))+'…”'].filter(Boolean).join(' · ');
@@ -1687,8 +1719,7 @@ function tocList(){
       const {s,off}=buildSearchIndex(); const MAX=100; const hits=[]; let p=0, total=0;
       const cLo=off[Math.min(lo,R.n-1)], cHi=hi>=R.n? s.length : off[hi];
       p=cLo; while(total<5000){ p=s.indexOf(q,p); if(p<0||p>=cHi) break; total++; if(hits.length<MAX) hits.push(p); p+=q.length; }
-      const qW=q.split(' ').length; const span=i=>{ let j=i,n=0; while(j<R.n&&n<qW){ j++; if(!glued(j)) n++; } return Math.max(1,j-i); };
-      txt=hits.map(c=>{ const i=wordAtChar(c), L=span(i), a=Math.max(0,i-6), b=Math.min(R.n-1,i+L+8); let t=''; for(let k=a;k<=b;k++){ const w=esc(R.words[k]); t+=(k>a&&!glued(k)?' ':'')+(k>=i&&k<i+L?'<mark>'+w+'</mark>':w); }
+      txt=hits.map(c=>{ const i=wordAt(off,c), j=wordAt(off,c+q.length-1), L=j-i+1, a=Math.max(0,i-6), b=Math.min(R.n-1,j+8), t=hitHTML(R.words,R.wf,a,b,i,j);
         const c2=currentChapter(i); return `<button class="result" type="button" data-act="res" data-i="${i}" data-l="${L}">${a>0?'…':''}${t}${b<R.n-1?'…':''}<span class="where">${esc(c2?c2.t:'')} · ${esc(placeLabel(i))}</span></button>`; }).join('');
       if(total) txt=`<div class="tochd">In the text · ${total>=5000?'5000+':total}${total>MAX?` (first ${MAX} shown)`:''}</div>`+txt;
     }
@@ -1867,8 +1898,8 @@ function openToc(tab, inPlace, pop){
       R.tocGrid=null; closeSheet(); goTo(q? v.i : chapTop(c), true).then(()=>flashFound(v.i, Math.min(60, Math.max(1,e-v.i)))); },
     res:(b)=>{ const i=+b.dataset.i, len=+b.dataset.l; closeSheet(); goTo(i,true).then(()=>flashFound(i,len)); },
     bmedit:(b)=>{ const x=R.meta.bookmarks[+b.dataset.k]; if(x) bmEdit(R.meta,x,()=>openToc()); },
-    rmbm:(b)=>{ const bm=R.meta.bookmarks, k=+b.dataset.k, gone=bm[k]; bm.splice(k,1); bmChanged(); $('#tocOut').innerHTML=tocList();
-      toast('Bookmark deleted', {label:'Undo', fn:()=>{ bm.push(gone); bmChanged(); if(!$('#sheet').hidden && $('#tocOut')) $('#tocOut').innerHTML=tocList(); }}); },
+    rmbm:(b)=>{ const m=R.meta, bm=m.bookmarks, k=+b.dataset.k, gone=bm[k]; bm.splice(k,1); bmChanged(); $('#tocOut').innerHTML=tocList();
+      toast('Bookmark deleted', {label:'Undo', fn:()=>{ bm.push(gone); if(R.meta===m) bmChanged(); else { bmSort(bm); touch(m); if(!$('#v-words').hidden) renderNotes(); } if(R.meta===m && !$('#sheet').hidden && $('#tocOut')) $('#tocOut').innerHTML=tocList(); }}); },
     edit:(b)=>{ const h=R.meta.highlights.find(x=>x.id===b.dataset.id); if(h) openHlMenu(h); },
     copyall:async()=>{ const txt=R.meta.title+'\n\n'+R.meta.highlights.slice().sort((a,b)=>a.s-b.s).map(h=>'“'+textOf(h.s,h.e)+'” — '+(hasVerses()? verseRef(h.s,h.e) : placeCite(h.s)||R.meta.title)+(h.note?'\nNote: '+h.note:'')).join('\n\n'); try{ await navigator.clipboard.writeText(txt); toast('Copied '+R.meta.highlights.length+' highlight'+(R.meta.highlights.length===1?'':'s')); }catch(e){ toast('Couldn’t copy on this device.'); } }
   };
@@ -1889,14 +1920,11 @@ function gridShow(dir){ const o=$('#tocOut'); if(!o) return; o.innerHTML=tocList
 
 /* ---------- search ---------- */
 function buildSearchIndex(){
-  if(R.sIdx) return R.sIdx; let s=''; const off=new Int32Array(R.n);
+  if(R.sIdx) return R.sIdx;
   /* a Bible's printed chapter lists aren't shown, so they aren't found either */
-  const hid=popNav()&&R.menus? [...R.menus.values()].map(m=>[R.blocks[m.bi].s, R.blocks[m.be-1].e]).sort((a,b)=>a[0]-b[0]) : []; let h=0;
-  for(let k=0;k<R.n;k++){ if(k>0 && !glued(k)) s+=' '; off[k]=s.length; while(h<hid.length && k>=hid[h][1]) h++;
-    if(h<hid.length && k>=hid[h][0]){ s+='\u0000'; continue; } s+=R.words[k].toLowerCase().replace(/[’‘]/g,"'").replace(/[“”]/g,'"'); }
-  return R.sIdx={s,off};
+  const hid=popNav()&&R.menus? [...R.menus.values()].map(m=>[R.blocks[m.bi].s, R.blocks[m.be-1].e]).sort((a,b)=>a[0]-b[0]) : [];
+  return R.sIdx=searchText(R.words, R.wf, hid);
 }
-function wordAtChar(c){ const off=R.sIdx.off; let lo=0, hi=off.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(off[m]<=c) lo=m; else hi=m-1; } return lo; }
 function flashFound(i,len){
   if(R.mode==='speed') return;
   const ws=[]; for(let k=i;k<i+len;k++){ const w=wordEl(k); if(w){ w.classList.add('found'); ws.push(w); } }

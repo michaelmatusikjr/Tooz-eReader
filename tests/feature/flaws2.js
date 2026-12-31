@@ -109,8 +109,8 @@ function bible(){ const f={'toc.xhtml':'<h1 id="top">Table of Contents</h1><p>Th
     ok('9 only real Bibles, a downloaded one first', JSON.stringify(s)==='[["r","shelf-kjv"],null]', s); });
 
   await T('11 lists 14 refs 16 psalm A refs', async p=>{ await add(p);
-    const s=await ev(p,async()=>{ const o={}; const m=LIB.find(x=>x.id===B); const L=async()=>{ await searchAllBooks('jeremiah 2 •'); const r=[...document.querySelectorAll('#sheet .ftrow .t')].map(x=>x.textContent); closeSheet(); return r.length; };
-      m.bp={nav:false}; o.shown=await L(); delete m.bp; o.hidden=await L(); await openDoc(B); const n=q=>{ const {s}=buildSearchIndex(); return s.split(q).length-1; }; o.inBook=n('jeremiah 2 •'); const i=[...R.acts||[]]; R.meta.bp={nav:false}; R.sIdx=null; o.inBookShown=n('jeremiah 2 •'); delete R.meta.bp; R.sIdx=null; return o; });
+    const s=await ev(p,async()=>{ const o={}; const m=LIB.find(x=>x.id===B); const L=async()=>{ await searchAllBooks('jeremiah 2 jeremiah 3'); const r=[...document.querySelectorAll('#sheet .ftrow .t')].map(x=>x.textContent); closeSheet(); return r.length; };
+      m.bp={nav:false}; o.shown=await L(); delete m.bp; o.hidden=await L(); await openDoc(B); const n=q=>{ const {s}=buildSearchIndex(); return s.split(q).length-1; }; o.inBook=n('jeremiah 2 jeremiah 3'); const i=[...R.acts||[]]; R.meta.bp={nav:false}; R.sIdx=null; o.inBookShown=n('jeremiah 2 jeremiah 3'); delete R.meta.bp; R.sIdx=null; return o; });
     ok('11 printed chapter lists aren’t found, unless they show', s.hidden===0 && s.shown===1 && s.inBook===0 && s.inBookShown===1, s);
     const r=await ev(p,()=>['john 3:16-18','john 3:16–4:2','First John 4:8','I John 4:8','1st john 4:8','jn 3:16','john 3-4','john 3:16,18','psalm 2','ii john 1'].map(q=>{ const r=refTarget(q); return r?r.t:null; }));
     ok('14 ranges and spelled-out numbers', JSON.stringify(r)===JSON.stringify(['John 3:16','John 3:16','1 John 4:8','1 John 4:8','1 John 4:8','John 3:16','John 3','John 3:16','Psalm 2',null]), r);

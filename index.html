@@ -1583,6 +1583,54 @@ function decodeText(buf, html){
   if(m && !/^utf-?8$/i.test(m[1])) try{ return D(m[1]); }catch(e){}
   return D('windows-1252');
 }
+/* Markdown → HTML → the same import as a web page. Links and pictures keep their words; other markup shows as formatting */
+function mdInline(t){
+  const keep=[], hold=h=>'\u0001'+(keep.push(h)-1)+'\u0002';
+  t=t.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g,(m,q,c)=>hold('<code>'+esc(c.trim())+'</code>')).replace(/\\([!-\/:-@\[-`{-~])/g,(m,c)=>hold(esc(c)))
+    .replace(/<br\s*\/?>/gi,()=>hold('<br>')).replace(/<((?:https?:\/\/|mailto:)[^\s>]+)>/g,'$1');
+  t=t.replace(/!\[([^\]]*)\]\((?:[^()\s]|\([^()]*\))*(?:\s+"[^"]*")?\)/g,'$1').replace(/\[([^\[\]]+)\]\((?:[^()\s]|\([^()]*\))*(?:\s+["'][^"']*["'])?\)/g,'$1').replace(/\[([^\[\]]+)\]\[[^\]]*\]/g,'$1');
+  t=esc(t);
+  const W='[\\p{L}\\p{N}]';
+  t=t.replace(/\*\*\*(?=\S)([\s\S]*?\S)\*\*\*/g,'<strong><em>$1</em></strong>').replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g,'<strong>$1</strong>').replace(new RegExp('(?<!'+W+')__(?=\\S)([\\s\\S]*?\\S)__(?!'+W+')','gu'),'<strong>$1</strong>')
+    .replace(/\*(?=[^\s*])([^*]*[^\s*])\*/g,'<em>$1</em>').replace(new RegExp('(?<!'+W+')_(?=[^\\s_])([^_]*[^\\s_]|[^\\s_])_(?!'+W+')','gu'),'<em>$1</em>').replace(/\*([^\s*])\*/g,'<em>$1</em>').replace(/~~(?=\S)([\s\S]*?\S)~~/g,'$1');
+  for(let n=0;n<3 && /\u0001/.test(t);n++) t=t.replace(/\u0001(\d+)\u0002/g,(m,k)=>keep[k]);
+  return t;
+}
+function mdBlocks(L){
+  let h='', para=[]; const ITEM=/^( {0,3})([-*+]|\d{1,9}[.)])( +|$)(.*)$/, HR=/^ {0,3}([-*_])[ ]*(?:\1[ ]*){2,}$/, FENCE=/^ {0,3}(`{3,}|~{3,})/, HEAD=/^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
+  const text=ls=>mdInline(ls.map((x,k)=>k<ls.length-1? x.trimStart().replace(/ {2,}$|\\$/,'<br>') : x.trim()).join('\n'));
+  const flush=()=>{ if(para.length){ h+='<p>'+text(para)+'</p>'; para=[]; } };
+  for(let k=0;k<L.length;k++){
+    const l=L[k]; let m;
+    if(!l.trim()){ flush(); continue; }
+    if((m=FENCE.exec(l))){ flush(); const c=[], f=m[1]; for(k++; k<L.length && !(new RegExp('^ {0,3}'+f[0]+'{'+f.length+',}\\s*$')).test(L[k]); k++) c.push(L[k]); h+='<pre><code>'+esc(c.join('\n'))+'</code></pre>'; continue; }
+    if((m=HEAD.exec(l))){ flush(); const n=Math.min(6,m[1].length+1); if(m[2]) h+=`<h${n}>${mdInline(m[2])}</h${n}>`; continue; }
+    if(para.length && /^ {0,3}(=+|-+)\s*$/.test(l)){ const n=l.includes('=')? 2 : 3, t=text(para); para=[]; h+=`<h${n}>${t}</h${n}>`; continue; }
+    if(HR.test(l)){ flush(); h+='<hr>'; continue; }
+    if(/^ {0,3}>/.test(l)){ flush(); const q=[]; for(; k<L.length && (/^ {0,3}>/.test(L[k]) || (L[k].trim() && !ITEM.test(L[k]) && !HEAD.test(L[k]) && !FENCE.test(L[k]))); k++) q.push(L[k].replace(/^ {0,3}> ?/,'')); k--; h+='<blockquote>'+mdBlocks(q)+'</blockquote>'; continue; }
+    if((m=ITEM.exec(l)) && !(para.length && (!m[4].trim() || (/^\d/.test(m[2]) && parseInt(m[2])!==1)))){
+      flush(); const ol=/^\d/.test(m[2]), same=x=>x && (ol? /^\d+/.test(x[2]) && x[2].slice(-1)===m[2].slice(-1) : x[2]===m[2]), items=[]; let cur=null, w=0;
+      for(; k<L.length; k++){ const x=L[k], y=ITEM.exec(x), ind=/^ */.exec(x)[0].length;
+        if(cur && x.trim() && ind>=w){ cur.push(x.slice(w)); continue; }
+        if(y && !HR.test(x)){ if(items.length && !same(y)) break; w=y[1].length+y[2].length+Math.min(4,Math.max(1,y[3].length)); cur=[y[4].replace(/^\[ \]\s+/,'☐ ').replace(/^\[[xX]\]\s+/,'☑ ')]; items.push(cur); continue; }
+        if(!x.trim()){ let q=k+1; while(q<L.length && !L[q].trim()) q++; const z=L[q]; if(z==null) break; const zi=/^ */.exec(z)[0].length; if(zi>=w || same(ITEM.exec(z))){ cur.push(''); continue; } break; }
+        if(L[k-1].trim() && !HEAD.test(x) && !FENCE.test(x) && !HR.test(x) && !/^ {0,3}>/.test(x)){ cur.push(x.trim()); continue; }   /* a wrapped line of the same item */
+        break; }
+      k--; h+=(ol? `<ol start="${parseInt(m[2])}">` : '<ul>')+items.map(it=>'<li>'+mdBlocks(it).replace(/^<p>([\s\S]*?)<\/p>/,'$1 ')+'</li>').join('')+(ol?'</ol>':'</ul>'); continue; }
+    if(!para.length && /\|/.test(l) && /^ {0,3}\|?[ :]*-+[ :|-]*$/.test(L[k+1]||'') && /\|/.test(L[k+1])){   /* a table: one line for each row */
+      const row=x=>'<p>'+x.trim().replace(/^\||\|$/g,'').split('|').map(c=>mdInline(c.trim())).filter(Boolean).join(' · ')+'</p>'; h+=row(l); for(k+=2; k<L.length && /\|/.test(L[k]); k++) h+=row(L[k]); k--; continue; }
+    if(!para.length && /^(?: {4}|\t)/.test(l)){ const c=[]; for(; k<L.length && (/^(?: {4}|\t)/.test(L[k])||!L[k].trim()); k++) c.push(L[k].replace(/^(?: {4}|\t)/,'')); k--; h+='<pre><code>'+esc(c.join('\n').trimEnd())+'</code></pre>'; continue; }
+    if(/^ {0,3}\[[^\]]+\]:\s*\S+/.test(l) && !para.length) continue;   /* where a link goes */
+    para.push(l);
+  }
+  flush(); return h;
+}
+function fromMarkdown(text){
+  text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ').replace(/[\u0001\u0002]/g,'').replace(/^---\n[\s\S]*?\n(?:---|\.\.\.)\n/,m=>/^[\w-]+\s*:/m.test(m)? '' : m).replace(/<!--[\s\S]*?-->/g,'');
+  const d=new DOMParser().parseFromString('<body>'+mdBlocks(text.split('\n').map(l=>l.replace(/\t/g,'    ')))+'</body>','text/html'), ctx=newCtx(false); walkHTML(d.body,ctx,'');
+  const heads=ctx.blocks.filter(b=>/^h/.test(b.t)), top=Math.min(...heads.map(b=>+b.t[1]));
+  return {words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, breaks:ctx.breaks, chapters:heads.map(b=>({t:plainText(ctx.words,ctx.wf,b.s,b.e-1).slice(0,100), i:b.s, d:+b.t[1]-top}))};
+}
 async function parseFile(file, onP){
   const name=file.name||'Document'; const ext=(name.split('.').pop()||'').toLowerCase();
   (onP||(()=>{}))('Opening “'+name+'”…', 3);
@@ -1593,7 +1641,9 @@ async function parseFile(file, onP){
   if(ext==='docx') throw new Error('Word files aren’t supported yet. Open the document, copy the text, and use Paste text.');
   const isHtml=/^(html?|xhtml)$/.test(ext), text=decodeText(buf, isHtml);
   if(isHtml){ const d=new DOMParser().parseFromString(text,'text/html'); const ctx=newCtx(false); walkHTML(d.body,ctx,''); return {title:(d.title||name.replace(/\.[^.]+$/,'')).trim(), kind:'web', words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, breaks:ctx.breaks, chapters:[]}; }
-  const m=fromPlainText(text); return {title:name.replace(/\.[^.]+$/,''), kind: ext==='md'?'md':'text', ...m};
+  const title=name.replace(/\.[^.]+$/,'');
+  if(ext==='md'||ext==='markdown') return {title, kind:'md', ...fromMarkdown(text)};
+  return {title, kind:'text', ...fromPlainText(text)};
 }
 
 /* ---------- the drop: one living bit of the accent colour ----------
@@ -1871,7 +1921,7 @@ function openPaste(fromShare){
 function openLink(){
   openSheet('Paste a link', `
     <div class="field"><label for="linkUrl">Article, EPUB or PDF link</label><input class="input" id="linkUrl" type="url" placeholder="https://…" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-    <p class="note">If a site doesn’t let apps load it directly, Tooz asks a public reader service to fetch it for you. Pages behind a login can’t be loaded.</p>
+    <p class="note">If a site doesn’t let apps load it directly, eReader asks a public reader service to fetch it for you. Pages behind a login can’t be loaded.</p>
     <button class="btn primary block" type="button" data-act="load">Load</button>`, {
     load: async()=>{
       const raw=$('#linkUrl').value;
@@ -1987,7 +2037,7 @@ async function loadLink(raw){
     else {
       P('Finding the article text…', 85); await yieldUI();
       const a=extractArticle(got.html, url);
-      if(a.words.length<20) throw new Error('The page loaded, but Tooz couldn’t find article text on it. It may need a login or only show the story after scripts run. Try copying the text and using Paste text.');
+      if(a.words.length<20) throw new Error('The page loaded, but eReader couldn’t find article text on it. It may need a login or only show the story after scripts run. Try copying the text and using Paste text.');
       d={...a, title:a.title||got.host, kind:'link'};
     }
     if(ctl.signal.aborted){ const er=new Error('cancelled'); er.cancelled=true; throw er; }
@@ -2172,7 +2222,7 @@ function enableManualScroll(){
       const hit=document.elementFromPoint(e.clientX,e.clientY); const fig=hit&&hit.closest('#scrollText figure.scroll-img'); const w=hit&&hit.closest('#scrollText .w');
       if(fig||w){ suppressStageClick=true; setTimeout(()=>{ suppressStageClick=false; },400); }
       if(fig){ if(R.playing) pause(); const a=R.imgList[+fig.dataset.img]; if(a) showImage(a); }
-      else if(w){ const i=+w.dataset.i; if(!isNaN(i)) goTo(i); }
+      else if(w){ const i=+w.dataset.i; if(!isNaN(i)) stepTo(i); }
     }
   });
   bg.addEventListener('pointercancel', ()=>{ manualScroll=false; box.classList.remove('manual'); });
@@ -2195,7 +2245,7 @@ function renderContext(){
   let h=''; for(let k=s;k<=e;k++) if(!isNote(k)) h+=(k>s&&!gluedOn(k)?' ':'')+`<span data-i="${k}"${k>=R.pos&&k<j?' class="cur"':''}>${esc(R.words[k])}</span>`;
   el.ctx.innerHTML=(s>0&&!isSentEnd(s-1)?'…':'')+h+(e<R.n-1&&!isSentEnd(e)?'…':'');
 }
-el.ctx.addEventListener('click',e=>{ const s=e.target.closest('[data-i]'); if(s) goTo(+s.dataset.i); });
+el.ctx.addEventListener('click',e=>{ const s=e.target.closest('[data-i]'); if(s) stepTo(+s.dataset.i); });
 function currentChapter(i){ const c=R.meta.chapters; let best=null; for(const ch of c){ if(ch.i<=i) best=ch; else break; } return best; }
 function updateProgress(){
   const end=docEnd(R.meta), last=R.pos>=end-1;   /* the same measure as Pages and Scroll: a Bible ends with Revelation */
@@ -2224,7 +2274,7 @@ function delayFor(i,j){
 }
 function play(){
   if(R.playing||!R.n) return;
-  if(!R.lastNav && R.hasPlayed && S.autoRewind>0) R.pos=Math.max(0,R.pos-S.autoRewind);
+  if(!R.lastNav && R.hasPlayed && S.autoRewind>0) R.pos=speedAt(Math.max(0,R.pos-S.autoRewind));
   R.lastNav=false; R.hasPlayed=true; R.playing=true; R.t0=performance.now(); R.runWords=0;
   setPlayUI(); renderContext(); requestWake(); tick();
 }
@@ -2272,10 +2322,10 @@ async function requestWake(){ try{ if(navigator.wakeLock) R.wake=await navigator
 function releaseWake(){ try{ R.wake&&R.wake.release(); }catch(e){} R.wake=null; }
 el.stage.addEventListener('click',e=>{ if(suppressStageClick){ suppressStageClick=false; return; } toggle(); });
 el.play.onclick=toggle;
-$('#bWord').onclick=()=>{ let k=R.pos-1; while(k>0 && (isNote(k) || (glued(k) && !isNote(k-1)))) k--; goTo(k); };
-$('#fWord').onclick=()=>goTo(chunkEnd(R.pos));
-$('#bSent').onclick=()=>{ let s=sentStart(R.pos); if(R.pos-s<2&&s>0) s=sentStart(s-1); goTo(s); };
-$('#fSent').onclick=()=>goTo(Math.min(R.n-1,sentEndIdx(R.pos)+1));
+$('#bWord').onclick=()=>{ let k=R.pos-1; while(k>0 && (isNote(k) || (glued(k) && !isNote(k-1)))) k--; stepTo(k); };
+$('#fWord').onclick=()=>stepTo(chunkEnd(R.pos));
+$('#bSent').onclick=()=>{ let s=sentStart(R.pos); if(R.pos-s<2&&s>0) s=sentStart(s-1); stepTo(s); };
+$('#fSent').onclick=()=>stepTo(Math.min(R.n-1,sentEndIdx(R.pos)+1));
 el.scrub.addEventListener('input',()=>{ if(R.playing) goTo(+el.scrub.value); const i=+el.scrub.value; { const k=speedAt(i); renderWord(speedText(k,chunkEnd(k)-1)); } el.pos.textContent=speedPos(i); });
 el.scrub.addEventListener('change',()=>goTo(+el.scrub.value));
 $('#rBack').onclick=closeReader;
@@ -2353,7 +2403,10 @@ const speedPos=i=>{ const end=docEnd(R.meta), n=i<end? end : R.n; return `${pctA
 function speedText(s,e,first){ let t=''; for(let k=s;k<=e&&k<R.n;k++){ if(k>s && isNote(k)) continue; if(k>s && !gluedOn(k) && !isDashTok(k)) t+=' '; t+= (k===s&&first!=null)? first : R.words[k]; } return t; }
 /* hyphenated words get a little longer on screen */
 function hyphenSlow(w){ const n=(w.match(/\p{L}-(?=\p{L})/gu)||[]).length; return n? Math.min(.8, .35+.15*(n-1)) : 0; }
-function textOf(s,e){ let t=''; for(let k=s;k<=e&&k<R.n;k++){ if(k>s && !(R.wf && (R.wf[k]&F_GLUE))) t+=' '; t+=R.words[k]; } return t.replace(/(?:[—–]|-{2,})$/,''); }   /* a highlight ends before a trailing dash */
+/* words s to e as plain text, without the note marks between them (kept only when nothing else is there) */
+function plainText(W,wf,s,e){ let t='', gap=false; for(let k=s;k<=e&&k<W.length;k++){ const f=wf?wf[k]:0; if(k>s && !(f&F_GLUE)) gap=true; if(f&F_N) continue; if(gap&&t) t+=' '; gap=false; t+=W[k]; }
+  return t || W.slice(s,e+1).join(' '); }
+function textOf(s,e){ return plainText(R.words,R.wf,s,e).replace(/(?:[—–]|-{2,})$/,''); }   /* a highlight ends before a trailing dash */
 
 /* ---------- rendering a section as book text ---------- */
 function figHTML(idx){ const a=R.imgList[idx]; const src=R.imgUrls[a.f]; if(!src) return ''; return `<figure data-img="${idx}"><img src="${src}" alt="${esc(a.alt||'Illustration')}"></figure>`; }
@@ -2662,13 +2715,18 @@ scView.addEventListener('scroll',()=>{
     if(!SC.busy) await scEnsure();
     /* only the reader's own scrolling (or auto-scroll) moves the place; text reflowing after a rotation or a settings change doesn't */
     if(SC.auto || (R.anchor==null && SC.userScrolled && (SC.touching || performance.now()-(SC.gestureAt||0)<2500))) R.pos=scPos();
-    updateChrome();
+    updateChrome(); scEndSoon();
     const now=performance.now();
     if(now-SC.lastSave>2500){ SC.lastSave=now; saveProgress(); }
     if(now-SC.lastClock>3000){ SC.lastClock=now; noteProgress(); }
     if(S.focus && !SC.auto && R.chrome && SC.userScrolled && performance.now()-(SC.stopT||0)>500) setChrome(false);
   });
 },{passive:true});
+/* scrolled by hand to the last line, and resting there: the book is finished, as when the last page is turned. Not during a quick look */
+const scAtEnd=()=>R.mode==='scroll' && !!R.meta && !SC.auto && !TTS.mode && !SC.touching && !R.peek && SC.userScrolled && !R.meta.finished
+  && !!scFlow.lastElementChild && scFlow.lastElementChild._k>=R.SEC.length-1 && scView.scrollTop+scView.clientHeight>=scView.scrollHeight-4;
+function scEndSoon(){ clearTimeout(SC.endT); SC.endT=setTimeout(()=>{ if(!scAtEnd()) return;
+  creditLastPage(); R.pos=R.n-1; markFinished(); resetClock(); updateChrome(); toast('You’ve reached the end of “'+R.meta.title+'”'); }, 900); }
 let scPt=null;
 scView.addEventListener('pointerdown',e=>{ SC.wasAuto=SC.auto; if(SC.auto) asStop(); scPt={x:e.clientX,y:e.clientY,t:performance.now()}; if(e.pointerType==='mouse'){ SC.userScrolled=true; SC.gestureAt=performance.now(); R.anchor=null; } });
 scView.addEventListener('pointerup',e=>{
@@ -2678,7 +2736,7 @@ scView.addEventListener('pointerup',e=>{
 });
 scView.addEventListener('touchstart',()=>{ SC.touching=true; },{passive:true});
 scView.addEventListener('touchmove',()=>{ SC.userScrolled=true; SC.gestureAt=performance.now(); R.anchor=null; },{passive:true});
-scView.addEventListener('touchend',()=>{ SC.touching=false; if(SC.userScrolled) SC.gestureAt=performance.now(); clearTimeout(SC.tidyT); SC.tidyT=setTimeout(()=>{ if(R.mode==='scroll' && !SC.touching && performance.now()-(SC.scrollAt||0)>700) scEnsure(); }, 800); },{passive:true});
+scView.addEventListener('touchend',()=>{ SC.touching=false; if(SC.userScrolled){ SC.gestureAt=performance.now(); scEndSoon(); } clearTimeout(SC.tidyT); SC.tidyT=setTimeout(()=>{ if(R.mode==='scroll' && !SC.touching && performance.now()-(SC.scrollAt||0)>700) scEnsure(); }, 800); },{passive:true});
 scView.addEventListener('touchcancel',()=>{ SC.touching=false; },{passive:true});
 scView.addEventListener('wheel',()=>{ SC.userScrolled=true; SC.gestureAt=performance.now(); R.anchor=null; },{passive:true});
 scView.addEventListener('keydown',()=>{ SC.userScrolled=true; SC.gestureAt=performance.now(); R.anchor=null; });
@@ -2893,13 +2951,15 @@ async function goTo(i, jump, peek, place){
   const prev=R.pos; stopActivity(); selClear();
   const was=R.peek? R.peek.pos : null, keep= place!=null? place : was!=null? was : prev;
   R.pos=shownAt(clamp(i|0,0,R.n-1)); R.lastNav=true;
-  R.peek= peek && Math.abs(keep-R.pos)>30 ? {pos:keep, at:R.pos, w:300} : null;
+  if(peek!=='stay') R.peek= peek && Math.abs(keep-R.pos)>30 ? {pos:keep, at:R.pos, w:300} : null;
   if(jump && Math.abs(prev-R.pos)>30) setBack(prev, null, was);
   if(jump) setChrome(true);
   await MODES[R.mode].show(R.pos);
-  if(R.peek && R.mode!=='speed'){ const l=lastVisibleWord(); if(l!=null) R.peek.w=Math.round(1.6*Math.max(80, l-R.pos)); }
+  if(R.peek && peek!=='stay' && R.mode!=='speed'){ const l=lastVisibleWord(); if(l!=null) R.peek.w=Math.round(1.6*Math.max(80, l-R.pos)); }
   saveProgress(true); resetClock(); updateChrome();
 }
+/* a step or a tapped word in Speed is reading on from there: a quick look stays one until you've read a stretch */
+const stepTo=i=>goTo(i, false, R.peek? 'stay' : false);
 function afterMove(){ const now=performance.now(); if(now-R.lastSave>1500) saveProgress(); noteProgress(); updateChrome(); }
 const MODES={
   pages:{
@@ -3256,6 +3316,7 @@ async function openDoc(id){
   R.blocks=deriveBlocks(text, meta.chapters);
   R.notes=new Map(text.notes||[]); R.breaks=new Set(text.breaks||[]); buildBacklinks(); loadMarks(text); R.links=new Map();
   if(!Array.isArray(meta.highlights)) meta.highlights=[]; if(!Array.isArray(meta.bookmarks)) meta.bookmarks=[];
+  if(meta.highlights.some(h=>!h.id)){ for(const h of meta.highlights) if(!h.id) h.id=uid(); touch(meta); }   /* highlights that came back from the archive before Dec 31, 2026 */
   (R.imgUrls||[]).forEach(u=>{ if(u&&u.startsWith('blob:')) try{ URL.revokeObjectURL(u); }catch(e){} });
   R.imgUrls=[]; R.imgList=[]; R.imgAt=new Map(); R.imgBefore=new Map(); R.imgAfter=new Map(); R.imgEnd=[];
   if(text.images){
@@ -3929,7 +3990,28 @@ function placeLabel(i){
   return 'Location '+(i+1).toLocaleString();
 }
 function tocSpan(k){ const ch=R.meta.chapters||[], d=ch[k].d||0; for(let j=k+1;j<ch.length;j++) if((ch[j].d||0)<=d) return [ch[k].i, ch[j].i]; return [ch[k].i, R.n]; }
-function norm(s){ return (s||'').toLowerCase().replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/\s+/g,' ').trim(); }
+/* what every search compares: lower-case words with one space between them and no punctuation ("Lord’s" is "lords", "well—never" is "well never") */
+function searchKey(w){ w=w.toLowerCase(); return /^[a-z0-9]*$/.test(w)? w : w.replace(/['’‘ʼ`´]/g,'').replace(/[^\p{L}\p{N}\p{M}]+/gu,' '); }
+function norm(s){ return searchKey(s||'').replace(/\s+/g,' ').trim(); }
+/* a book's words as one searchable text, and where each word starts in it. Note marks are left out, so a phrase with one in the middle is
+   found; hid: stretches [first, after last] that no match may touch */
+function searchText(W, wf, hid){
+  let s='', gap=false, h=0; const off=new Int32Array(W.length);
+  for(let k=0;k<W.length;k++){
+    const f=wf?wf[k]:0; if(k && !(f&F_GLUE)) gap=true; off[k]=s.length;
+    while(h<hid.length && k>=hid[h][1]) h++;
+    if(h<hid.length && k>=hid[h][0]){ s+='\u0000'; continue; }
+    if(f&F_N) continue;
+    const w=searchKey(W[k]||''), c=w.trim(); if(w[0]===' ') gap=true;
+    if(!c){ if(w) gap=true; continue; }
+    if(gap && s) s+=' ';
+    off[k]=s.length; s+=c; gap=w[w.length-1]===' ';
+  }
+  return {s,off};
+}
+function wordAt(off,c){ let lo=0, hi=off.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(off[m]<=c) lo=m; else hi=m-1; } return lo; }
+/* words a to b with i to j marked, for a search result */
+function hitHTML(W, wf, a, b, i, j){ let t='', gap=false; for(let k=a;k<=b;k++){ const f=wf?wf[k]:0; if(k>a && !(f&F_GLUE)) gap=true; if(f&F_N) continue; const w=esc(W[k]); t+=(gap&&t?' ':'')+(k>=i&&k<=j?'<mark>'+w+'</mark>':w); gap=false; } return t; }
 function bmRow(b){
   const k=R.meta.bookmarks.indexOf(b), ch=currentChapter(b.i), cht=ch?ch.t:'';
   const sub=[cht?'in '+cht:'', b.name&&b.name!==cht? b.name:'', '“'+textOf(b.i,Math.min(R.n-1,b.i+8))+'…”'].filter(Boolean).join(' · ');
@@ -3952,8 +4034,7 @@ function tocList(){
       const {s,off}=buildSearchIndex(); const MAX=100; const hits=[]; let p=0, total=0;
       const cLo=off[Math.min(lo,R.n-1)], cHi=hi>=R.n? s.length : off[hi];
       p=cLo; while(total<5000){ p=s.indexOf(q,p); if(p<0||p>=cHi) break; total++; if(hits.length<MAX) hits.push(p); p+=q.length; }
-      const qW=q.split(' ').length; const span=i=>{ let j=i,n=0; while(j<R.n&&n<qW){ j++; if(!glued(j)) n++; } return Math.max(1,j-i); };
-      txt=hits.map(c=>{ const i=wordAtChar(c), L=span(i), a=Math.max(0,i-6), b=Math.min(R.n-1,i+L+8); let t=''; for(let k=a;k<=b;k++){ const w=esc(R.words[k]); t+=(k>a&&!glued(k)?' ':'')+(k>=i&&k<i+L?'<mark>'+w+'</mark>':w); }
+      txt=hits.map(c=>{ const i=wordAt(off,c), j=wordAt(off,c+q.length-1), L=j-i+1, a=Math.max(0,i-6), b=Math.min(R.n-1,j+8), t=hitHTML(R.words,R.wf,a,b,i,j);
         const c2=currentChapter(i); return `<button class="result" type="button" data-act="res" data-i="${i}" data-l="${L}">${a>0?'…':''}${t}${b<R.n-1?'…':''}<span class="where">${esc(c2?c2.t:'')} · ${esc(placeLabel(i))}</span></button>`; }).join('');
       if(total) txt=`<div class="tochd">In the text · ${total>=5000?'5000+':total}${total>MAX?` (first ${MAX} shown)`:''}</div>`+txt;
     }
@@ -4132,8 +4213,8 @@ function openToc(tab, inPlace, pop){
       R.tocGrid=null; closeSheet(); goTo(q? v.i : chapTop(c), true).then(()=>flashFound(v.i, Math.min(60, Math.max(1,e-v.i)))); },
     res:(b)=>{ const i=+b.dataset.i, len=+b.dataset.l; closeSheet(); goTo(i,true).then(()=>flashFound(i,len)); },
     bmedit:(b)=>{ const x=R.meta.bookmarks[+b.dataset.k]; if(x) bmEdit(R.meta,x,()=>openToc()); },
-    rmbm:(b)=>{ const bm=R.meta.bookmarks, k=+b.dataset.k, gone=bm[k]; bm.splice(k,1); bmChanged(); $('#tocOut').innerHTML=tocList();
-      toast('Bookmark deleted', {label:'Undo', fn:()=>{ bm.push(gone); bmChanged(); if(!$('#sheet').hidden && $('#tocOut')) $('#tocOut').innerHTML=tocList(); }}); },
+    rmbm:(b)=>{ const m=R.meta, bm=m.bookmarks, k=+b.dataset.k, gone=bm[k]; bm.splice(k,1); bmChanged(); $('#tocOut').innerHTML=tocList();
+      toast('Bookmark deleted', {label:'Undo', fn:()=>{ bm.push(gone); if(R.meta===m) bmChanged(); else { bmSort(bm); touch(m); if(!$('#v-words').hidden) renderNotes(); } if(R.meta===m && !$('#sheet').hidden && $('#tocOut')) $('#tocOut').innerHTML=tocList(); }}); },
     edit:(b)=>{ const h=R.meta.highlights.find(x=>x.id===b.dataset.id); if(h) openHlMenu(h); },
     copyall:async()=>{ const txt=R.meta.title+'\n\n'+R.meta.highlights.slice().sort((a,b)=>a.s-b.s).map(h=>'“'+textOf(h.s,h.e)+'” — '+(hasVerses()? verseRef(h.s,h.e) : placeCite(h.s)||R.meta.title)+(h.note?'\nNote: '+h.note:'')).join('\n\n'); try{ await navigator.clipboard.writeText(txt); toast('Copied '+R.meta.highlights.length+' highlight'+(R.meta.highlights.length===1?'':'s')); }catch(e){ toast('Couldn’t copy on this device.'); } }
   };
@@ -4154,14 +4235,11 @@ function gridShow(dir){ const o=$('#tocOut'); if(!o) return; o.innerHTML=tocList
 
 /* ---------- search ---------- */
 function buildSearchIndex(){
-  if(R.sIdx) return R.sIdx; let s=''; const off=new Int32Array(R.n);
+  if(R.sIdx) return R.sIdx;
   /* a Bible's printed chapter lists aren't shown, so they aren't found either */
-  const hid=popNav()&&R.menus? [...R.menus.values()].map(m=>[R.blocks[m.bi].s, R.blocks[m.be-1].e]).sort((a,b)=>a[0]-b[0]) : []; let h=0;
-  for(let k=0;k<R.n;k++){ if(k>0 && !glued(k)) s+=' '; off[k]=s.length; while(h<hid.length && k>=hid[h][1]) h++;
-    if(h<hid.length && k>=hid[h][0]){ s+='\u0000'; continue; } s+=R.words[k].toLowerCase().replace(/[’‘]/g,"'").replace(/[“”]/g,'"'); }
-  return R.sIdx={s,off};
+  const hid=popNav()&&R.menus? [...R.menus.values()].map(m=>[R.blocks[m.bi].s, R.blocks[m.be-1].e]).sort((a,b)=>a[0]-b[0]) : [];
+  return R.sIdx=searchText(R.words, R.wf, hid);
 }
-function wordAtChar(c){ const off=R.sIdx.off; let lo=0, hi=off.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(off[m]<=c) lo=m; else hi=m-1; } return lo; }
 function flashFound(i,len){
   if(R.mode==='speed') return;
   const ws=[]; for(let k=i;k<i+len;k++){ const w=wordEl(k); if(w){ w.classList.add('found'); ws.push(w); } }
@@ -5264,10 +5342,12 @@ function abSaveMf(id, mf){ return abCall({type:'write', book:id, name:'manifest.
 function abUsable(){ const mf=AB.mfFor===(R.meta&&R.meta.id)? AB.mf : null; return mf && mf.n===R.n && mf.voice===pipVoice() && S.ttsEngine!=='system' ? mf : null; }
 function abPartAt(i){ const mf=abUsable(); if(!mf) return null; for(const p of mf.parts) if(i>=p.i && i<p.j) return p; return null; }
 const abTopChapters=()=>(R.meta.chapters||[]).filter(c=>(c.d||0)===0);
-function abChapterEnd(i){ for(const c of abTopChapters()) if(c.i>i) return c.i; return R.n; }
+/* the audio ends where the reading does: a Bible's concordance and tables aren't read (docEnd) */
+const abEnd=()=>R.meta.end||R.n;
+function abChapterEnd(i){ for(const c of abTopChapters()) if(c.i>i) return Math.min(c.i,abEnd()); return abEnd(); }
 function abChapterIndex(i){ let k=0; abTopChapters().forEach((c,q)=>{ if(c.i<=i) k=q; }); return k; }
 function abVoiceName(v){ for(const [,L] of PIP_VOICES) for(const [id,n] of L) if(id===v) return n; return v; }
-const fmtHM=s=>{ s=Math.max(0,Math.round(s)); const h=Math.floor(s/3600), m=Math.round((s%3600)/60); return h? `${h} h ${m} m` : `${Math.max(1,m)} min`; };
+const fmtHM=s=>{ const t=Math.max(0,Math.round(s/60)), h=Math.floor(t/60), m=t%60; return h? `${h} h ${m} m` : `${Math.max(1,m)} min`; };
 
 /* ---- making the audio ---- */
 async function abWakeOn(){ try{ if(navigator.wakeLock && !AB.wake) AB.wake=await navigator.wakeLock.request('screen'); if(AB.wake) AB.wake.addEventListener('release',()=>{ AB.wake=null; }); }catch(e){ AB.wake=null; } }
@@ -5299,7 +5379,7 @@ async function abGen(text, voice){
 }
 async function abLoop(job){
   const mf=AB.mf;
-  while(job.run && mf.at<R.n){
+  while(job.run && mf.at<abEnd()){
     if(!R.meta || R.meta.id!==job.id){ job.run=false; break; }
     const start=mf.at, end=abChapterEnd(start), k=mf.parts.reduce((m,p)=>Math.max(m,p.k+1),0), encId=++AB.id;
     let i=start, t=0, sr=0; const segs=[];
@@ -5325,9 +5405,9 @@ async function abLoop(job){
     if(!segs.length){ mf.at= i>start? i : end; continue; }
     const res=await abCall({type:'end', id:encId, book:job.id, name:'p'+k+'.mp3'});
     mf.parts.push({k, i:start, j:i, dur:+t.toFixed(3), size:res.size||0, sr, segs});
-    mf.at=i; mf.done=i>=R.n; await abSaveMf(job.id, mf); abUI();
+    mf.at=i; mf.done=i>=abEnd(); await abSaveMf(job.id, mf); abUI();
   }
-  if(job.run && mf.at>=R.n){ mf.done=true; await abSaveMf(job.id, mf); toast('This book’s audio is downloaded. ', null, 6000); }
+  if(job.run && mf.at>=abEnd()){ mf.done=true; await abSaveMf(job.id, mf); toast('This book’s audio is downloaded. ', null, 6000); }
 }
 async function abDelete(id){
   if(AB.job && AB.job.id===id) abPause();
@@ -5388,7 +5468,7 @@ function abPlay(p, i, seq){
     clearInterval(TTS.kt); TTS.part=null;
     if(seq!==TTS.seq || !TTS.on) return;
     const g=p.segs[p.segs.length-1]; recordStats(Math.max(300,(p.dur-g[2])*1000/natRate()), g[1]-g[0]);
-    if(p.j>=R.n){ ttsStop(); toast('Finished reading aloud'); return; }
+    if(p.j>=R.n || p.j===abEnd()){ ttsStop(); toast('Finished reading aloud'); return; }
     R.pos=p.j; if(abPartAt(p.j) || natReady()){ natSpeakFrom(p.j, seq); return; }
     TTS.ab=false; natStart();   /* not saved yet: carry on live */
   };
@@ -5400,14 +5480,14 @@ async function abUI(){
   const el=$('#abSec'); if(!el || !R.meta) return;
   if(S.ttsEngine==='system'){ el.innerHTML=`<p class="note" style="margin:0">Downloading a book’s audio needs a <b>Natural</b> voice (iPhone voices can’t be saved).</p>`; return; }
   const mf=await abManifest(), voice=pipVoice(), job=AB.job && AB.job.id===R.meta.id ? AB.job : null;
-  const wordsLeft=w=>Math.max(0,R.n-w);
+  const wordsLeft=w=>Math.max(0,abEnd()-w), pctDone=w=>Math.min(100,Math.floor(100*w/abEnd()));
   const kbps=48, mbPerHour=kbps*3600/8/1000;
   const estSecs=w=> job && job.words>200 ? wordsLeft(w)*(job.made/job.words) : wordsLeft(w)/155*60;
   const doneSecs=mf? mf.parts.reduce((a,p)=>a+p.dur,0) : 0, doneBytes=mf? mf.parts.reduce((a,p)=>a+(p.size||0),0) : 0;
   const btn=(act,label,cls)=>`<button class="btn${cls?' '+cls:''}" type="button" data-act="${act}" style="margin:8px 8px 0 0">${label}</button>`;
   let h='';
   if(job){
-    const at=mf.prog||mf.at, pct=Math.floor(100*at/R.n), ch=currentChapter(at);
+    const at=mf.prog||mf.at, pct=pctDone(at), ch=currentChapter(at);
     const speed=job.spent>0? job.made/job.spent : 0;
     const left= speed>0? estSecs(at)/speed : 0;
     h=`<div>Making this book’s audio with <b>${esc(abVoiceName(voice))}</b>… ${pct}%${ch?' · '+esc(ch.t):''}</div>
@@ -5419,11 +5499,11 @@ async function abUI(){
       ${btn('abstart','Download again with '+esc(abVoiceName(voice))+' (replaces it)')}${btn('abdel','Remove','danger')}`;
   } else if(mf && mf.n!==R.n){
     h=`<div>The saved audio no longer matches this book’s text.</div>${btn('abstart','Download again')}${btn('abdel','Remove','danger')}`;
-  } else if(mf && mf.done){
+  } else if(mf && (mf.done || mf.at>=abEnd())){
     h=`<div>Downloaded with <b>${esc(abVoiceName(mf.voice))}</b> · ${fmtHM(doneSecs)} · ${fmtBytes(doneBytes)}.</div>
       ${btn('abshare','Save as audio files')}${btn('abdel','Remove','danger')}`;
   } else if(mf && mf.parts.length){
-    const pct=Math.floor(100*mf.at/R.n);
+    const pct=pctDone(mf.at);
     h=`<div>${pct}% downloaded with <b>${esc(abVoiceName(mf.voice))}</b> (${fmtHM(doneSecs)}, ${fmtBytes(doneBytes)}).</div>
       ${btn('abstart','Continue downloading','primary')}${btn('abshare','Save as audio files')}${btn('abdel','Remove','danger')}`;
   } else {
@@ -5489,11 +5569,28 @@ async function shareFiles(fs){
 }
 
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.31.1';
+const APP_VERSION='2026.12.31.2';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.31.2', d:'Dec 31, 2026',
+    items:[
+      { k:'change', h:'Search by the words alone', snip:'nopunct',
+        t:'Commas, dashes and apostrophes no longer matter in any search. Type “my shepherd i shall” and the verse is found.' },
+      { k:'change', h:'Markdown files look right',
+        t:'Bold, italics, lists, quotes and code show as they should. Add an old file again to see it.' }
+    ],
+    fixes:['Search finds ESV verses that have note letters in them, such as “I shall not want”.',
+      'Highlights, copies, exports and saved words no longer include the ESV’s note letters.',
+      'Restoring an older backup keeps the books you finished since then in your count.',
+      'After a quick look at another page, the word and sentence buttons in Speed keep your place.',
+      'Undo of a deleted bookmark is saved, also after you close the book.',
+      'Listen offline stops at the end of the Bible instead of reading the concordance: about 92 hours for the ESV, not 142.',
+      'The ⋯ next to a highlight works in books that came back from the archive.',
+      'Scrolling to the last line of a book or article finishes it.',
+      'Speed mode no longer lands on a note letter after a pause.',
+      'The tutorial describes how to delete a downloaded voice, and three messages say eReader instead of the old name.'] },
   { v:'2026.12.31.1', d:'Dec 31, 2026',
     items:[
       { k:'new', h:'The verse, in your Notes', snip:'noteref',
@@ -5630,6 +5727,12 @@ const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  nopunct:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card">
+      <div class="sn-row"><span class="sn-btn" style="flex:1;font-weight:400">my shepherd i shall</span></div>
+      <div class="sn-row" style="justify-content:flex-start;gap:4px;font-size:12px"><span>The Lord is</span><mark class="sn-hit" style="background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent);font-weight:700;border-radius:4px;padding:1px 3px">my shepherd; I shall</mark><span>not…</span></div>
+    </div>
+  </div>`,
   peek:()=>`<div class="snip" style="--snt:4.4s">
     <div class="sn-card">
       <div class="sn-row sn-hit" style="position:relative"><span class="sn-dot"></span><div class="sn-line w80" style="flex:1"></div><i class="sn-tap"></i></div>
@@ -5888,10 +5991,8 @@ async function ftIndex(d){
   if(FTX.has(d.id)) return FTX.get(d.id);
   const t=(R.meta&&R.meta.id===d.id&&R.text)||await Store.get('texts',d.id).catch(()=>null)||fetchText(d); if(!t||!t.words) return null;
   if(t!==R.text) prepText(t, d);
-  const o=new Int32Array(t.words.length); let s=''; const parts=[];
-  let len=0; for(let k=0;k<t.words.length;k++){ o[k]=len; const w=(t.words[k]||'').toLowerCase(); parts.push(w); len+=w.length+1; }
-  s=parts.join(' ');
-  const x={s,o,t,hid:printedLists(t)}; FTX.set(d.id,x); return x;
+  const wf=t.wf&&t.wf.length===t.words.length? t.wf : null, {s,off:o}=searchText(t.words, wf, []);
+  const x={s,o,wf,t,hid:printedLists(t)}; FTX.set(d.id,x); return x;
 }
 /* where a Bible not open now has its printed chapter lists ("Jeremiah 1 • Jeremiah 2 …", with the "return to table of contents"
    above): they're left out of the reading unless "Use pop-up navigation" is No, so search leaves them out too */
@@ -5904,32 +6005,27 @@ function printedLists(t){
     out.push([top? B[q-1].s : b.s, b.e]); }
   return out;
 }
-const normQ=q=>q.toLowerCase().replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/\s+/g,' ').trim();
-function wordAt(o,pos){ let lo=0,hi=o.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(o[m]<=pos) lo=m; else hi=m-1; } return lo; }
 const FT_PER_BOOK=25;
 async function searchAllBooks(q){
-  q=normQ(q); if(q.length<3) return;
+  const said=q.trim(); q=norm(q); if(q.length<3) return;
   const books=LIB.filter(d=>!d.pending), skipped=LIB.length-books.length;
-  openSheet('Search inside books', `<p class="note">Searching ${books.length} book${books.length===1?'':'s'} for “${esc(q)}”…</p>`);
+  openSheet('Search inside books', `<p class="note">Searching ${books.length} book${books.length===1?'':'s'} for “${esc(said)}”…</p>`);
   const res=[]; let total=0;
   for(const d of books){
     const x=await ftIndex(d); if(!x) continue;
-    const s=x.s.replace(/[’‘]/g,"'").replace(/[“”]/g,'"'); /* same length as x.s */
+    const s=x.s;
     const hits=[]; let p=s.indexOf(q), n=0;
     const hid=x.hid.length && !(d.bp && d.bp.nav===false)? x.hid : null;
-    while(p>=0){ const i=hid||hits.length<FT_PER_BOOK? wordAt(x.o,p) : 0; if(!hid || !hid.some(([a,b])=>i>=a&&i<b)){ n++; if(hits.length<FT_PER_BOOK) hits.push(i); } p=s.indexOf(q,p+q.length); }
+    while(p>=0){ const i=hid||hits.length<FT_PER_BOOK? wordAt(x.o,p) : 0; if(!hid || !hid.some(([a,b])=>i>=a&&i<b)){ n++; if(hits.length<FT_PER_BOOK) hits.push([i, wordAt(x.o,p+q.length-1)]); } p=s.indexOf(q,p+q.length); }
     if(n){ total+=n; res.push({d,x,hits,n}); }
     await new Promise(r=>setTimeout(r,0));
   }
   if($('#sheet').hidden) return;
   res.sort((a,b)=>b.n-a.n);
-  const snipOf=(x,i)=>{ const a=Math.max(0,i-8), b=Math.min(x.t.words.length-1,i+14); return (a>0?'…':'')+esc(joinWords(x.t,a,b))+(b<x.t.words.length-1?'…':''); };
-  const reEsc=x=>esc(x).replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/ /g,'\\s+');
-  const rx=new RegExp(q.split("'").map(reEsc).join("(?:&#39;|[’‘])"),'gi');
-  const mark=h=>h.replace(rx,m=>'<mark>'+m+'</mark>');
+  const snipOf=(x,i,j)=>{ const a=Math.max(0,i-8), b=Math.min(x.t.words.length-1,j+12); return (a>0?'…':'')+hitHTML(x.t.words,x.wf,a,b,i,j)+(b<x.t.words.length-1?'…':''); };
   openSheet('Search inside books', `
-    <p class="note" style="margin-top:0">${total?`“${esc(q)}” appears ${total.toLocaleString()} time${total===1?'':'s'} in ${res.length} book${res.length===1?'':'s'}.`:`“${esc(q)}” doesn’t appear in any downloaded book.`}</p>
-    ${res.map(r=>`<div class="nbook"><div class="nbook-h"><b>${esc(r.d.title)}</b><span class="small">${r.n.toLocaleString()} match${r.n===1?'':'es'}</span></div>${r.hits.map(i=>`<button class="hlrow ftrow" type="button" data-act="go" data-id="${r.d.id}" data-i="${i}"><span class="bar" style="background:var(--accent)"></span><div class="grow"><div class="t">${mark(snipOf(r.x,i))}</div><div class="where">${esc(chapterName(r.d,i))}${chapterName(r.d,i)?' · ':''}${pctOf(r.d,i)}%</div></div></button>`).join('')}${r.n>r.hits.length?`<p class="note" style="margin:4px 0 0">Showing the first ${r.hits.length} of ${r.n.toLocaleString()}. Open the book and use its search for the rest.</p>`:''}</div>`).join('')}
+    <p class="note" style="margin-top:0">${total?`“${esc(said)}” appears ${total.toLocaleString()} time${total===1?'':'s'} in ${res.length} book${res.length===1?'':'s'}.`:`“${esc(said)}” doesn’t appear in any downloaded book.`}</p>
+    ${res.map(r=>`<div class="nbook"><div class="nbook-h"><b>${esc(r.d.title)}</b><span class="small">${r.n.toLocaleString()} match${r.n===1?'':'es'}</span></div>${r.hits.map(([i,j])=>`<button class="hlrow ftrow" type="button" data-act="go" data-id="${r.d.id}" data-i="${i}"><span class="bar" style="background:var(--accent)"></span><div class="grow"><div class="t">${snipOf(r.x,i,j)}</div><div class="where">${esc(chapterName(r.d,i))}${chapterName(r.d,i)?' · ':''}${pctOf(r.d,i)}%</div></div></button>`).join('')}${r.n>r.hits.length?`<p class="note" style="margin:4px 0 0">Showing the first ${r.hits.length} of ${r.n.toLocaleString()}. Open the book and use its search for the rest.</p>`:''}</div>`).join('')}
     ${skipped?`<p class="note">Not searched: ${skipped} book${skipped===1?'':'s'} on your shelf that ${skipped===1?'hasn’t':'haven’t'} been downloaded yet.</p>`:''}`, {
     go:async(b)=>{ closeSheet(); const id=b.dataset.id, i=+b.dataset.i; if(await openDoc(id)!==false){ R.returnTo='library'; goTo(i,true,true); } }
   });
@@ -6425,9 +6521,15 @@ async function backup(){
     backupDone(); toast('Backup downloaded');
   }catch(e){ if(e && e.name==='AbortError') toast('Backup cancelled'); else toast('Couldn’t save the backup'); }
 }
+/* a book's copy in a backup replaces the one here: finishes the backup doesn't know about go to the finish log, so they stay counted */
+function keepFinishes(now, then){
+  if(!now) return; const day=t=>t? dayKey(new Date(t)) : '';
+  const known=new Set([...(then.history||[]).filter(h=>h.status==='finished').map(h=>day(h.finishedAt)), ...(then.finished? [day(then.finishedAt)] : [])]);
+  FINLOG.keep({...now, finished:now.finished && !known.has(day(now.finishedAt)), history:(now.history||[]).filter(h=>!known.has(day(h.finishedAt)))});
+}
 $('#restoreIn').addEventListener('change',async e=>{
   const f=e.target.files[0]; if(!f) return;
-  let b; try{ b=JSON.parse(await f.text()); if(!b||!/^(ReadFast|Tooz)$/.test(b.app)||!Array.isArray(b.meta)||!Array.isArray(b.texts)) throw 0; b.words=Array.isArray(b.words)?b.words:[]; b.stats=(b.stats&&typeof b.stats==='object')?b.stats:{}; }catch(err){ toast('That file isn’t a Tooz backup, or it’s incomplete.', null, 6000); return; }
+  let b; try{ b=JSON.parse(await f.text()); if(!b||!/^(ReadFast|Tooz)$/.test(b.app)||!Array.isArray(b.meta)||!Array.isArray(b.texts)) throw 0; b.words=Array.isArray(b.words)?b.words:[]; b.stats=(b.stats&&typeof b.stats==='object')?b.stats:{}; }catch(err){ toast('That file isn’t an eReader backup, or it’s incomplete.', null, 6000); return; }
   openSheet('Restore backup', `<p class="note">This backup from ${esc(new Date(b.savedAt).toLocaleString())} has ${b.meta.length} document${b.meta.length===1?'':'s'} and ${b.words.length} saved word${b.words.length===1?'':'s'}. They’ll be added to what’s here now. Documents already on this phone are replaced by their backed-up copy.</p>${b.settings&&typeof b.settings==='object'?`<label class="set" style="display:flex;gap:10px;align-items:center;margin:0 0 12px"><input type="checkbox" id="rsSettings" checked> <span>Also restore reading and app settings</span></label>`:''}<button class="btn primary block" type="button" data-act="go">Restore</button>`,{
     go:async()=>{
       const withSettings=!!($('#rsSettings')&&$('#rsSettings').checked);
@@ -6436,7 +6538,7 @@ $('#restoreIn').addEventListener('change',async e=>{
         let k=0; const tot=b.texts.length+b.meta.length;
         BK.cache.clear();
         for(const t of b.texts){ progress('Restoring … '+(++k)+' of '+tot, 100*k/tot); await Store.put('texts',fromPortable(t)); }
-        for(const m of b.meta){ progress('Restoring … '+(++k)+' of '+tot, 100*k/tot); await Store.put('meta',m);
+        for(const m of b.meta){ progress('Restoring … '+(++k)+' of '+tot, 100*k/tot); keepFinishes(LIB.find(x=>x.id===m.id), m); await Store.put('meta',m);
           for(const k of ['pos.','tear.']) try{ localStorage.removeItem('rf.'+k+m.id); }catch(_){} }   /* this phone's newer quick copy of the place would win at the next start */
         FTX.clear(); SNIPS.clear(); LIB=await Store.all('meta');
         const have=new Set(WORDS.map(w=>w.id)); for(const w of b.words) if(!have.has(w.id)) WORDS.push(w); WORDS.sort((a,c)=>c.at-a.at); saveWords();
@@ -6995,7 +7097,7 @@ function applyKept(m, a){
   m.bookmarks=(kp.bookmarks||[]).map(b=>({i:b.i, name:b.name, at:b.at, ...bmLook(b)}));
   if(kp.dashSplit) m.dashSplit=1;
   if(kp.rangeJoin) m.rangeJoin=1;   /* saved word numbers already use the split-dash words */
-  m.highlights=(kp.highlights||[]).map(h=>({s:h.s, e:h.e, c:h.c||1, at:h.at, ...(h.note?{note:h.note}:{})}));
+  m.highlights=(kp.highlights||[]).map(h=>({id:uid(), s:h.s, e:h.e, c:h.c||1, at:h.at, ...(h.note?{note:h.note}:{})}));
   const tg=tagsOf(m).slice(); for(const t of a.tags||[]) if(!tg.some(x=>x.toLowerCase()===t.toLowerCase())) tg.push(t); m.tags=tg;
   if(a.author && !m.author) m.author=a.author;
   m.history=[...(m.history||[]), ...(a.history||[]), {status:a.status, finishedAt:a.finishedAt, rating:a.rating, review:a.review}];
@@ -7223,7 +7325,7 @@ async function addGutenberg(r){
 
 /* ---------- Notes tab: highlights, notes and bookmarks from every book ---------- */
 let NOTESEG=LS.get('notesSeg','hl'), notesTok=0; const SNIPS=new Map();
-function joinWords(t,s,e){ const wf=(t.wf&&t.wf.length===t.words.length)?t.wf:null; let o=''; for(let k=s;k<=e&&k<t.words.length;k++){ if(k>s && !(wf&&(wf[k]&F_GLUE))) o+=' '; o+=t.words[k]; } return o; }
+function joinWords(t,s,e){ return plainText(t.words, t.wf&&t.wf.length===t.words.length? t.wf : null, s, e); }
 /* where a highlight or bookmark is in a Bible ("Jeremiah 3:12"), found without opening the book */
 const REFS=new Map(), vref=(d,s,e)=>REFS.get(d.id+'|'+s+'|'+e)||'';
 function bookRefs(d,t,need){
@@ -7257,11 +7359,11 @@ function noteLast(d,hl){
   if(hl){ const wn=L.filter(h=>h.note); if(wn.length) return wn[latestOf(wn)].note; const h=L[latestOf(L)]; return snip(d,h.s,h.e); }
   const b=L[latestOf(L)]; return (b.name||'Bookmark')+' · '+(vref(d,b.i,b.i+11)||pctOf(d,b.i)+'%');
 }
-/* escape text and wrap the search matches in <mark> (matching ignores case and curly quotes) */
+/* escape text and wrap the search matches in <mark>; q comes from norm(), so punctuation between its letters and words is skipped over */
 function markQ(t,q){
   if(!q) return esc(t);
-  const low=t.toLowerCase().replace(/[’‘]/g,"'").replace(/[“”]/g,'"'); let o='', p=0, k;
-  while((k=low.indexOf(q,p))>=0){ o+=esc(t.slice(p,k))+'<mark>'+esc(t.slice(k,k+q.length))+'</mark>'; p=k+q.length; }
+  const rx=new RegExp(q.split(' ').map(w=>[...w].join("['’‘ʼ`´]*")).join('[^\\p{L}\\p{N}\\p{M}]+'),'giu'); let o='', p=0, m;
+  while((m=rx.exec(t))){ o+=esc(t.slice(p,m.index))+'<mark>'+esc(m[0])+'</mark>'; p=m.index+m[0].length; }
   return o+esc(t.slice(p));
 }
 async function renderNotes(){
@@ -7276,11 +7378,11 @@ async function renderNotes(){
   if(document.activeElement!==qi) qi.value=NQ;
   if(!books.length){ el.innerHTML=`<div class="empty">${hl?'Highlights and notes from all your books appear here. In a book, press and hold a word, drag to select, then pick a color or tap Note.':'Bookmarks from all your books appear here. In a book, tap the bookmark button at the bottom left.'}</div>`; return; }
   const tok=++notesTok; await Promise.all(books.map(bookSnips)); if(tok!==notesTok) return;
-  const q=canSearch? normQ(NQ) : '';
+  const q=canSearch? norm(NQ) : '';
   let out='', shown=0;
   for(const d of books){
-    const L=d[key], titleHit=!!q && normQ(d.title).includes(q); let rowsOf=L;
-    if(q && !titleHit) rowsOf=L.filter(x=> hl? (normQ(snip(d,x.s,x.e)).includes(q) || normQ(x.note||'').includes(q)) : (normQ(x.name||'').includes(q) || normQ(snip(d,x.i,x.i+11)).includes(q)));
+    const L=d[key], titleHit=!!q && norm(d.title).includes(q); let rowsOf=L;
+    if(q && !titleHit) rowsOf=L.filter(x=> hl? (norm(snip(d,x.s,x.e)).includes(q) || norm(x.note||'').includes(q)) : (norm(x.name||'').includes(q) || norm(snip(d,x.i,x.i+11)).includes(q)));
     if(q && !rowsOf.length) continue; shown++;
     const mq=q&&!titleHit? q : '';
     const rows=hl? rowsOf.map(h=>{ const t=snip(d,h.s,h.e), tt=t.length>320?t.slice(0,320)+'…':t; return `<div class="hlrow"><span class="bar" style="background:var(--hl${h.c||1})"></span><div class="grow" data-nb="${d.id}" data-ni="${h.s}"><div class="t">${markQ(tt,mq)}</div>${h.note?`<div class="nt">${markQ(h.note,mq)}</div>`:''}<div class="where">${esc(vref(d,h.s,h.e)||(chapterName(d,h.s)?chapterName(d,h.s)+' · ':'')+pctOf(d,h.s)+'%')}</div></div></div>`; }).join('')
@@ -7405,7 +7507,7 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=38;
+const SAMPLE_V=39;
 const SAMPLE_HTML=`
 <h2>Welcome to eReader</h2>
 <p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
@@ -7443,11 +7545,11 @@ const SAMPLE_HTML=`
 <p>A row of stars like the one above marks a break in the story. Books you import keep their breaks, headings, <em>italics</em>, quotations and lists.</p>
 <h2>Getting around</h2>
 <p>The list icon at the top opens three on/off pills: <strong>Contents</strong>, <strong>Bookmarks</strong> and <strong>Notes</strong> (this book’s highlights and notes). Turn on any of them; bookmarks sit in their places between the chapters. The search under them looks through the whole book, and the filter icon that appears once you type narrows the list to the chapters that contain it. A Bible opens on its parts (front matter, Old Testament, New Testament, back matter): tap one to see its books, tap a book to see its chapter numbers, tap a chapter to see its verse numbers, and tap a verse to go straight there. In a Bible you can also type a reference like “jn 3:16” in the contents search. The bookmark button at the bottom makes a new bookmark: pick its colour and the character inside it, then tap <strong>Place the bookmark</strong>. It appears at the top of the page; press and hold it to drag it where you want it. While you drag, it floats above your thumb and a thin line in the text shows where it will land. Tap a bookmark in the text to change its look again. The bar above lets you drag to anywhere in the book.</p>
-<p>After any jump, a <strong>Back to where you were</strong> button appears, so a quick look ahead never costs you your place. Wherever you land, nothing moves until you press play.</p>
+<p>After any jump, a <strong>‹ Back to …</strong> button appears, so a quick look ahead never costs you your place. Wherever you land, nothing moves until you press play.</p>
 <h2>Read aloud</h2>
 <p>Tap the speaker at the bottom to open the audio controls. Nothing plays yet: tap a word to choose where to start, then press <strong>play</strong>. Each word is marked as it is spoken and the page turns by itself. Tap another word while it plays to jump there. The arrows go back or forward a sentence, and the slider sets the speed. The controls stay on screen until you tap the speaker again to close them.</p>
 <p>Read aloud skips footnote numbers and the notes themselves, pauses a little longer before a new heading, and reads Bible references in full: Rom. 8:28 is read as “Romans chapter 8 verse 28”, and 1 Cor. 10:31 as “First Corinthians chapter 10 verse 31”. Abbreviations like e.g. and Dr. are read as words. While it reads in Scroll, the page moves so the spoken word stays near the middle of the screen.</p>
-<p>Tap the <strong>voice</strong> button on the audio controls to choose a voice. There are two kinds. <strong>Natural</strong> voices sound like a person reading and run on your phone; each one downloads once (about 60 MB) and then works offline. <strong>Lessac</strong> is a good place to start; tap <strong>Hear this voice</strong> to try others. <strong>iPhone</strong> voices start instantly but sound more robotic. To free up space, Settings → Storage has <strong>Remove all downloaded voices</strong>.</p>
+<p>Tap the <strong>voice</strong> button on the audio controls to choose a voice. There are two kinds. <strong>Natural</strong> voices sound like a person reading and run on your phone; each one downloads once (about 60 MB) and then works offline. <strong>Lessac</strong> is a good place to start; tap <strong>Hear this voice</strong> to try others. <strong>iPhone</strong> voices start instantly but sound more robotic. To free up space, open Settings → Backup and storage → <strong>See what’s stored</strong> and swipe a voice left to delete it.</p>
 <p>With a <strong>Natural</strong> voice you can lock the phone or switch apps and it reads on, with pause and skip on the lock screen. iPhone voices stop when the phone locks. To have a whole book ready ahead of time, open the voice settings and tap <strong>Download this book’s audio</strong> under <strong>Listen offline</strong>; eReader makes it while the app is open. <strong>Save as audio files</strong> exports one MP3 per chapter, so you can play the book in the Files app or another audio app even with eReader closed.</p>
 <h2>Helpful extras</h2>
 <ul><li><strong>Word-start emphasis</strong> bolds the first part of each word, which helps some readers move faster.</li><li><strong>Adaptive pacing</strong> slows Speed and Auto-scroll a little on long sentences and long words, and speeds up on easy stretches.</li><li><strong>Daily reading goal</strong> lives on the Stats tab. Pick a number of minutes and watch your streak grow. Once you’ve set one, a small circle at the bottom right of the page fills as you read, and only closes when you reach your goal; tap it for your minutes today.</li><li><strong>Your year in books</strong>, also on Stats, lists the books you finished each year, your longest streak, and a goal for how many books to finish this year.</li></ul>
