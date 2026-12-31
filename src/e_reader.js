@@ -57,7 +57,7 @@ function buildSections(){
   const n=R.n, B=R.blocks; const starts=new Set([0]);
   const snap=(i)=>B.length? B[blockAt(i)].s : i;
   for(const s of (R.text.secs||[])) if(s>0&&s<n) starts.add(snap(s));
-  for(const c of (R.meta.chapters||[])) if((c.d||0)===0 && c.i>0 && c.i<n) starts.add(snap(c.i));
+  for(const c of (R.meta.chapters||[])) if((c.d||0)===0 && !c.pg && c.i>0 && c.i<n) starts.add(snap(c.i));   /* a PDF's pages (pg) run on */
   /* with its printed chapter list left out, a book's title stands right above its first chapter */
   if(R.menus && popNav()) for(const m of R.menus.values()) if(B[m.be]) starts.delete(B[m.be].s);
   const arr=[...starts].sort((a,b)=>a-b); const out=[];
@@ -212,11 +212,11 @@ function pgApplyGeom(){
 }
 /* whole-book page numbers: each section's page count is measured in the background for the current
    text settings; sections not measured yet are estimated from the ones that are */
-const PC={sig:'', counts:[], token:0, fontGen:0};
+const PC={sig:'', counts:[], starts:[], token:0, fontGen:0};   /* starts: the first word of each page of a section */
 function pcSync(){
   const g=P.g; const sig=[R.meta.id,R.SEC.length,g.W,g.H,g.two,S.size,S.lineH,S.margin,S.para,S.justify,S.hyphen,S.boldText,S.wordStart,S.font,R.bookFamily,S.focus,PC.fontGen].join('|');
   if(sig===PC.sig && PC.counts.length===R.SEC.length) return;
-  PC.sig=sig; PC.counts=new Array(R.SEC.length).fill(0); pcRun();
+  PC.sig=sig; PC.counts=new Array(R.SEC.length).fill(0); PC.starts=[]; pcRun();
 }
 async function pcRun(){
   const tok=++PC.token; const m=$('#pgMeasure'); const g=P.g; const here=secAt(R.pos);
@@ -225,15 +225,23 @@ async function pcRun(){
   let t=performance.now(), n=0;
   for(const k of order){
     if(tok!==PC.token || R.mode!=='pages') return;
-    if(PC.counts[k]) continue;
+    if(PC.starts[k]) continue;
     m.innerHTML=sectionHTML(k);
     const imgs=[...m.getElementsByTagName('img')];
     if(imgs.length){ await Promise.race([Promise.all(imgs.map(im=>im.decode?im.decode().catch(()=>{}):0)), sleep(800)]); if(tok!==PC.token || R.mode!=='pages') return; }
     const cols=Math.max(1,Math.round((m.scrollWidth+g.gap)/(g.cw+g.gap)));
     if(!PC.counts[k]) PC.counts[k]=Math.max(1,Math.ceil(cols/g.colsPer));
+    PC.starts[k]=pageStarts(m, R.SEC[k][0], PC.counts[k], g.stride);
     if(performance.now()-t>10){ m.innerHTML=''; await sleep(40); t=performance.now(); if(++n%6===0 && tok===PC.token) updateChrome(); }
   }
   m.innerHTML=''; if(tok===PC.token) updateChrome();
+}
+/* the first word of every page of the section laid out in m */
+function pageStarts(m, a, pages, stride){
+  const ws=m.querySelectorAll('w'), x0=m.getBoundingClientRect().left, out=[a]; let lo=0;
+  const page=q=>{ let r=null; while(q<ws.length && !(r=ws[q].getClientRects()[0])) q++; return r? Math.floor((r.left-x0+2)/stride) : Infinity; };   /* a word that isn't shown is where the next one is */
+  for(let p=1;p<pages;p++){ let hi=ws.length; while(lo<hi){ const q=(lo+hi)>>1; if(page(q)>=p) hi=q; else lo=q+1; } out.push(a+lo); }
+  return out;
 }
 function bookPages(){
   const c=PC.counts; let kw=0, kp=0;
@@ -1294,7 +1302,7 @@ function quoteImage(s,e, style){
     <div class="seg" style="margin-bottom:12px">${[['light','Light'],['sepia','Sepia'],['dark','Dark']].map(([k,l])=>`<button type="button" data-act="sty" data-s="${k}" aria-pressed="${k===style}">${l}</button>`).join('')}</div>
     <div class="row"><button class="btn primary" type="button" data-act="share">Share or save</button></div>`, {
     sty:(b)=>{ LS.set('qstyle',b.dataset.s); quoteImage(s,e,b.dataset.s); },
-    share:()=>{ c.toBlob(async blob=>{ const name=(R.meta.title||'Quote').replace(/[^\w\s-]/g,'').slice(0,40).trim()+' quote.png'; const file=new File([blob], name, {type:'image/png'});
+    share:()=>{ c.toBlob(async blob=>{ const name=fileName(R.meta.title,'Quote',40)+' quote.png'; const file=new File([blob], name, {type:'image/png'});
       try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; } }catch(err){ if(err&&err.name==='AbortError') return; }
       const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); toast('Image saved'); }, 'image/png'); }
   });
@@ -1670,7 +1678,9 @@ function placeLabel(i){
     const c=PC.counts||[]; let kw=0, kp=0; for(let k=0;k<R.SEC.length;k++) if(c[k]){ kw+=R.SEC[k][1]-R.SEC[k][0]; kp+=c[k]; }
     const wpp=kp? kw/kp : 280; let before=0;
     for(let k=0;k<R.SEC.length;k++){ const [a,b]=R.SEC[k]; const n=c[k]||Math.max(1,Math.round((b-a)/wpp));
-      if(i<b || k===R.SEC.length-1) return 'Page '+(before+Math.min(n-1,Math.floor(n*(i-a)/Math.max(1,b-a)))+1).toLocaleString();
+      if(i<b || k===R.SEC.length-1){ const L=PC.starts[k]; let p=Math.floor(n*(i-a)/Math.max(1,b-a));   /* a guess, until the section has been measured */
+        if(k===P.k && wordEl(i)) p=pgPageOfEl(wordEl(i)); else if(L){ p=0; for(let lo=1, hi=L.length-1; lo<=hi;){ const m=(lo+hi)>>1; if(L[m]<=i){ p=m; lo=m+1; } else hi=m-1; } }
+        return 'Page '+(before+Math.min(n-1,p)+1).toLocaleString(); }
       before+=n; }
   }
   return 'Location '+(i+1).toLocaleString();

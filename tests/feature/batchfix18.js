@@ -25,7 +25,7 @@ let fails=0; const ok=(n,c,x)=>{ console.log((c?'PASS ':'FAIL ')+n+(x!==undefine
     const id='t-anc'; LS.set('pos.'+id,{pos:12,t:0,fin:false});
     const meta={id, pos:12, highlights:[{s:3,e:5,c:1}], bookmarks:[{i:13,name:'x'}], reAnc:{n:old.length, a:{}}};
     for(const i of [3,5,12,13]) meta.reAnc.a[i]=old.slice(i,i+6).join(' ');
-    moveToAnchors(meta,nw);
+    moveToAnchors(meta,{words:nw});
     return {hs:nw[meta.highlights[0].s], he:nw[meta.highlights[0].e], b:nw[meta.bookmarks[0].i], p:nw[meta.pos], lp:nw[LS.get('pos.'+id).pos], gone:!('reAnc' in meta)}; });
   ok('re-download: notes and place stay on the same words', mv.hs==='God'&&mv.he==='the'&&mv.b==='earth'&&mv.p==='the'&&mv.lp==='the'&&mv.gone, mv);
   await pg.evaluate(()=>{ localStorage.setItem('rf.settings',JSON.stringify({v:2,theme:'paper',nightTheme:'gray'})); }); await pg.reload(); await sleep(900);

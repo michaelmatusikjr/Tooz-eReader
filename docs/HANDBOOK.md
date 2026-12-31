@@ -62,10 +62,14 @@ whole.**
 | Text file encodings | `c_js1.js` | `decodeText` |
 | Markdown import, pasted text | `c_js1.js` | `fromMarkdown` (footnotes become notes at the end), `mdBlocks`, `mdInline`; `fromPasted` picks Markdown or plain |
 | Chapters in plain text | `c_js1.js` | `fromPlainText`, `findChapters`, `chapterLine` |
-| Text of a web article | `c_js1.js` | `articleParas` (called by `extractArticle`, which `assemble.py` patches from `old.html`) |
+| Text of a web article | `c_js1.js` | `extractArticle` (what to leave out, which box is the article), `wrapLoose`, `articleParas`; `linkedText` for a link to a .txt or .md file |
+| PDF import | `c_js1.js` | `parsePdf`, `pdfLines`, `pdfFurniture` (running titles, page numbers), `pdfOutline`; page chapters carry `pg:1` |
+| Where a sentence ends | `i_speech.js`, `assemble.py` | `abbrAt` (abbreviations), `isSentEnd`, `noBreakAfter` |
+| Finding saved places in another copy of a book | `g_extra.js` | `anchorsOf`, `keptAnchors`, `placeFinder`, `moveToAnchors` (`meta.reAnc`) |
+| A new day while eReader is open | `f_js3.js` | `newDay` |
 | How every search compares text; text taken from a book | `e_reader.js` | `norm`, `searchKey`, `searchText`, `wordAt`, `hitHTML`; `plainText`, `textOf`, `joinWords` (`f_js3.js`) |
 | Reading time | `e_reader.js`, `h_voice.js`, `f_js3.js` | `noteProgress`, `creditLastPage`, `creditHold`, `CLK.paid`, `ttsPart` (part of a sentence heard), `recordStats` |
-| Adding: same book twice, adding back an archived one | `f_js3.js` | the `addDoc` wrapper, `askSheet`, `titleKey`, `ARCH_RESTORE`; sheets closed without a button call `sheetActs.__gone` (`dismissSheet`) |
+| Adding: same book twice, adding back an archived one | `f_js3.js` | the `addDoc` wrapper, `findCopy`, `copySheet`, `replaceBook`, `askSheet`, `titleKey`, `ARCH_RESTORE`; sheets closed without a button call `sheetActs.__gone` (`dismissSheet`) |
 | Tutorial book, starter shelf, boot | `f_js3.js` | `SAMPLE_HTML`, `SAMPLE_V`, `SHELF` |
 | The drop (accent guide), flowing `.seg` selections (a redrawn control with the same `id`/`data-set` slides from where the old one was; give new `.seg`s an id) | `k_blob.js` | `Drop`, `Drop.progress`, `#drop` |
 | Themes (his list, max 5; chrome colours derived) | `c_js1.js`, `e_reader.js` | `SHIPPED`, `S.themes`, `normThemes`, `themeById`, `resolveTheme`, `chromeTokens`, `effectiveTheme`; Settings cards/editor/night switch: `themesHTML`, `bindThemes`, `openThemeEditor`, `TH_DOTS`; CSS `.tcard`, `.tprev` |

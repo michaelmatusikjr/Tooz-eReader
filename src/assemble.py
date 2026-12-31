@@ -105,11 +105,6 @@ def fill(s):
             assert t.count(o)==1, 'sp2'; t=t.replace(o,"JSON.stringify({pos, t:now,")
             o="See Settings → Storage check."
             assert t.count(o)==1; t=t.replace(o,"Save a backup from Settings soon.")
-        if (a,b)==(554,587):
-            o="try{ const md=await pdf.getMetadata(); const t=md?.info?.Title; if(t&&t.trim().length>2) title=t.trim(); }catch(e){}"
-            assert t.count(o)==1; t=t.replace(o,"let author=''; try{ const md=await pdf.getMetadata(); const t=md?.info?.Title; if(t&&t.trim().length>2) title=t.trim(); const au=md?.info?.Author; if(au&&au.trim()) author=au.trim().slice(0,80); }catch(e){}")
-            o="return {title, kind:'pdf', words, ends, chapters};"
-            assert t.count(o)==1; t=t.replace(o,"return {title, author, kind:'pdf', words, ends, chapters};")
         if (a,b)==(1151,1203):
             o="goto:async()=>{ closeSheet(); await openDoc(x.docId); goTo(x.pos); }"
             assert t.count(o)==1, 'wgoto'; t=t.replace(o,"goto:async()=>{ closeSheet(); if(await openDoc(x.docId)!==false){ R.returnTo='words'; goTo(x.pos,true,true); } }")   # a quick look: your place stays
@@ -137,18 +132,16 @@ d=rep(d,"const meta=await addDoc({title, kind:'paste', ...m}); closeSheet();","c
 d=rep(d,"    clip: async()=>{\n","    __gone: keep,\n    clip: async()=>{\n")
 d=rep(d,"  const text={id, words:d.words, ends:d.ends, images:d.images||null};","  const text={id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, links:d.links||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null};")
 d=rep(d,"chapters:d.chapters||[], bookmarks:[], finished:false,","chapters:d.chapters||[], bookmarks:[], highlights:[], finished:false,")
-d=rep(d,"    paras.push({text:t});\n  });","    paras.push({text:t, type: el.tagName==='LI'?'li': el.tagName==='PRE'?'pre':'p', quote: el.tagName==='BLOCKQUOTE'});\n  });")
-d=rep(d,"if(textLen<300){ const ctx={words:[],ends:[],anchors:null,firstHeading:null}; walkHTML(root,ctx,''); if(ctx.words.length>out.words.length) out={words:ctx.words, ends:ctx.ends, chapters:[]}; }",
-        "{ /* some sites keep text outside paragraph tags (a reply under a quoted letter, say); when the full walk finds clearly more, use it */ const ctx=newCtx(false); walkHTML(root,ctx,''); if(textLen<300 ? ctx.words.length>out.words.length : ctx.words.length>out.words.length*1.3+20){ const ch=ctx.blocks.filter(b=>/^h[1-3]$/.test(b.t)&&b.e-b.s<=20).map(b=>({t:ctx.words.slice(b.s,b.e).join(' ').slice(0,100), i:b.s, d:+b.t[1]-1})); out={words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, chapters:ch}; } }")
 def cut(d,start,end):
     assert d.count(start)==1 and d.count(end)==1,(start,end)
     i=d.index(start); j=d.index(end); return d[:i]+d[j:]
 d=cut(d,"function renderLibrary(){","$('#docList').addEventListener('click',e=>{")
 d=cut(d,"function docOptions(id){","/* ---------- paste ---------- */")
+d=cut(d,"/* picks the container holding the most paragraph text","$('#fileIn').addEventListener('change'")   # extractArticle is in c_js1.js
+d=rep(d,"      const a=extractArticle(got.html, url);","      d=linkedText(got.html, url); const a=d||extractArticle(got.html, url);")
+d=rep(d,"      if(a.words.length<20) throw","      if(!d && a.words.length<20) throw")
+d=rep(d,"d={...a, title:a.title||got.host, kind:'link'};","d=d||{...a, title:a.title||got.host, kind:'link'};")
 d=cut(d,"$('#addPaste').innerHTML=ICON.paste+'Paste text';","function openLink(){")
-d=rep(d,"{ /* some sites keep text outside paragraph tags","const subjects=[...new Set([...doc.querySelectorAll('meta[property=\"article:tag\"],meta[property=\"article:section\"]')].map(m=>(m.getAttribute('content')||'').trim()).concat(metaC('meta[name=\"keywords\"]').split(',').map(x=>x.trim())).filter(x=>x&&x.length<=40))].slice(0,12);\n  { /* some sites keep text outside paragraph tags")
-d=rep(d,"  const subjects=[...new Set(","const byline=[metaC('meta[name=\"author\"]'),metaC('meta[property=\"article:author\"]'),metaC('meta[name=\"byl\"]').replace(/^by\\s+/i,'')].find(x=>x&&!/^https?:/i.test(x))||'';\n  const subjects=[...new Set(")
-d=rep(d,"  return {title:title||h1.slice(0,120), ...out};","  return {title:title||h1.slice(0,120), author:byline.slice(0,80), subjects, ...out};")
 d=rep(d,"chapters:d.chapters||[], bookmarks:[], highlights:[], finished:false,","chapters:d.chapters||[], bookmarks:[], highlights:[], author:(d.author||'').trim(), tags:[], subjects:(d.subjects||[]).slice(0,20), finished:false,")
 d=d.replace('ReadFast asks','eReader asks').replace('ReadFast couldn','eReader couldn')
 parts.append('\n/* ---------- library ---------- */\n'+d.split('/* ---------- library ---------- */',1)[-1] if '/* ---------- library' in d else d)
@@ -164,13 +157,12 @@ out=fill('\n'.join(parts))
 out=rep(out,"function fmtMins(m){ if(m<1) return '<1 min'; if(m<60) return Math.round(m)+' min'; const h=Math.floor(m/60); return h+' h '+Math.round(m%60)+' min'; }",
   "function fmtMins(m){ if(m<1) return '<1 min'; m=Math.round(m); return m<60? m+' min' : Math.floor(m/60)+' h '+m%60+' min'; }   /* rounded once, or 59.6 minutes past the hour reads \"60 min\" */")
 out=rep(out,"Math.max(14,Math.floor(S.fontSize*half/need))","Math.max(14,Math.floor(S.speedSize*half/need))")
-out=rep(out,"if(p.quote) b.q=1;","if(p.quote) b.q=1; if(p.d) b.d=p.d; if(p.o) b.o=1;")
-a=out.index("  const paras=[];\n  root.querySelectorAll('h1,h2,h3,h4,p,li,blockquote,pre')"); b=out.index("  const h1=(root.querySelector('h1')",a)
-out=out[:a]+"  const paras=articleParas(root);\n"+out[b:]
-out=rep(out,"const ch=ctx.blocks.filter(b=>/^h[1-3]$/.test(b.t)&&b.e-b.s<=20).map(b=>({t:ctx.words.slice(b.s,b.e).join(' ').slice(0,100), i:b.s, d:+b.t[1]-1})); out=","const ch=headChapters(ctx); out=")
+out=rep(out,"if(p.quote) b.q=1;","if(p.quote) b.q=1; if(p.d) b.d=p.d; if(p.o) b.o=1; if(p.v) b.v=1; if(p.g) b.g=1;")
 out=rep(out,"const m=fromPlainText(t); let title","const m=fromPasted(t), head=!m.auto&&m.chapters[0]; let title")
 out=rep(out,"title=m.chapters[0]?.t || m.words","title=head? head.t : m.words")
 out=rep(out,"if(m.words.length>6&&!m.chapters[0]) title","if(m.words.length>6&&!head) title")
+out=rep(out,"const isSentEnd=(k)=>R.ends.has(k)||SENT.test(R.words[k]||'');","const isSentEnd=(k)=>R.ends.has(k)||(SENT.test(R.words[k]||'')&&!abbrAt(k));")   # "Mr." doesn't end a sentence
+out=rep(out,"else if(SENT.test(R.words[last])) t+=","else if(isSentEnd(last)) t+=")
 left=re.findall(r'@@OLD',out); assert not left, left
 open(os.path.join(D,'..','index.html'),'w',encoding='utf-8').write(out)
 print('lines',out.count('\n'))

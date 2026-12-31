@@ -220,11 +220,10 @@ async function abChapterFiles(){
   const mf=await abManifest(); if(!mf) return [];
   const chs=abTopChapters(), groups=new Map();
   for(const p of [...mf.parts].sort((a,b)=>a.i-b.i)){ const q=abChapterIndex(p.i); if(!groups.has(q)) groups.set(q,[]); groups.get(q).push(p); }
-  const clean=s=>String(s||'').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
   const out=[];
   for(const [q, parts] of groups){
     const title=chs[q]? chs[q].t : (q? 'Part '+(q+1) : 'Start');
-    const name=`${String(q+1).padStart(2,'0')} ${clean(title)||'Chapter'} - ${clean(R.meta.title)}.mp3`;
+    const name=`${String(q+1).padStart(2,'0')} ${fileName(title,'Chapter',80)} - ${fileName(R.meta.title,'Book',80)}.mp3`;
     out.push({q, title, name, parts, size:parts.reduce((a,p)=>a+(p.size||0),0), dur:parts.reduce((a,p)=>a+p.dur,0)});
   }
   return out;

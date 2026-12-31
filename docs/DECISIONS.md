@@ -5,6 +5,15 @@ feel-check feedback goes here too. Older history (before Nov 22) is summarized i
 
 ## 2026-12-31
 
+- **Mick: "Fix all" (fifth flaw review; all 10, plus a PDF's own chapters and Replace; 2026.12.31.4).** Test: `flaws5.js` (numbered
+  like the review). Claude's calls:
+  - A saved place is found again by its words (`placeFinder`), wherever the text moved. A highlight whose words are gone from the new
+    copy stays near its old spot and keeps its words in its note, so nothing is dropped silently.
+  - The Replace question comes up when the title or the link is the same and much of the text is too. The very same copy isn't offered;
+    starter-shelf books aren't either. Replacing deletes the book's saved audio, and the sheet says so. The title and tags stay his.
+  - A PDF without its own chapter list keeps "Page N" in Contents, but a PDF page no longer starts a new page in eReader.
+  - "Mr.", "Dr." and other titles never end a sentence; "U.S.", "Ph.D.", "etc." and the like do when a new sentence seems to follow.
+  - A web page's box, form or class name ("cookie", "promo", "related"…) only gets it left out when it isn't the article itself.
 - **Mick: "Fix all and implement both improvements" (fourth flaw review; all 8, plus Markdown marks in pasted text and chapters in
   plain text; 2026.12.31.3).** Test: `flaws4.js` (numbered like the review). Claude's calls:
   - A web page's list or table is left out only when most of it is links (a menu). Pages already saved aren't changed.

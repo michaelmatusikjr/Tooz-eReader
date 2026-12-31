@@ -9,6 +9,10 @@ function todayMs(){ const st=LS.get('stats',{}); return (st[dayKey()]||{}).ms||0
 function dayGoalMins(k,st){ if(k===dayKey()) return S.goalMins||0; const g=st&&st[k]&&st[k].goal; return g>=0&&g!=null? g : Math.max(0,S.goalLegacy||0); }   /* never below 0: every day would count as met, without end */
 function setGoalMins(v){ v=Math.max(0,Math.min(1440,Math.round(+v)||0)); S.goalMins=v; const st=LS.get('stats',{}), k=dayKey(); if(st[k]){ st[k].goal=v; LS.set('stats',st); } saveSettings(); }
 function updateToday(){ try{ goalRing(); }catch(e){} }
+/* a new day started while eReader was open or in the background: today's numbers start again */
+let shownDay=dayKey();
+function newDay(){ if(document.hidden || dayKey()===shownDay) return; shownDay=dayKey(); updateToday(); if(!$('#v-stats').hidden) renderStats(true); }
+document.addEventListener('visibilitychange',newDay); setInterval(newDay,30000);
 function recordStats(ms, words, any){   /* words 0: time on a page that isn't turned yet; any: count the words even if the time is short */
   if(!(any? words>0 : ms>=500)) return; const st=LS.get('stats',{}); const k=dayKey(); const d=st[k]||{ms:0,words:0};
   const before=d.ms; d.ms+=ms; d.words+=words; d.goal=S.goalMins||0; st[k]=d; LS.set('stats',st);
@@ -820,7 +824,7 @@ function archiveSheet(id, finished, st){
   const opt=[['progress','Reading progress',finished?'':pctRead(d)+'%'],['bookmarks','Bookmarks',bm],['highlights','Highlights',hl.length],['notes','Notes',notes]].filter(([k,,n])=>k==='progress'||n);
   const grab=()=>{ const r=$('#arcReview'); if(r) st.review=r.value; if(finished) ARC_DRAFT.set(id,st); };
   openSheet(finished?'Archive a finished book':'Archive as Did Not Finish', `
-    <p class="note" style="margin-top:0">“${esc(d.title)}” leaves your library and the book itself is deleted. ${finished?'It’s recorded as finished today.':'It’s recorded as <b>Did Not Finish</b>.'} You can add it back from Settings.</p>
+    <p class="note" style="margin-top:0">“${esc(d.title)}” leaves your library and the book itself is deleted. ${finished?'It’s recorded as finished '+(d.finishedAt && dayKey(new Date(d.finishedAt))!==dayKey()? 'on '+fmtDay(d.finishedAt) : 'today')+'.':'It’s recorded as <b>Did Not Finish</b>.'} You can add it back from Settings.</p>
     <div class="small" style="color:var(--muted)">Keep with the archive</div>
     <div class="tagchips">${opt.map(([k,l,n])=>`<button class="chip" type="button" data-act="kp" data-k="${k}" aria-pressed="${!!st.keep[k]}">${st.keep[k]?'✓ ':''}${l}${n!==''?` <span style="opacity:.7">(${n})</span>`:''}</button>`).join('')}</div>
     ${finished?`<div class="small" style="color:var(--muted);margin-top:16px">Your rating <span style="opacity:.7">(optional)</span></div>
@@ -839,13 +843,14 @@ async function archiveBook(d, finished, st){
   await bookSnips(d).catch(()=>{});
   const t=d.pending?null:((R.meta&&R.meta.id===d.id&&R.text)||await Store.get('texts',d.id).catch(()=>null)||fetchText(d));
   const full=(s,e)=> t&&t.words? joinWords(t,s,e) : snip(d,s,e);
+  const around=(s,e)=>{ if(!t||!t.words) return {}; const {q,b,a}=anchorAt(t,s,e); return {q,b,a}; };   /* the words around a place, to find it in another copy */
   const refOf=(s,e)=>vref(d,s,e)? {ref:vref(d,s,e)} : {}, k=st.keep;
   const rec={id:d.id, title:d.title, author:d.author||'', tags:[...tagsOf(d)], kind:d.kind, source:d.source||null, count:d.count||0,
     status:finished?'finished':'dnf', finishedAt:finished?(d.finishedAt||Date.now()):null, archivedAt:Date.now(),
     rating:finished?(st.rating||0):0, review:finished?(st.review||'').trim():'', ...((d.history||[]).length?{history:d.history}:{}),
-    kept:{ dashSplit: !!d.dashSplit, rangeJoin: !!d.rangeJoin, progress: k.progress? {pos:finished?Math.max(0,(d.count||1)-1):(d.pos||0), pct:pctRead(d)} : null,
-      bookmarks: k.bookmarks? (d.bookmarks||[]).map(b=>({i:b.i, name:b.name||'', at:b.at, ...bmLook(b), q:snip(d,b.i,b.i+11), ...refOf(b.i,b.i+11)})) : [],
-      highlights: (d.highlights||[]).filter(h=>k.highlights || (k.notes && h.note)).map(h=>({s:h.s, e:h.e, c:h.c, at:h.at, note:k.notes?(h.note||''):'', q:full(h.s,h.e), ...refOf(h.s,h.e), noteOnly:!k.highlights})) } };
+    kept:{ dashSplit: !!d.dashSplit, rangeJoin: !!d.rangeJoin, progress: k.progress? {pos:finished?Math.max(0,(d.count||1)-1):(d.pos||0), pct:pctRead(d), ...(finished?{}:around(d.pos||0))} : null,
+      bookmarks: k.bookmarks? (d.bookmarks||[]).map(b=>({i:b.i, name:b.name||'', at:b.at, ...bmLook(b), q:snip(d,b.i,b.i+11), b:around(b.i).b, ...refOf(b.i,b.i+11)})) : [],
+      highlights: (d.highlights||[]).filter(h=>k.highlights || (k.notes && h.note)).map(h=>({s:h.s, e:h.e, c:h.c, at:h.at, note:k.notes?(h.note||''):'', q:full(h.s,h.e), b:around(h.s,h.e).b, a:around(h.s,h.e).a, ...refOf(h.s,h.e), noteOnly:!k.highlights})) } };
   ARCH.list().unshift(rec); ARCH.save();
   await removeBook(d.id, true); await leaveCard(d.id); renderLibrary(); if(!$('#v-settings').hidden) renderSettings();
   toast('Archived “'+d.title+'”', null, 3500);
@@ -879,17 +884,19 @@ function openArchived(k, confirmDel){
     del:()=>{ FINLOG.keep(a); ARCH.list().splice(k,1); ARCH.save(); closeSheet(); renderSettings(); toast('Deleted for good'); }
   });
 }
-function applyKept(m, a){
-  const kp=a.kept||{};
+/* t: the text just added; without it (a book that downloads again) the places are found when it arrives. Returns how many highlights' words are gone */
+async function applyKept(m, a, t){
+  const kp=a.kept||{}; if(t) prepText(t,m);
   if(kp.progress){ m.pos=a.status==='finished'?0:kp.progress.pos; m.lastRead=a.status==='finished'?0:Date.now(); LS.set('pos.'+m.id,{pos:m.pos,t:m.lastRead,fin:false}); }
   m.bookmarks=(kp.bookmarks||[]).map(b=>({i:b.i, name:b.name, at:b.at, ...bmLook(b)}));
-  if(kp.dashSplit) m.dashSplit=1;
-  if(kp.rangeJoin) m.rangeJoin=1;   /* saved word numbers already use the split-dash words */
+  if(!t && kp.dashSplit) m.dashSplit=1;
+  if(!t && kp.rangeJoin) m.rangeJoin=1;   /* saved word numbers already use the split-dash words */
   m.highlights=(kp.highlights||[]).map(h=>({id:uid(), s:h.s, e:h.e, c:h.c||1, at:h.at, ...(h.note?{note:h.note}:{})}));
   const tg=tagsOf(m).slice(); for(const t of a.tags||[]) if(!tg.some(x=>x.toLowerCase()===t.toLowerCase())) tg.push(t); m.tags=tg;
   if(a.author && !m.author) m.author=a.author;
   m.history=[...(m.history||[]), ...(a.history||[]), {status:a.status, finishedAt:a.finishedAt, rating:a.rating, review:a.review}];
-  touch(m);
+  m.reAnc=keptAnchors(kp, a.count||(t?t.words.length:0)); const lost=t? moveToAnchors(m,t) : 0;
+  touch(m); return lost;
 }
 async function restoreArchived(k){
   const a=ARCH.list()[k]; if(!a) return;
@@ -898,7 +905,7 @@ async function restoreArchived(k){
   if(sh || (a.source||'').startsWith('gutenberg:')){
     if(LIB.some(m=>m.id===a.id)){ toast('That book is already in your library'); return; }
     const m=sh? shelfMeta(sh,0) : {...shelfMeta({id:a.id, title:a.title, author:a.author, tags:[], src:a.source},0), shelfTagged:0};
-    m.added=Date.now(); m.title=a.title; LIB.push(m); applyKept(m,a); take();
+    m.added=Date.now(); m.title=a.title; LIB.push(m); await applyKept(m,a); take();
     closeSheet(); renderLibrary(); renderSettings(); toast('“'+a.title+'” is back in your library'); return;
   }
   const arm=()=>{ closeSheet(); ARCH_RESTORE=a.id; };   /* only once a way to add it is picked; closing a sheet, cancelling the file or Add to library forgets it */
@@ -918,16 +925,49 @@ const titleKey=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
 /* one question, two answers; closing the sheet is the second answer */
 const askSheet=(title,body,yes,no)=>new Promise(r=>openSheet(title, `<p class="note" style="margin-top:0">${body}</p><button class="btn primary block" type="button" data-act="yes">${yes}</button><button class="btn block" type="button" data-act="no">${no}</button>`,
   {yes:()=>{ closeSheet(); r(true); }, no:()=>{ closeSheet(); r(false); }, __gone:()=>r(null)}));
+const lostNote=n=>!n?'':n===1? '. One highlight’s words aren’t in this copy; its note keeps them' : '. '+n+' highlights’ words aren’t in this copy; their notes keep them';
+/* the book in the library that d is a copy of: the same title and about as long, or the same title or link and much of the same text */
+async function findCopy(d){
+  const k=titleKey(d.title), L=LIB.filter(m=>m.kind!=='sample' && !m.pending && ((k && titleKey(m.title)===k) || (d.source && m.source===d.source)));
+  const same=L.find(m=>titleKey(m.title)===k && Math.abs((m.count||0)-d.words.length)<=0.02*d.words.length+5); if(same || !L.length) return same;
+  const all=d.words.map(bareWord).join('');
+  for(const m of L){ const t=await Store.get('texts',m.id).catch(()=>null); if(!t||!t.words) continue; let hit=0; for(let q=0;q<12;q++){ const i=Math.floor(q*Math.max(0,t.words.length-8)/12), x=t.words.slice(i,i+8).map(bareWord).join(''); if(x && all.includes(x)) hit++; } if(hit>=4) return m; }
+}
+/* 'open', 'swap' or 'add'; null when the sheet is closed */
+async function copySheet(m, d, swap){
+  const t=swap && await Store.get('texts',m.id).catch(()=>null), same=!!t && t.words.length===d.words.length && t.words.join(' ')===d.words.join(' ') && JSON.stringify(t.blocks||null)===JSON.stringify(d.blocks||null) && m.chapters.length===(d.chapters||[]).length;
+  let audio=false; if(swap && !same) try{ await (await (await navigator.storage.getDirectory()).getDirectoryHandle('audiobooks')).getDirectoryHandle(m.id); audio=true; }catch(e){}
+  const btn=(k,l,on)=>`<button class="btn${on?' primary':''} block" type="button" data-act="${k}">${l}</button>`, first=swap && !same;
+  return new Promise(r=>{ const done=v=>()=>{ closeSheet(); r(v); };
+    openSheet('Already in your library', `<p class="note" style="margin-top:0">${first? `Replace “${esc(m.title)}” with this copy? Your place, highlights and notes stay.${audio?' Its saved audio is deleted.':''}` : `“${esc(m.title)}” is already in your library, with your place and notes. A second copy starts without them.`}</p>${first? btn('swap','Replace it',true) : ''}${btn('open','Open the one I have',!first)}${btn('add','Add a second copy')}`,
+      {swap:done('swap'), open:done('open'), add:done('add'), __gone:()=>r(null)}); });
+}
+/* a book's text as it is stored, from what an import returns */
+const bookText=(id,d)=>({id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, links:d.links||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null});
+async function replaceBook(m, d){
+  if(R.meta && R.meta.id===m.id){ if(R.mode) closeReader(true); R.meta=null; }
+  const old=await Store.get('texts',m.id).catch(()=>null); if(old) prepText(old,m);
+  applySavedPos(m); const anc=old? anchorsOf(m,old) : null, text=bookText(m.id,d); text.chapters=d.chapters||[];
+  for(const [fn,flag] of [[dashSplitText,'dashSplit'],[rangeJoinText,'rangeJoin'],[hiddenCopiesText,'hidCopiesPos']]){ fn(text,null); m[flag]=1; }
+  const chapters=text.chapters; delete text.chapters;
+  await Store.put('texts',text);   /* no room for it: this fails and the old copy stays */
+  if(anc) m.reAnc=anc; const lost=moveToAnchors(m,text);
+  Object.assign(m,{kind:d.kind, source:d.source||null, count:text.words.length, chapters, imageCount:d.images?d.images.at.length:0, subjects:(d.subjects||[]).slice(0,20)}); if(!m.author && d.author) m.author=d.author;
+  abDelete(m.id).catch(()=>{}); BK.cache.delete(m.id); FTX.delete(m.id); SUGG.delete(m.id); for(const L of [SNIPS,REFS]) for(const k of [...L.keys()]) if(k.startsWith(m.id+'|')) L.delete(k);
+  touch(m); renderLibrary(); setTimeout(()=>toast('“'+m.title+'” is replaced; your place and notes are kept'+lostNote(lost), {label:'Read', fn:()=>openDoc(m.id)}, lost?9000:6000),80);
+  return m;
+}
 addDoc=async function(d){
-  const have=LIB.find(m=>m.kind!=='sample' && !m.pending && titleKey(m.title)===titleKey(d.title) && titleKey(d.title) && Math.abs((m.count||0)-d.words.length)<=0.02*d.words.length+5);
-  let from=ARCH_RESTORE; ARCH_RESTORE=null;
+  let from=ARCH_RESTORE; ARCH_RESTORE=null; const have=await findCopy(d);
   if(have){ $('#toast').hidden=true;
-    if(await askSheet('Already in your library', `“${esc(have.title)}” is already in your library, with your place and notes. A second copy starts without them.`, 'Open the one I have', 'Add a second copy')!==false){ setTimeout(()=>openDoc(have.id),60); throw new Error('“'+have.title+'” is already in your library'); } }
+    const pick=await copySheet(have, d, !from && !SHELF.some(s=>s.id===have.id));
+    if(pick==='swap') return await replaceBook(have,d);
+    if(pick!=='add'){ setTimeout(()=>openDoc(have.id),60); throw new Error('“'+have.title+'” is already in your library'); } }
   if(from){ const a=ARCH.list().find(x=>x.id===from), x=a&&titleKey(a.title), y=titleKey(d.title);
     if(a && !(x && y && (x===y || (Math.min(x.length,y.length)>=8 && (x.includes(y)||y.includes(x)))))){ $('#toast').hidden=true;
       if(!await askSheet('Is this the same book?', `You were adding back “${esc(a.title)}”. This one is called “${esc(d.title||'Untitled')}”.`, 'Yes, add my saved data', 'No, it’s a different book')) from=null; } }
   const m=await addDocPlain(d);
-  if(from){ const i=ARCH.list().findIndex(x=>x.id===from); if(i>=0){ const a=ARCH.list()[i]; applyKept(m,a); ARCH.list().splice(i,1); ARCH.save(); renderLibrary(); setTimeout(()=>toast('Your saved data was added to “'+m.title+'”'),3300); } }
+  if(from){ const i=ARCH.list().findIndex(x=>x.id===from); if(i>=0){ const a=ARCH.list()[i]; const lost=await applyKept(m,a,await Store.get('texts',m.id)); ARCH.list().splice(ARCH.list().indexOf(a),1); ARCH.save(); renderLibrary(); setTimeout(()=>toast('Your saved data was added to “'+m.title+'”'+lostNote(lost), null, lost?8000:undefined),3300); } }
   return m;
 };
 
@@ -1054,7 +1094,7 @@ async function fetchShelfBook(meta){
   if(!buf){ toast('Couldn’t download “'+meta.title+'”. Check your internet connection and try again.', null, 7000); return false; }
   let d; try{ d=await parseFile(new File([buf], meta.title+'.epub'), (m,p)=>P(m, p==null?null:65+p*0.3)); }catch(e){ toast(e&&e.message||'That book couldn’t be opened.', null, 7000); return false; }
   P('Saving to your library…', 97);
-  const text={id:meta.id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, links:d.links||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null};
+  const text=bookText(meta.id,d);
   /* give the fresh copy the same word numbers as the one the saved places were made in (dashes split, number ranges joined) */
   text.chapters=d.chapters||[];
   const kept=!!(meta.pos || (meta.highlights||[]).length || (meta.bookmarks||[]).length);
@@ -1063,7 +1103,7 @@ async function fetchShelfBook(meta){
   if(gone()) return false;
   try{ await Store.put('texts',text); }catch(e){ toast('There isn’t enough storage on this device to save “'+meta.title+'”.', null, 7000); return false; }
   if(gone()){ await Store.del('texts',meta.id).catch(()=>{}); return false; }
-  moveToAnchors(meta, text.words);
+  moveToAnchors(meta, text);
   Object.assign(meta,{count:text.words.length, chapters, imageCount:d.images?d.images.at.length:0, pending:null, subjects:(d.subjects||[]).slice(0,20)}); SUGG.delete(meta.id);
   if(!meta.author && d.author) meta.author=d.author;
   delete meta.dl; touch(meta); BK.cache.delete(meta.id); FTX.delete(meta.id); stgForget('book:'+meta.id); renderLibrary(); $('#toast').hidden=true;
@@ -1300,7 +1340,7 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=40;
+const SAMPLE_V=41;
 const SAMPLE_HTML=`
 <h2>Welcome to eReader</h2>
 <p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
@@ -1350,7 +1390,7 @@ const SAMPLE_HTML=`
 <p>eReader counts time while you turn pages, scroll, speed read or listen. Touching the page, highlighting, defining a word and writing a note all count as reading too.</p>
 <ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the time on the page you were on still counts.</li><li>If you don’t touch the screen for 5 minutes, eReader assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in <strong>Settings → Reading</strong>.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
 <h2>Your library</h2>
-<p>Tap <strong>Add to library</strong> to open a file, paste a link or some text, or find free books. More suggested books, classics and two Bibles, are in <strong>Settings → Library and books</strong>: tap <strong>Add</strong> and the book downloads.</p>
+<p>Tap <strong>Add to library</strong> to open a file, paste a link or some text, or find free books. More suggested books, classics and two Bibles, are in <strong>Settings → Library and books</strong>: tap <strong>Add</strong> and the book downloads. If you add a newer copy of something you already have, <strong>Replace it</strong> keeps your place, highlights and notes.</p>
 <p>Books you have started sit at the top under <strong>Continue reading</strong>, and each tile fills with colour from left to right as you read.</p>
 <p>The <strong>sort</strong> button beside the search bar orders the library by recently read, title or author. The <strong>filter</strong> button opens four sections: reading status, title, author and tags. Pick as many as you like: books matching any choice in a section are shown, and every section you use must match. Once you pick something, the other sections only offer choices that still have books.</p>
 <p>To find words inside your books, type three letters or more and tap <strong>Search inside books</strong>. You see every book that has them, with each passage; tap one to open the book right there.</p>

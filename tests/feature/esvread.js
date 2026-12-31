@@ -64,7 +64,7 @@ async function epub(){
     const r=await pg.evaluate(async({bytes,old})=>{
       const keep=cssClasses; if(old) cssClasses=css=>{ const x=keep(css); x.hide=new Set(); return x; };   /* import as before Dec 17 */
       const d=await parseFile(new File([new Uint8Array(bytes)], 'esv.epub')); cssClasses=keep;
-      const m=await addDoc(d); const o={};
+      if(old) d.title+=' (old)'; const m=await addDoc(d); const o={};
       if(old){ o.before=d.words.includes('chAPTErs'); const t=await Store.get('texts',m.id); delete t.hidCopies; await Store.put('texts',t);
         const k=d.words.indexOf('tree', d.words.indexOf('PSALM')); m.highlights=[{id:'h1', s:k-4, e:k, c:1}]; touch(m); }
       await openDoc(m.id);

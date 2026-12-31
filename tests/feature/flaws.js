@@ -49,8 +49,8 @@ const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(x!==undefined?' '+JSON.stri
     ok('2 the same title gets its data back', m.highlights.length===1 && await ev(p,()=>ARCH.list().length===0));
     ok('7 the bookmark keeps its colour and character', m.bookmarks[0].c==='#c0392b' && m.bookmarks[0].ch==='★', m.bookmarks[0]);
     const n=await ev(p,()=>LIB.length); await add('Old Mill Tales',300); await sleep(100); ok('B adding it again warns', /Already/.test(await ev(p,()=>$('#sheet h2').textContent)));
-    await ev(p,()=>$('#sheet [data-act="yes"]').click()); await ev(p,()=>__r); await sleep(900); ok('B Open the one I have opens it and adds nothing', await ev(p,n=>LIB.length===n && R.meta && R.meta.title==='Old Mill Tales',n));
-    await ev(p,()=>closeReader(true)); await add('Old Mill Tales',300); await sleep(100); await ev(p,()=>$('#sheet [data-act="no"]').click()); await ev(p,()=>__r); ok('B Add a second copy adds one', await ev(p,n=>LIB.length===n+1,n));
+    await ev(p,()=>$('#sheet [data-act="open"]').click()); await ev(p,()=>__r); await sleep(900); ok('B Open the one I have opens it and adds nothing', await ev(p,n=>LIB.length===n && R.meta && R.meta.title==='Old Mill Tales',n));
+    await ev(p,()=>closeReader(true)); await add('Old Mill Tales',300); await sleep(100); await ev(p,()=>$('#sheet [data-act="add"]').click()); await ev(p,()=>__r); ok('B Add a second copy adds one', await ev(p,n=>LIB.length===n+1,n));
   });
   await T('3', async p=>{
     await p.book('d1','Finished Book'); await p.open('d1');

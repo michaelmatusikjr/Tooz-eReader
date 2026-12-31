@@ -605,7 +605,104 @@ async function epubFont(items, read, files, encSet){
   return out.length? {family:fam, faces:out} : null;
 }
 
-/*@@OLD:554-587@@*/
+/* ---------- PDF ----------
+   The lines of every page come first, then: lines that repeat at the edge of the pages (running titles, page numbers) are left out, a
+   sentence carries on over the page, and a word split at the end of a line is joined. Contents are the PDF's own outline, else its pages. */
+function pdfLines(items){
+  const out=[]; let L=null, eol=true;
+  for(const it of items){
+    if(!('str' in it)) continue;
+    const y=it.transform[5], x=it.transform[4], h=Math.abs(it.transform[3])||it.height||10, n=it.str.trim().length;
+    const same=L && Math.abs(L.y-y)<2 && x>=L.r-2;
+    if(!L || (eol && !same) || (n && L.n && Math.abs(L.y-y)>h*1.8)){ if(L && L.n) out.push(L); L={t:'', y, x, r:x, n:0, hs:{}}; } else if(eol) L.t+=' ';
+    if(n && !L.n){ L.y=y; L.x=x; }
+    L.t+=it.str; if(n){ L.n+=n; L.r=Math.max(L.r,x+(it.width||0)); const k=Math.round(h*2)/2; L.hs[k]=(L.hs[k]||0)+n; }
+    eol=!!it.hasEOL;
+  }
+  if(L && L.n) out.push(L);
+  for(const l of out){ l.h=+Object.entries(l.hs).sort((a,b)=>b[1]-a[1])[0][0]; l.t=l.t.replace(/\s+/g,' ').trim(); }
+  return out;
+}
+function pdfFurniture(pages, bodyH){
+  const C=[];
+  pages.forEach((pg,p)=>{ const [,y0,,y1]=pg.view, H=y1-y0, by=[...pg.lines].sort((a,b)=>b.y-a.y);
+    for(const [z,L] of [['t',by.filter(l=>l.y>y0+H*.85).slice(0,2)], ['b',by.filter(l=>l.y<y0+H*.15).slice(-2)]]) for(const l of L) if(l.h<=bodyH*1.15){
+      const t=l.t.toLowerCase(), pure=/^\W*(?:page\s+)?(\d{1,4}|[ivxlc]{1,7})(?:\s*(?:of|\/)\s*\d+)?\W*$/.exec(t), m=pure || /^(\d{1,4})\W+\D/.exec(t) || /\D\W+(\d{1,4})$/.exec(t);
+      const v=m? (/^\d/.test(m[1])? +m[1] : fromRoman(m[1])) : null;
+      C.push({p, z, l, t, y:l.y, off:v==null? null : v-p, key:pure? '#' : m? t.replace(m[1],'#') : null}); } });
+  const near=(a,b)=>a!==b && a.z===b.z && a.p!==b.p && Math.abs(a.y-b.y)<=3;
+  /* the same words in the same spot, or a number that goes up with the pages: at least three in a row (two for a number alone) */
+  const group=(L,min)=>{ for(const a of L){ const N=L.filter(b=>b===a || near(a,b)); if(N.length>=min && N.some(b=>b!==a && Math.abs(b.p-a.p)<=2)) a.l.drop=true; } };
+  const by=(f)=>{ const m=new Map(); for(const c of C){ const k=f(c); if(k!=null){ if(!m.has(k)) m.set(k,[]); m.get(k).push(c); } } return [...m.values()]; };
+  by(c=>c.z+c.t).forEach(L=>group(L,3)); by(c=>c.key&&c.off!=null? c.z+c.key+c.off : null).forEach(L=>group(L, L[0].key==='#'?2:3));
+  /* the spot where most pages have such a line: another title there (a short chapter's) is one too */
+  const D=C.filter(c=>c.l.drop); if(D.length>=3) for(const c of C) if(!c.l.drop && new Set(D.filter(d=>d.z===c.z && Math.abs(d.y-c.y)<=1).map(d=>d.p)).size>=Math.max(3,pages.length*.4)) c.l.drop=true;
+}
+function fromRoman(s){ const V={i:1,v:5,x:10,l:50,c:100}; let n=0; for(let k=0;k<s.length;k++) n+= V[s[k]]<(V[s[k+1]]||0)? -V[s[k]] : V[s[k]]; return n; }
+async function pdfOutline(pdf, pages){
+  const out=[]; let ol=null; try{ ol=await pdf.getOutline(); }catch(e){}
+  const key=t=>t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+  const walk=async(L,d)=>{ for(const it of L||[]){ if(out.length>3000) return;
+    try{ const dest=typeof it.dest==='string'? await pdf.getDestination(it.dest) : it.dest, t=(it.title||'').replace(/\s+/g,' ').trim();
+      if(dest && t){ const p=typeof dest[0]==='number'? dest[0] : await pdf.getPageIndex(dest[0]), kind=dest[1]&&dest[1].name, top=kind==='XYZ'? dest[3] : /^Fit(?:B?H)$/.test(kind||'')? dest[2] : null;
+        const lines=pages[p]? pages[p].lines.filter(l=>!l.drop) : [], k=key(t);
+        /* the title's own line on that page (nearest to where the entry points); else the first line from there down */
+        const own=lines.filter(l=>{ const x=key(l.t); return x.length>1 && (x===k || k.startsWith(x) || x.startsWith(k)); }).sort((a,b)=>top==null? b.y-a.y : Math.abs(a.y-top)-Math.abs(b.y-top))[0];
+        const at=own || (top==null? lines[0] : lines.find(l=>l.y<=top+2)) || lines[0];
+        if(at) out.push({t:t.slice(0,100), d, at, own:!!own && (key(own.t).startsWith(k)?2:1)}); else if(p+1<pages.length && pages[p+1].lines[0]) out.push({t:t.slice(0,100), d, at:pages[p+1].lines.find(l=>!l.drop)||pages[p+1].lines[0]}); } }catch(e){}
+    await walk(it.items,d+1); } };
+  await walk(ol,0);
+  return new Set(out.map(c=>c.at)).size>=2? out : null;
+}
+async function parsePdf(buf, fname, onP){
+  const P=onP||(()=>{});
+  P('Loading the PDF reader…', 6);
+  await loadScript(CDN.pdf); await loadScript(CDN.pdfw);
+  pdfjsLib.GlobalWorkerOptions.workerSrc=CDN.pdfw;
+  let pdf;
+  try{ pdf=await pdfjsLib.getDocument({data:new Uint8Array(buf), isEvalSupported:false, disableFontFace:true}).promise; }
+  catch(e){ throw new Error(e&&e.name==='PasswordException' ? 'This PDF is password-protected, so its text can’t be read.' : 'This PDF couldn’t be read. It may be damaged or incomplete. If it’s stored in iCloud, download it in the Files app first.'); }
+  let title=fname.replace(/\.[^.]+$/,''), author='';
+  try{ const md=await pdf.getMetadata(); const t=md?.info?.Title; if(t&&t.trim().length>2) title=t.trim(); const au=md?.info?.Author; if(au&&au.trim()) author=au.trim().slice(0,80); }catch(e){}
+  const pages=[]; let outline=null;
+  try{
+    for(let p=1;p<=pdf.numPages;p++){
+      if(p===1||p%5===0) P('Reading page '+p+' of '+pdf.numPages+'…', 12+76*p/pdf.numPages);
+      const page=await pdf.getPage(p), tc=await page.getTextContent();
+      pages.push({lines:pdfLines(tc.items), view:page.view}); page.cleanup&&page.cleanup();
+    }
+    const hs={}; for(const pg of pages) for(const l of pg.lines) hs[l.h]=(hs[l.h]||0)+l.n;
+    const bodyH=+(Object.entries(hs).sort((a,b)=>b[1]-a[1])[0]||[10])[0];
+    pdfFurniture(pages, bodyH); outline=await pdfOutline(pdf, pages);
+  }catch(e){ try{ pdf.destroy(); }catch(_){} throw e; }
+  P('Putting the pages together…', 90);
+  /* "well-" at the end of a line: the hyphen stays if the book writes the word with one elsewhere */
+  const plain=new Set(), hyph=new Set(); for(const pg of pages) for(const l of pg.lines) for(const w of l.t.toLowerCase().match(/\p{L}+(?:-\p{L}+)*/gu)||[]) (w.includes('-')?hyph:plain).add(w);
+  const joinLine=(a,b)=>{
+    if(/\u00ad$/.test(a)) return a.slice(0,-1)+b;
+    const m=/(\p{L}+(?:-\p{L}+)*)-$/u.exec(a), n=/^\p{L}+/u.exec(b); if(!m) return a+' '+b; if(!n) return a+b;
+    if(/^(?:and|or|to)$/.test(n[0])) return a+' '+b;   /* "pre- and post-war" */
+    const x=m[1].toLowerCase(), y=n[0].toLowerCase();
+    return hyph.has(x+'-'+y) || (!plain.has(x+y) && (x.includes('-') || /^\p{Lu}/u.test(n[0]) || /^(?:self|well|half)$/.test(x)))? a+b : a.slice(0,-1)+b; };
+  const words=[], ends=[], pageAt=[], starts=new Map(), heads=new Map((outline||[]).filter(c=>c.own).map(c=>[c.at,c.own]));   /* 2: the line has the whole title, so the text starts below it */
+  let cur='', prev=null;
+  const put=()=>{ const ws=splitWords(cur); if(ws.length){ pushAll(words,ws); ends.push(words.length-1); } cur=''; };
+  const marks=new Set((outline||[]).map(c=>c.at));
+  pages.forEach((pg,p)=>{ const right=Math.max(0,...pg.lines.map(l=>l.r)); let first=true;
+    for(const l of pg.lines){ if(l.drop) continue;
+      const big=prev && Math.abs(l.h-prev.h)>Math.min(l.h,prev.h)*.18;
+      let nu= !prev || big || heads.has(l) || heads.get(prev)===2;
+      if(!nu) nu= first || l.y>prev.y+l.h? SENT.test(prev.t) || !(/^\p{Ll}/u.test(l.t) || /[,;\u2014-]$/.test(prev.t) || prev.r>=prev.right*.85) : Math.abs(prev.y-l.y)>l.h*1.8;
+      if(nu) put();
+      const at=words.length+(cur? splitWords(cur).length : 0);
+      if(first){ pageAt.push([p,at]); first=false; } if(marks.has(l)) starts.set(l,at);
+      cur= cur? joinLine(cur,l.t) : l.t; l.right=right; prev=l; } });
+  put();
+  if(!words.length) throw new Error('This PDF has no selectable text. It may be scanned pages saved as images.');
+  const last=words.length-1;
+  const chapters= outline? outline.map(c=>({t:c.t, i:Math.min(last,starts.get(c.at)||0), d:c.d})).sort((a,b)=>a.i-b.i) : pageAt.map(([p,i])=>({t:'Page '+(p+1), i:Math.min(last,i), d:0, pg:1}));
+  return {title, author, kind:'pdf', words, ends, chapters};
+}
 /* text files come in more than one encoding: UTF-8, UTF-16 (Windows Notepad's "Unicode") and, in older files and web pages, Windows-1252 */
 function decodeText(buf, html){
   const u=new Uint8Array(buf), D=(enc,o)=>new TextDecoder(enc,o).decode(u);
@@ -624,30 +721,91 @@ function decodeText(buf, html){
 /* Markdown → HTML → the same import as a web page. Links and pictures keep their words; other markup shows as formatting */
 /* a web page's own headings are its chapters */
 function headChapters(ctx){ return ctx.blocks.filter(b=>/^h[1-3]$/.test(b.t)&&b.e-b.s<=20).map(b=>({t:ctx.words.slice(b.s,b.e).join(' ').slice(0,100), i:b.s, d:+b.t[1]-1})); }
-/* the text of an article, in order: headings, paragraphs, list lines (numbered lists keep their numbers) and table rows.
-   Left out: lists and tables that are mostly links (menus, "read more"). */
+/* ---------- the text of a web page ---------- */
+const ART_LEAF='p,pre,h1,h2,h3,h4,h5,h6', ART_BLOCK=[...BLOCK].filter(t=>t!=='br').join(',')+',address,dl,form,fieldset,details,summary,center,tbody,thead';
+const oneLine=s=>s.replace(/\s+/g,' ').trim();
+/* an element's text with a space at the edges of the blocks in it; nl: what a line break becomes */
+function flatText(el, skip, nl){ let s=''; for(const c of el.childNodes){ if(c.nodeType===3) s+= nl? c.nodeValue.replace(/\s+/g,' ') : c.nodeValue; else if(c.nodeType===1 && !(skip&&skip.has(c.localName))){ const b=BLOCK.has(c.localName); s+= nl&&c.localName==='br'? nl : (b?' ':'')+flatText(c,skip,nl)+(b?' ':''); } } return s; }
+const mostlyLink=el=>{ const t=oneLine(flatText(el)); return !!t && oneLine([...el.querySelectorAll('a')].map(a=>flatText(a)).join(' ')).length>=t.length*.8; };
+/* text that sits straight in a box, outside any paragraph, gets a paragraph of its own; page furniture (links, "Share", "Advertisement") doesn't */
+const FURNITURE=/^(?:advertisement|sponsored|ad|share(?: this)?(?: article| story| post| page)?|print|save|email|tweet|pin(?: it)?|facebook|twitter|whatsapp|linkedin|copy link|(?:\d+ )?comments?|loading|read more|menu|search|close|skip to (?:main )?content|image|photo)?[\s.:…|·•]*$/i;
+function wrapLoose(box){
+  let run=[]; const put=()=>{ if(run.length){ const p=box.ownerDocument.createElement('p'); run[0].before(p); p.append(...run); if(FURNITURE.test(oneLine(flatText(p))) || mostlyLink(p)) p.replaceWith(...p.childNodes); } run=[]; };
+  for(const c of [...box.childNodes]){
+    if(c.nodeType!==1 && c.nodeType!==3) continue;
+    const el=c.nodeType===1, inner=el && !!c.querySelector(ART_BLOCK);
+    if(!el || (!inner && !c.matches(ART_BLOCK))){ run.push(c); continue; }
+    put(); if(c.matches(ART_LEAF+',li') || (!inner && c.matches('blockquote,dt,dd,figcaption,address,caption'))) continue;
+    wrapLoose(c); }
+  put();
+}
+/* the text of an article, in order: headings, paragraphs, captions, list lines (numbered lists keep their numbers) and table rows; lines
+   split by a break stay lines. Left out: lists and tables that are mostly links (menus, "read more"). */
 function articleParas(root){
-  const flat=(el,skip)=>{ let s=''; for(const c of el.childNodes){ if(c.nodeType===3) s+=c.nodeValue; else if(c.nodeType===1 && !(skip&&skip.has(c.localName))){ const b=BLOCK.has(c.localName); s+=(b?' ':'')+flat(c,skip)+(b?' ':''); } } return s; };
-  const tidy=s=>s.replace(/\s+/g,' ').trim(), LISTS=new Set(['ul','ol']), TEXT='p,blockquote,pre,h1,h2,h3,h4,h5,h6', paras=[], menus=new Map(), tables=new Map(), nums=new Map();
-  const onlyLink=el=>{ const t=tidy(flat(el)); return !!t && tidy([...el.querySelectorAll('a')].map(a=>flat(a)).join(' ')).length>=t.length*.8; };
-  const isMenu=l=>{ if(!menus.has(l)){ const it=[...l.children].filter(x=>x.localName==='li'); menus.set(l, it.filter(onlyLink).length*2>it.length); } return menus.get(l); };
-  const isData=t=>{ if(!tables.has(t)){ const cells=[...t.querySelectorAll('td,th')].map(c=>tidy(flat(c))); tables.set(t, !t.querySelector('table') && [...t.rows].some(r=>[...r.cells].filter(c=>tidy(flat(c))).length>1) && cells.every(c=>c.length<=300) && !onlyLink(t)); } return tables.get(t); };
-  root.querySelectorAll('h1,h2,h3,h4,p,li,blockquote,pre,tr,dt,dd,caption').forEach(el=>{
-    const tag=el.localName, up=el.parentElement; if(!up || up.closest(TEXT)) return;
-    const table=el.closest('table'); if(table && root.contains(table) && isData(table)){ if(tag!=='tr' && tag!=='caption') return; } else if(tag==='tr' || tag==='caption') return;
-    const li=up.closest('li'); if(li && root.contains(li) && tag!=='li') return;
-    if((tag==='dt'||tag==='dd') && el.querySelector('p,li,blockquote,pre,dl')) return;
-    if(tag==='tr'){ const t=[...el.cells].map(c=>tidy(flat(c))).filter(Boolean).join(' · '); if(t) paras.push({text:t}); return; }
-    const t=tidy(flat(el, tag==='li'? LISTS : null)); if(!t) return;
+  const LISTS=new Set(['ul','ol']), paras=[], menus=new Map(), tables=new Map(), nums=new Map();
+  const isMenu=l=>{ if(!menus.has(l)){ const it=[...l.children].filter(x=>x.localName==='li'); menus.set(l, it.filter(mostlyLink).length*2>it.length); } return menus.get(l); };
+  const isData=t=>{ if(!tables.has(t)){ const cells=[...t.querySelectorAll('td,th')].map(c=>oneLine(flatText(c))); tables.set(t, !t.querySelector('table') && [...t.rows].some(r=>[...r.cells].filter(c=>oneLine(flatText(c))).length>1) && cells.every(c=>c.length<=300) && !mostlyLink(t)); } return tables.get(t); };
+  const within=(el,sel)=>{ const x=el&&el.closest(sel); return x && root.contains(x)? x : null; };
+  root.querySelectorAll(ART_LEAF+',li,blockquote,tr,dt,dd,caption,figcaption,address').forEach(el=>{
+    const tag=el.localName, up=el.parentElement; if(!up || up.closest(ART_LEAF)) return;
+    const table=within(el,'table'); if(table && isData(table)){ if(tag!=='tr' && tag!=='caption') return; } else if(tag==='tr') return;
+    if(tag!=='li' && within(up,'li')) return;
+    if(/^(?:blockquote|dt|dd|caption|figcaption|address)$/.test(tag) && el.querySelector(ART_BLOCK)) return;   /* its own paragraphs follow */
+    if(tag==='tr'){ const t=[...el.cells].map(c=>oneLine(flatText(c))).filter(Boolean).join(' · '); if(t) paras.push({text:t}); return; }
+    const t=oneLine(flatText(el, tag==='li'? LISTS : null)); if(!t) return;
     if(/^h[1-4]$/.test(tag)){ paras.push({text:t, heading:true, level:+tag[1]-1}); return; }
+    if(/^h/.test(tag)){ paras.push({text:t, type:'h6'}); return; }   /* the smallest headings aren't chapters */
     if(tag==='li'){
-      const l=up.closest('ul,ol'); if(l && isMenu(l) && (t.length<25 || onlyLink(el))) return;
+      const l=up.closest('ul,ol'); if(l && isMenu(l) && (t.length<25 || mostlyLink(el))) return;
       const p={text:t, type:'li'}; let d=0; for(let x=l&&l.parentElement&&l.parentElement.closest('ul,ol'); x && root.contains(x); x=x.parentElement&&x.parentElement.closest('ul,ol')) d++; if(d) p.d=Math.min(3,d);
       if(l && l.localName==='ol' && !listNoNum(l)){ const v=parseInt(el.getAttribute('value'),10), st=parseInt(l.getAttribute('start'),10), n=!isNaN(v)? v : nums.has(l)? nums.get(l)+1 : isNaN(st)? 1 : st; nums.set(l,n); p.text=n+'. '+t; p.o=1; }
       paras.push(p); return; }
-    paras.push({text:t, type:tag==='pre'?'pre':'p', quote:tag==='blockquote'});
+    const pre=tag==='pre', quote=!!within(el,'blockquote');
+    const lines=(pre? [...el.querySelectorAll('br')].reduce((x,b)=>(b.replaceWith('\n'),x),el).textContent : flatText(el,null,'\n')).split('\n').map(oneLine);
+    for(let k=0;k<lines.length;k++) if(lines[k]) paras.push({text:lines[k], type:pre?'pre':'p', quote, v:!pre && !!(lines[k-1]||lines[k+1]), g:pre && k>0 && !lines[k-1]});
   });
   return paras;
+}
+/* picks the container holding the most paragraph text and reads it. What only looks like page furniture by its name (a form, a class with
+   "cookie", "promo", "related"…) stays when it holds the article itself */
+function extractArticle(html, url){
+  const doc=new DOMParser().parseFromString(html, 'text/html');
+  const metaC=(sel)=>(doc.querySelector(sel)?.getAttribute('content')||'').trim();
+  const title=oneLine(metaC('meta[property="og:title"]')||metaC('meta[name="twitter:title"]')||(doc.querySelector('head > title')?.textContent||''));
+  const body=doc.body||doc.documentElement, MAIN='h1,main,[role="main"],[itemprop="articleBody"]';
+  const size=el=>{ let n=oneLine(el.textContent).length; el.querySelectorAll('a').forEach(a=>{ n-=oneLine(a.textContent).length; }); return Math.max(0,n); };
+  const holdsMain=(el,all)=>el.contains(body) || ((el.matches(MAIN)||!!el.querySelector(MAIN)) && size(el)>=all*.25);
+  const outer=L=>L.filter(el=>!L.some(x=>x!==el && x.contains(el)));
+  doc.querySelectorAll('script,style,noscript,template,svg,iframe,button,select,textarea,nav,footer,aside').forEach(el=>el.remove());
+  let all=size(body);
+  doc.querySelectorAll('.sidebar,.menu,.nav,.ads,.advert,.social,.share,.comments,#comments').forEach(el=>{ if(!holdsMain(el,all)) el.remove(); });
+  all=size(body);
+  const byClass=re=>[...body.querySelectorAll('[class]')].filter(el=>re.test(el.getAttribute('class')));
+  const name=w=>new RegExp('(?:^|[\\s_-])'+w+'|[a-z]'+w[0].toUpperCase()+w.slice(1));
+  for(const L of [[...doc.querySelectorAll('form')], [...doc.querySelectorAll('header')].filter(el=>!el.closest('article')),
+    [...doc.querySelectorAll('[hidden],[aria-hidden="true"],[style*="display:none"],[style*="display: none"],.sr-only,.visually-hidden,.screen-reader-text')],
+    byClass(/cookie/i).filter(el=>{ const t=el.textContent; return t.length<1500 && /\b(?:accept|consent|privacy|preferences|we use|uses cookies)\b/i.test(t); }),
+    ...['related','subscribe','newsletter','promo(?!nt)'].map(w=>byClass(name(w)))]){
+    const O=outer(L.filter(el=>el.isConnected && size(el)<all*.5 && !holdsMain(el,all))), sum=O.reduce((n,el)=>n+size(el),0);
+    if(sum<all*.5) O.forEach(el=>el.remove()); }   /* half the page or more, alone or together: that is the article */
+  wrapLoose(body);
+  const pLen=(el)=>{ let n=0; el.querySelectorAll('p').forEach(p=>{ n+=p.textContent.trim().length; }); return n; };
+  const cands=[...new Set(doc.querySelectorAll('[itemprop="articleBody"],.entry-content,.post-content,.post-body,.article-body,.article-content,.story-body,.c-entry-content,article,main,[role="main"],.post,.entry,.content,#content'))];
+  let best=0; const scored=cands.map(c=>{ const sc=pLen(c); if(sc>best) best=sc; return [c,sc]; });
+  let root=body;
+  if(best>=200){ let tight=Infinity; for(const [c,sc] of scored){ if(sc>=best*0.85){ const len=c.textContent.length; if(len<tight){ tight=len; root=c; } } } }
+  const h1=oneLine((root.querySelector('h1')||doc.querySelector('h1'))?.textContent||'');
+  const paras=articleParas(root), textLen=paras.reduce((n,p)=>n+(p.heading?0:p.text.length),0);
+  let out=fromParagraphs(paras);
+  if(textLen<300){ const ctx=newCtx(false); walkHTML(root,ctx,''); if(ctx.words.length>out.words.length) out={words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, chapters:headChapters(ctx)}; }   /* hardly any text: take all there is */
+  const byline=[metaC('meta[name="author"]'),metaC('meta[property="article:author"]'),metaC('meta[name="byl"]').replace(/^by\s+/i,'')].find(x=>x&&!/^https?:/i.test(x))||'';
+  const subjects=[...new Set([...doc.querySelectorAll('meta[property="article:tag"],meta[property="article:section"]')].map(m=>(m.getAttribute('content')||'').trim()).concat(metaC('meta[name="keywords"]').split(',').map(x=>x.trim())).filter(x=>x&&x.length<=40))].slice(0,12);
+  return {title:title||h1.slice(0,120), author:byline.slice(0,80), subjects, ...out};
+}
+/* a link to a plain text or Markdown file is read like the file */
+function linkedText(html, url){
+  const name=decodeURI(new URL(url).pathname.split('/').pop()||''), ext=(/\.(txt|text|md|markdown)$/i.exec(name)||[])[1]; if(!ext || /<(?:!doctype|html|head|body)\b/i.test(html.slice(0,3000))) return null;
+  return {title:name.replace(/\.[^.]+$/,''), kind:/^m/i.test(ext)?'md':'text', ...(/^m/i.test(ext)? fromMarkdown(html) : fromPlainText(html))};
 }
 function mdInline(t){
   const keep=[], hold=h=>'\u0001'+(keep.push(h)-1)+'\u0002';

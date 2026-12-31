@@ -45,7 +45,7 @@ input,textarea,select{font:inherit;color:var(--ink)}
 html{overflow:hidden}
 #app{position:fixed;inset:0;height:auto;display:flex;flex-direction:column}
 .view{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 24px}
-.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.wrap{width:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;letter-spacing:-.01em}
 h1{font-size:1.9rem;font-weight:800}
 h2{font-size:1.15rem;font-weight:600}
@@ -1125,7 +1125,7 @@ function fromParagraphs(paras){
     const s=words.length;
     if(p.heading) chapters.push({t:p.text.trim().slice(0,100), i:s, d:p.level||0});
     pushAll(words,ws); ends.push(words.length-1);
-    const b={s, e:words.length, t: p.heading?'h'+Math.min(6,(p.level||0)+2) : (p.type||'p')}; if(p.quote) b.q=1; if(p.d) b.d=p.d; if(p.o) b.o=1;
+    const b={s, e:words.length, t: p.heading?'h'+Math.min(6,(p.level||0)+2) : (p.type||'p')}; if(p.quote) b.q=1; if(p.d) b.d=p.d; if(p.o) b.o=1; if(p.v) b.v=1; if(p.g) b.g=1;
     blocks.push(b);
   }
   return {words, ends, chapters, blocks};
@@ -1588,40 +1588,104 @@ async function epubFont(items, read, files, encSet){
   return out.length? {family:fam, faces:out} : null;
 }
 
+/* ---------- PDF ----------
+   The lines of every page come first, then: lines that repeat at the edge of the pages (running titles, page numbers) are left out, a
+   sentence carries on over the page, and a word split at the end of a line is joined. Contents are the PDF's own outline, else its pages. */
+function pdfLines(items){
+  const out=[]; let L=null, eol=true;
+  for(const it of items){
+    if(!('str' in it)) continue;
+    const y=it.transform[5], x=it.transform[4], h=Math.abs(it.transform[3])||it.height||10, n=it.str.trim().length;
+    const same=L && Math.abs(L.y-y)<2 && x>=L.r-2;
+    if(!L || (eol && !same) || (n && L.n && Math.abs(L.y-y)>h*1.8)){ if(L && L.n) out.push(L); L={t:'', y, x, r:x, n:0, hs:{}}; } else if(eol) L.t+=' ';
+    if(n && !L.n){ L.y=y; L.x=x; }
+    L.t+=it.str; if(n){ L.n+=n; L.r=Math.max(L.r,x+(it.width||0)); const k=Math.round(h*2)/2; L.hs[k]=(L.hs[k]||0)+n; }
+    eol=!!it.hasEOL;
+  }
+  if(L && L.n) out.push(L);
+  for(const l of out){ l.h=+Object.entries(l.hs).sort((a,b)=>b[1]-a[1])[0][0]; l.t=l.t.replace(/\s+/g,' ').trim(); }
+  return out;
+}
+function pdfFurniture(pages, bodyH){
+  const C=[];
+  pages.forEach((pg,p)=>{ const [,y0,,y1]=pg.view, H=y1-y0, by=[...pg.lines].sort((a,b)=>b.y-a.y);
+    for(const [z,L] of [['t',by.filter(l=>l.y>y0+H*.85).slice(0,2)], ['b',by.filter(l=>l.y<y0+H*.15).slice(-2)]]) for(const l of L) if(l.h<=bodyH*1.15){
+      const t=l.t.toLowerCase(), pure=/^\W*(?:page\s+)?(\d{1,4}|[ivxlc]{1,7})(?:\s*(?:of|\/)\s*\d+)?\W*$/.exec(t), m=pure || /^(\d{1,4})\W+\D/.exec(t) || /\D\W+(\d{1,4})$/.exec(t);
+      const v=m? (/^\d/.test(m[1])? +m[1] : fromRoman(m[1])) : null;
+      C.push({p, z, l, t, y:l.y, off:v==null? null : v-p, key:pure? '#' : m? t.replace(m[1],'#') : null}); } });
+  const near=(a,b)=>a!==b && a.z===b.z && a.p!==b.p && Math.abs(a.y-b.y)<=3;
+  /* the same words in the same spot, or a number that goes up with the pages: at least three in a row (two for a number alone) */
+  const group=(L,min)=>{ for(const a of L){ const N=L.filter(b=>b===a || near(a,b)); if(N.length>=min && N.some(b=>b!==a && Math.abs(b.p-a.p)<=2)) a.l.drop=true; } };
+  const by=(f)=>{ const m=new Map(); for(const c of C){ const k=f(c); if(k!=null){ if(!m.has(k)) m.set(k,[]); m.get(k).push(c); } } return [...m.values()]; };
+  by(c=>c.z+c.t).forEach(L=>group(L,3)); by(c=>c.key&&c.off!=null? c.z+c.key+c.off : null).forEach(L=>group(L, L[0].key==='#'?2:3));
+  /* the spot where most pages have such a line: another title there (a short chapter's) is one too */
+  const D=C.filter(c=>c.l.drop); if(D.length>=3) for(const c of C) if(!c.l.drop && new Set(D.filter(d=>d.z===c.z && Math.abs(d.y-c.y)<=1).map(d=>d.p)).size>=Math.max(3,pages.length*.4)) c.l.drop=true;
+}
+function fromRoman(s){ const V={i:1,v:5,x:10,l:50,c:100}; let n=0; for(let k=0;k<s.length;k++) n+= V[s[k]]<(V[s[k+1]]||0)? -V[s[k]] : V[s[k]]; return n; }
+async function pdfOutline(pdf, pages){
+  const out=[]; let ol=null; try{ ol=await pdf.getOutline(); }catch(e){}
+  const key=t=>t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+  const walk=async(L,d)=>{ for(const it of L||[]){ if(out.length>3000) return;
+    try{ const dest=typeof it.dest==='string'? await pdf.getDestination(it.dest) : it.dest, t=(it.title||'').replace(/\s+/g,' ').trim();
+      if(dest && t){ const p=typeof dest[0]==='number'? dest[0] : await pdf.getPageIndex(dest[0]), kind=dest[1]&&dest[1].name, top=kind==='XYZ'? dest[3] : /^Fit(?:B?H)$/.test(kind||'')? dest[2] : null;
+        const lines=pages[p]? pages[p].lines.filter(l=>!l.drop) : [], k=key(t);
+        /* the title's own line on that page (nearest to where the entry points); else the first line from there down */
+        const own=lines.filter(l=>{ const x=key(l.t); return x.length>1 && (x===k || k.startsWith(x) || x.startsWith(k)); }).sort((a,b)=>top==null? b.y-a.y : Math.abs(a.y-top)-Math.abs(b.y-top))[0];
+        const at=own || (top==null? lines[0] : lines.find(l=>l.y<=top+2)) || lines[0];
+        if(at) out.push({t:t.slice(0,100), d, at, own:!!own && (key(own.t).startsWith(k)?2:1)}); else if(p+1<pages.length && pages[p+1].lines[0]) out.push({t:t.slice(0,100), d, at:pages[p+1].lines.find(l=>!l.drop)||pages[p+1].lines[0]}); } }catch(e){}
+    await walk(it.items,d+1); } };
+  await walk(ol,0);
+  return new Set(out.map(c=>c.at)).size>=2? out : null;
+}
 async function parsePdf(buf, fname, onP){
   const P=onP||(()=>{});
-  P('Loading the PDF reader\u2026', 6);
+  P('Loading the PDF reader…', 6);
   await loadScript(CDN.pdf); await loadScript(CDN.pdfw);
   pdfjsLib.GlobalWorkerOptions.workerSrc=CDN.pdfw;
   let pdf;
   try{ pdf=await pdfjsLib.getDocument({data:new Uint8Array(buf), isEvalSupported:false, disableFontFace:true}).promise; }
-  catch(e){ throw new Error(e&&e.name==='PasswordException' ? 'This PDF is password-protected, so its text can\u2019t be read.' : 'This PDF couldn\u2019t be read. It may be damaged or incomplete. If it\u2019s stored in iCloud, download it in the Files app first.'); }
-  let title=fname.replace(/\.[^.]+$/,'');
-  let author=''; try{ const md=await pdf.getMetadata(); const t=md?.info?.Title; if(t&&t.trim().length>2) title=t.trim(); const au=md?.info?.Author; if(au&&au.trim()) author=au.trim().slice(0,80); }catch(e){}
-  const words=[], ends=[], chapters=[];
+  catch(e){ throw new Error(e&&e.name==='PasswordException' ? 'This PDF is password-protected, so its text can’t be read.' : 'This PDF couldn’t be read. It may be damaged or incomplete. If it’s stored in iCloud, download it in the Files app first.'); }
+  let title=fname.replace(/\.[^.]+$/,''), author='';
+  try{ const md=await pdf.getMetadata(); const t=md?.info?.Title; if(t&&t.trim().length>2) title=t.trim(); const au=md?.info?.Author; if(au&&au.trim()) author=au.trim().slice(0,80); }catch(e){}
+  const pages=[]; let outline=null;
   try{
-  for(let p=1;p<=pdf.numPages;p++){
-    if(p===1||p%5===0) P('Reading page '+p+' of '+pdf.numPages+'\u2026', 12+80*p/pdf.numPages);
-    const page=await pdf.getPage(p); const tc=await page.getTextContent();
-    let para='', lastY=null, prevEOL=false; const paras=[];
-    for(const it of tc.items){
-      if(!('str' in it)) continue;
-      const y=it.transform[5], h=Math.abs(it.transform[3])||it.height||10;
-      if(lastY!==null && Math.abs(lastY-y)>h*1.8 && para.trim()){ paras.push(para); para=''; prevEOL=false; }
-      if(prevEOL){ if(/\p{L}-$/u.test(para)) para=para.slice(0,-1); else para+=' '; }
-      para+=it.str; prevEOL=!!it.hasEOL; if(it.str.trim()) lastY=y;
+    for(let p=1;p<=pdf.numPages;p++){
+      if(p===1||p%5===0) P('Reading page '+p+' of '+pdf.numPages+'…', 12+76*p/pdf.numPages);
+      const page=await pdf.getPage(p), tc=await page.getTextContent();
+      pages.push({lines:pdfLines(tc.items), view:page.view}); page.cleanup&&page.cleanup();
     }
-    if(para.trim()) paras.push(para);
-    const startI=words.length;
-    for(const t of paras){ const ws=splitWords(t); if(ws.length){ pushAll(words,ws); ends.push(words.length-1); } }
-    if(words.length>startI) chapters.push({t:'Page '+p, i:startI, d:0});
-    page.cleanup&&page.cleanup();
-  }
+    const hs={}; for(const pg of pages) for(const l of pg.lines) hs[l.h]=(hs[l.h]||0)+l.n;
+    const bodyH=+(Object.entries(hs).sort((a,b)=>b[1]-a[1])[0]||[10])[0];
+    pdfFurniture(pages, bodyH); outline=await pdfOutline(pdf, pages);
   }catch(e){ try{ pdf.destroy(); }catch(_){} throw e; }
+  P('Putting the pages together…', 90);
+  /* "well-" at the end of a line: the hyphen stays if the book writes the word with one elsewhere */
+  const plain=new Set(), hyph=new Set(); for(const pg of pages) for(const l of pg.lines) for(const w of l.t.toLowerCase().match(/\p{L}+(?:-\p{L}+)*/gu)||[]) (w.includes('-')?hyph:plain).add(w);
+  const joinLine=(a,b)=>{
+    if(/\u00ad$/.test(a)) return a.slice(0,-1)+b;
+    const m=/(\p{L}+(?:-\p{L}+)*)-$/u.exec(a), n=/^\p{L}+/u.exec(b); if(!m) return a+' '+b; if(!n) return a+b;
+    if(/^(?:and|or|to)$/.test(n[0])) return a+' '+b;   /* "pre- and post-war" */
+    const x=m[1].toLowerCase(), y=n[0].toLowerCase();
+    return hyph.has(x+'-'+y) || (!plain.has(x+y) && (x.includes('-') || /^\p{Lu}/u.test(n[0]) || /^(?:self|well|half)$/.test(x)))? a+b : a.slice(0,-1)+b; };
+  const words=[], ends=[], pageAt=[], starts=new Map(), heads=new Map((outline||[]).filter(c=>c.own).map(c=>[c.at,c.own]));   /* 2: the line has the whole title, so the text starts below it */
+  let cur='', prev=null;
+  const put=()=>{ const ws=splitWords(cur); if(ws.length){ pushAll(words,ws); ends.push(words.length-1); } cur=''; };
+  const marks=new Set((outline||[]).map(c=>c.at));
+  pages.forEach((pg,p)=>{ const right=Math.max(0,...pg.lines.map(l=>l.r)); let first=true;
+    for(const l of pg.lines){ if(l.drop) continue;
+      const big=prev && Math.abs(l.h-prev.h)>Math.min(l.h,prev.h)*.18;
+      let nu= !prev || big || heads.has(l) || heads.get(prev)===2;
+      if(!nu) nu= first || l.y>prev.y+l.h? SENT.test(prev.t) || !(/^\p{Ll}/u.test(l.t) || /[,;\u2014-]$/.test(prev.t) || prev.r>=prev.right*.85) : Math.abs(prev.y-l.y)>l.h*1.8;
+      if(nu) put();
+      const at=words.length+(cur? splitWords(cur).length : 0);
+      if(first){ pageAt.push([p,at]); first=false; } if(marks.has(l)) starts.set(l,at);
+      cur= cur? joinLine(cur,l.t) : l.t; l.right=right; prev=l; } });
+  put();
   if(!words.length) throw new Error('This PDF has no selectable text. It may be scanned pages saved as images.');
+  const last=words.length-1;
+  const chapters= outline? outline.map(c=>({t:c.t, i:Math.min(last,starts.get(c.at)||0), d:c.d})).sort((a,b)=>a.i-b.i) : pageAt.map(([p,i])=>({t:'Page '+(p+1), i:Math.min(last,i), d:0, pg:1}));
   return {title, author, kind:'pdf', words, ends, chapters};
 }
-
 /* text files come in more than one encoding: UTF-8, UTF-16 (Windows Notepad's "Unicode") and, in older files and web pages, Windows-1252 */
 function decodeText(buf, html){
   const u=new Uint8Array(buf), D=(enc,o)=>new TextDecoder(enc,o).decode(u);
@@ -1640,30 +1704,91 @@ function decodeText(buf, html){
 /* Markdown → HTML → the same import as a web page. Links and pictures keep their words; other markup shows as formatting */
 /* a web page's own headings are its chapters */
 function headChapters(ctx){ return ctx.blocks.filter(b=>/^h[1-3]$/.test(b.t)&&b.e-b.s<=20).map(b=>({t:ctx.words.slice(b.s,b.e).join(' ').slice(0,100), i:b.s, d:+b.t[1]-1})); }
-/* the text of an article, in order: headings, paragraphs, list lines (numbered lists keep their numbers) and table rows.
-   Left out: lists and tables that are mostly links (menus, "read more"). */
+/* ---------- the text of a web page ---------- */
+const ART_LEAF='p,pre,h1,h2,h3,h4,h5,h6', ART_BLOCK=[...BLOCK].filter(t=>t!=='br').join(',')+',address,dl,form,fieldset,details,summary,center,tbody,thead';
+const oneLine=s=>s.replace(/\s+/g,' ').trim();
+/* an element's text with a space at the edges of the blocks in it; nl: what a line break becomes */
+function flatText(el, skip, nl){ let s=''; for(const c of el.childNodes){ if(c.nodeType===3) s+= nl? c.nodeValue.replace(/\s+/g,' ') : c.nodeValue; else if(c.nodeType===1 && !(skip&&skip.has(c.localName))){ const b=BLOCK.has(c.localName); s+= nl&&c.localName==='br'? nl : (b?' ':'')+flatText(c,skip,nl)+(b?' ':''); } } return s; }
+const mostlyLink=el=>{ const t=oneLine(flatText(el)); return !!t && oneLine([...el.querySelectorAll('a')].map(a=>flatText(a)).join(' ')).length>=t.length*.8; };
+/* text that sits straight in a box, outside any paragraph, gets a paragraph of its own; page furniture (links, "Share", "Advertisement") doesn't */
+const FURNITURE=/^(?:advertisement|sponsored|ad|share(?: this)?(?: article| story| post| page)?|print|save|email|tweet|pin(?: it)?|facebook|twitter|whatsapp|linkedin|copy link|(?:\d+ )?comments?|loading|read more|menu|search|close|skip to (?:main )?content|image|photo)?[\s.:…|·•]*$/i;
+function wrapLoose(box){
+  let run=[]; const put=()=>{ if(run.length){ const p=box.ownerDocument.createElement('p'); run[0].before(p); p.append(...run); if(FURNITURE.test(oneLine(flatText(p))) || mostlyLink(p)) p.replaceWith(...p.childNodes); } run=[]; };
+  for(const c of [...box.childNodes]){
+    if(c.nodeType!==1 && c.nodeType!==3) continue;
+    const el=c.nodeType===1, inner=el && !!c.querySelector(ART_BLOCK);
+    if(!el || (!inner && !c.matches(ART_BLOCK))){ run.push(c); continue; }
+    put(); if(c.matches(ART_LEAF+',li') || (!inner && c.matches('blockquote,dt,dd,figcaption,address,caption'))) continue;
+    wrapLoose(c); }
+  put();
+}
+/* the text of an article, in order: headings, paragraphs, captions, list lines (numbered lists keep their numbers) and table rows; lines
+   split by a break stay lines. Left out: lists and tables that are mostly links (menus, "read more"). */
 function articleParas(root){
-  const flat=(el,skip)=>{ let s=''; for(const c of el.childNodes){ if(c.nodeType===3) s+=c.nodeValue; else if(c.nodeType===1 && !(skip&&skip.has(c.localName))){ const b=BLOCK.has(c.localName); s+=(b?' ':'')+flat(c,skip)+(b?' ':''); } } return s; };
-  const tidy=s=>s.replace(/\s+/g,' ').trim(), LISTS=new Set(['ul','ol']), TEXT='p,blockquote,pre,h1,h2,h3,h4,h5,h6', paras=[], menus=new Map(), tables=new Map(), nums=new Map();
-  const onlyLink=el=>{ const t=tidy(flat(el)); return !!t && tidy([...el.querySelectorAll('a')].map(a=>flat(a)).join(' ')).length>=t.length*.8; };
-  const isMenu=l=>{ if(!menus.has(l)){ const it=[...l.children].filter(x=>x.localName==='li'); menus.set(l, it.filter(onlyLink).length*2>it.length); } return menus.get(l); };
-  const isData=t=>{ if(!tables.has(t)){ const cells=[...t.querySelectorAll('td,th')].map(c=>tidy(flat(c))); tables.set(t, !t.querySelector('table') && [...t.rows].some(r=>[...r.cells].filter(c=>tidy(flat(c))).length>1) && cells.every(c=>c.length<=300) && !onlyLink(t)); } return tables.get(t); };
-  root.querySelectorAll('h1,h2,h3,h4,p,li,blockquote,pre,tr,dt,dd,caption').forEach(el=>{
-    const tag=el.localName, up=el.parentElement; if(!up || up.closest(TEXT)) return;
-    const table=el.closest('table'); if(table && root.contains(table) && isData(table)){ if(tag!=='tr' && tag!=='caption') return; } else if(tag==='tr' || tag==='caption') return;
-    const li=up.closest('li'); if(li && root.contains(li) && tag!=='li') return;
-    if((tag==='dt'||tag==='dd') && el.querySelector('p,li,blockquote,pre,dl')) return;
-    if(tag==='tr'){ const t=[...el.cells].map(c=>tidy(flat(c))).filter(Boolean).join(' · '); if(t) paras.push({text:t}); return; }
-    const t=tidy(flat(el, tag==='li'? LISTS : null)); if(!t) return;
+  const LISTS=new Set(['ul','ol']), paras=[], menus=new Map(), tables=new Map(), nums=new Map();
+  const isMenu=l=>{ if(!menus.has(l)){ const it=[...l.children].filter(x=>x.localName==='li'); menus.set(l, it.filter(mostlyLink).length*2>it.length); } return menus.get(l); };
+  const isData=t=>{ if(!tables.has(t)){ const cells=[...t.querySelectorAll('td,th')].map(c=>oneLine(flatText(c))); tables.set(t, !t.querySelector('table') && [...t.rows].some(r=>[...r.cells].filter(c=>oneLine(flatText(c))).length>1) && cells.every(c=>c.length<=300) && !mostlyLink(t)); } return tables.get(t); };
+  const within=(el,sel)=>{ const x=el&&el.closest(sel); return x && root.contains(x)? x : null; };
+  root.querySelectorAll(ART_LEAF+',li,blockquote,tr,dt,dd,caption,figcaption,address').forEach(el=>{
+    const tag=el.localName, up=el.parentElement; if(!up || up.closest(ART_LEAF)) return;
+    const table=within(el,'table'); if(table && isData(table)){ if(tag!=='tr' && tag!=='caption') return; } else if(tag==='tr') return;
+    if(tag!=='li' && within(up,'li')) return;
+    if(/^(?:blockquote|dt|dd|caption|figcaption|address)$/.test(tag) && el.querySelector(ART_BLOCK)) return;   /* its own paragraphs follow */
+    if(tag==='tr'){ const t=[...el.cells].map(c=>oneLine(flatText(c))).filter(Boolean).join(' · '); if(t) paras.push({text:t}); return; }
+    const t=oneLine(flatText(el, tag==='li'? LISTS : null)); if(!t) return;
     if(/^h[1-4]$/.test(tag)){ paras.push({text:t, heading:true, level:+tag[1]-1}); return; }
+    if(/^h/.test(tag)){ paras.push({text:t, type:'h6'}); return; }   /* the smallest headings aren't chapters */
     if(tag==='li'){
-      const l=up.closest('ul,ol'); if(l && isMenu(l) && (t.length<25 || onlyLink(el))) return;
+      const l=up.closest('ul,ol'); if(l && isMenu(l) && (t.length<25 || mostlyLink(el))) return;
       const p={text:t, type:'li'}; let d=0; for(let x=l&&l.parentElement&&l.parentElement.closest('ul,ol'); x && root.contains(x); x=x.parentElement&&x.parentElement.closest('ul,ol')) d++; if(d) p.d=Math.min(3,d);
       if(l && l.localName==='ol' && !listNoNum(l)){ const v=parseInt(el.getAttribute('value'),10), st=parseInt(l.getAttribute('start'),10), n=!isNaN(v)? v : nums.has(l)? nums.get(l)+1 : isNaN(st)? 1 : st; nums.set(l,n); p.text=n+'. '+t; p.o=1; }
       paras.push(p); return; }
-    paras.push({text:t, type:tag==='pre'?'pre':'p', quote:tag==='blockquote'});
+    const pre=tag==='pre', quote=!!within(el,'blockquote');
+    const lines=(pre? [...el.querySelectorAll('br')].reduce((x,b)=>(b.replaceWith('\n'),x),el).textContent : flatText(el,null,'\n')).split('\n').map(oneLine);
+    for(let k=0;k<lines.length;k++) if(lines[k]) paras.push({text:lines[k], type:pre?'pre':'p', quote, v:!pre && !!(lines[k-1]||lines[k+1]), g:pre && k>0 && !lines[k-1]});
   });
   return paras;
+}
+/* picks the container holding the most paragraph text and reads it. What only looks like page furniture by its name (a form, a class with
+   "cookie", "promo", "related"…) stays when it holds the article itself */
+function extractArticle(html, url){
+  const doc=new DOMParser().parseFromString(html, 'text/html');
+  const metaC=(sel)=>(doc.querySelector(sel)?.getAttribute('content')||'').trim();
+  const title=oneLine(metaC('meta[property="og:title"]')||metaC('meta[name="twitter:title"]')||(doc.querySelector('head > title')?.textContent||''));
+  const body=doc.body||doc.documentElement, MAIN='h1,main,[role="main"],[itemprop="articleBody"]';
+  const size=el=>{ let n=oneLine(el.textContent).length; el.querySelectorAll('a').forEach(a=>{ n-=oneLine(a.textContent).length; }); return Math.max(0,n); };
+  const holdsMain=(el,all)=>el.contains(body) || ((el.matches(MAIN)||!!el.querySelector(MAIN)) && size(el)>=all*.25);
+  const outer=L=>L.filter(el=>!L.some(x=>x!==el && x.contains(el)));
+  doc.querySelectorAll('script,style,noscript,template,svg,iframe,button,select,textarea,nav,footer,aside').forEach(el=>el.remove());
+  let all=size(body);
+  doc.querySelectorAll('.sidebar,.menu,.nav,.ads,.advert,.social,.share,.comments,#comments').forEach(el=>{ if(!holdsMain(el,all)) el.remove(); });
+  all=size(body);
+  const byClass=re=>[...body.querySelectorAll('[class]')].filter(el=>re.test(el.getAttribute('class')));
+  const name=w=>new RegExp('(?:^|[\\s_-])'+w+'|[a-z]'+w[0].toUpperCase()+w.slice(1));
+  for(const L of [[...doc.querySelectorAll('form')], [...doc.querySelectorAll('header')].filter(el=>!el.closest('article')),
+    [...doc.querySelectorAll('[hidden],[aria-hidden="true"],[style*="display:none"],[style*="display: none"],.sr-only,.visually-hidden,.screen-reader-text')],
+    byClass(/cookie/i).filter(el=>{ const t=el.textContent; return t.length<1500 && /\b(?:accept|consent|privacy|preferences|we use|uses cookies)\b/i.test(t); }),
+    ...['related','subscribe','newsletter','promo(?!nt)'].map(w=>byClass(name(w)))]){
+    const O=outer(L.filter(el=>el.isConnected && size(el)<all*.5 && !holdsMain(el,all))), sum=O.reduce((n,el)=>n+size(el),0);
+    if(sum<all*.5) O.forEach(el=>el.remove()); }   /* half the page or more, alone or together: that is the article */
+  wrapLoose(body);
+  const pLen=(el)=>{ let n=0; el.querySelectorAll('p').forEach(p=>{ n+=p.textContent.trim().length; }); return n; };
+  const cands=[...new Set(doc.querySelectorAll('[itemprop="articleBody"],.entry-content,.post-content,.post-body,.article-body,.article-content,.story-body,.c-entry-content,article,main,[role="main"],.post,.entry,.content,#content'))];
+  let best=0; const scored=cands.map(c=>{ const sc=pLen(c); if(sc>best) best=sc; return [c,sc]; });
+  let root=body;
+  if(best>=200){ let tight=Infinity; for(const [c,sc] of scored){ if(sc>=best*0.85){ const len=c.textContent.length; if(len<tight){ tight=len; root=c; } } } }
+  const h1=oneLine((root.querySelector('h1')||doc.querySelector('h1'))?.textContent||'');
+  const paras=articleParas(root), textLen=paras.reduce((n,p)=>n+(p.heading?0:p.text.length),0);
+  let out=fromParagraphs(paras);
+  if(textLen<300){ const ctx=newCtx(false); walkHTML(root,ctx,''); if(ctx.words.length>out.words.length) out={words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, chapters:headChapters(ctx)}; }   /* hardly any text: take all there is */
+  const byline=[metaC('meta[name="author"]'),metaC('meta[property="article:author"]'),metaC('meta[name="byl"]').replace(/^by\s+/i,'')].find(x=>x&&!/^https?:/i.test(x))||'';
+  const subjects=[...new Set([...doc.querySelectorAll('meta[property="article:tag"],meta[property="article:section"]')].map(m=>(m.getAttribute('content')||'').trim()).concat(metaC('meta[name="keywords"]').split(',').map(x=>x.trim())).filter(x=>x&&x.length<=40))].slice(0,12);
+  return {title:title||h1.slice(0,120), author:byline.slice(0,80), subjects, ...out};
+}
+/* a link to a plain text or Markdown file is read like the file */
+function linkedText(html, url){
+  const name=decodeURI(new URL(url).pathname.split('/').pop()||''), ext=(/\.(txt|text|md|markdown)$/i.exec(name)||[])[1]; if(!ext || /<(?:!doctype|html|head|body)\b/i.test(html.slice(0,3000))) return null;
+  return {title:name.replace(/\.[^.]+$/,''), kind:/^m/i.test(ext)?'md':'text', ...(/^m/i.test(ext)? fromMarkdown(html) : fromPlainText(html))};
 }
 function mdInline(t){
   const keep=[], hold=h=>'\u0001'+(keep.push(h)-1)+'\u0002';
@@ -2129,9 +2254,9 @@ async function loadLink(raw){
     else if(got.kind==='pdf') d=await parsePdf(got.buf.buffer, got.name, (m,p)=>P(m,45+p*0.5));
     else {
       P('Finding the article text…', 85); await yieldUI();
-      const a=extractArticle(got.html, url);
-      if(a.words.length<20) throw new Error('The page loaded, but eReader couldn’t find article text on it. It may need a login or only show the story after scripts run. Try copying the text and using Paste text.');
-      d={...a, title:a.title||got.host, kind:'link'};
+      d=linkedText(got.html, url); const a=d||extractArticle(got.html, url);
+      if(!d && a.words.length<20) throw new Error('The page loaded, but eReader couldn’t find article text on it. It may need a login or only show the story after scripts run. Try copying the text and using Paste text.');
+      d=d||{...a, title:a.title||got.host, kind:'link'};
     }
     if(ctl.signal.aborted){ const er=new Error('cancelled'); er.cancelled=true; throw er; }
     d.source=url;
@@ -2146,28 +2271,6 @@ async function loadLink(raw){
   }finally{ linkBusy=false; }
 }
 
-/* picks the container holding the most paragraph text, keeps block boundaries, skips nested duplicates */
-function extractArticle(html, url){
-  const doc=new DOMParser().parseFromString(html, 'text/html');
-  const metaC=(sel)=>(doc.querySelector(sel)?.getAttribute('content')||'').trim();
-  const title=(metaC('meta[property="og:title"]')||metaC('meta[name="twitter:title"]')||(doc.querySelector('head > title')?.textContent||'')).replace(/\s+/g,' ').trim();
-  doc.querySelectorAll('script,style,noscript,template,svg,iframe,form,button,select,nav,footer,aside,[hidden],[aria-hidden="true"],.sidebar,.menu,.nav,.ads,.advert,.social,.share,.comments,#comments,[class*="related"],[class*="subscribe"],[class*="newsletter"],[class*="cookie"],[class*="promo"]').forEach(el=>el.remove());
-  doc.querySelectorAll('header').forEach(el=>{ if(!el.closest('article')) el.remove(); });
-  const body=doc.body||doc.documentElement;
-  const pLen=(el)=>{ let n=0; el.querySelectorAll('p').forEach(p=>{ n+=p.textContent.trim().length; }); return n; };
-  const cands=[...new Set(doc.querySelectorAll('[itemprop="articleBody"],.entry-content,.post-content,.post-body,.article-body,.article-content,.story-body,.c-entry-content,article,main,[role="main"],.post,.entry,.content,#content'))];
-  let best=0; const scored=cands.map(c=>{ const sc=pLen(c); if(sc>best) best=sc; return [c,sc]; });
-  let root=body;
-  if(best>=200){ let tight=Infinity; for(const [c,sc] of scored){ if(sc>=best*0.85){ const len=c.textContent.length; if(len<tight){ tight=len; root=c; } } } }
-  const paras=articleParas(root);
-  const h1=(root.querySelector('h1')||doc.querySelector('h1'))?.textContent.replace(/\s+/g,' ').trim()||'';
-  let out=fromParagraphs(paras);
-  const textLen=paras.reduce((n,p)=>n+(p.heading?0:p.text.length),0);
-const byline=[metaC('meta[name="author"]'),metaC('meta[property="article:author"]'),metaC('meta[name="byl"]').replace(/^by\s+/i,'')].find(x=>x&&!/^https?:/i.test(x))||'';
-  const subjects=[...new Set([...doc.querySelectorAll('meta[property="article:tag"],meta[property="article:section"]')].map(m=>(m.getAttribute('content')||'').trim()).concat(metaC('meta[name="keywords"]').split(',').map(x=>x.trim())).filter(x=>x&&x.length<=40))].slice(0,12);
-  { /* some sites keep text outside paragraph tags (a reply under a quoted letter, say); when the full walk finds clearly more, use it */ const ctx=newCtx(false); walkHTML(root,ctx,''); if(textLen<300 ? ctx.words.length>out.words.length : ctx.words.length>out.words.length*1.3+20){ const ch=headChapters(ctx); out={words:ctx.words, ends:ctx.ends, blocks:ctx.blocks, wf:ctx.wf, chapters:ch}; } }
-  return {title:title||h1.slice(0,120), author:byline.slice(0,80), subjects, ...out};
-}
 $('#fileIn').addEventListener('change',async e=>{
   const f=e.target.files[0]; if(!f) return;
   e.target.value='';
@@ -2194,7 +2297,7 @@ const pgView=$('#pagesView'), pgFlow=$('#pgFlow'), scView=$('#scrollView'), scFl
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
 
 /* ---------- speed-reading engine (one word at a time) ---------- */
-const isSentEnd=(k)=>R.ends.has(k)||SENT.test(R.words[k]||'');
+const isSentEnd=(k)=>R.ends.has(k)||(SENT.test(R.words[k]||'')&&!abbrAt(k));
 function chunkEnd(i){
   if(i>=R.n) return R.n;
   let j=i+1; while(j<R.n && (glued(j)||isDashTok(j))) j++;   /* a superscript, note number or dash travels with its word */
@@ -2353,7 +2456,7 @@ function delayFor(i,j){
   for(let k=i;k<j;k++){ if(k>i && (glued(k)||isDashTok(k)||isNote(k))) continue; let m=1; if(S.longWord){ const L=R.words[k].replace(/[^\p{L}\p{N}]/gu,'').length; if(L>7) m+=Math.min(.7,(L-7)*.07); } m+=hyphenSlow(R.words[k]); t+=base*m; }
   let last=j-1; while(last>i && isNote(last)) last--;
   if(R.ends.has(last)) t+=base*(S.paraPause-1);
-  else if(SENT.test(R.words[last])) t+=base*(S.sentPause-1);
+  else if(isSentEnd(last)) t+=base*(S.sentPause-1);
   else if(SOFT.test(R.words[last])) t+=base*(S.commaPause-1);
   if(S.adaptive) t*=difficulty(i);
   return t;
@@ -2458,7 +2561,7 @@ function buildSections(){
   const n=R.n, B=R.blocks; const starts=new Set([0]);
   const snap=(i)=>B.length? B[blockAt(i)].s : i;
   for(const s of (R.text.secs||[])) if(s>0&&s<n) starts.add(snap(s));
-  for(const c of (R.meta.chapters||[])) if((c.d||0)===0 && c.i>0 && c.i<n) starts.add(snap(c.i));
+  for(const c of (R.meta.chapters||[])) if((c.d||0)===0 && !c.pg && c.i>0 && c.i<n) starts.add(snap(c.i));   /* a PDF's pages (pg) run on */
   /* with its printed chapter list left out, a book's title stands right above its first chapter */
   if(R.menus && popNav()) for(const m of R.menus.values()) if(B[m.be]) starts.delete(B[m.be].s);
   const arr=[...starts].sort((a,b)=>a-b); const out=[];
@@ -2613,11 +2716,11 @@ function pgApplyGeom(){
 }
 /* whole-book page numbers: each section's page count is measured in the background for the current
    text settings; sections not measured yet are estimated from the ones that are */
-const PC={sig:'', counts:[], token:0, fontGen:0};
+const PC={sig:'', counts:[], starts:[], token:0, fontGen:0};   /* starts: the first word of each page of a section */
 function pcSync(){
   const g=P.g; const sig=[R.meta.id,R.SEC.length,g.W,g.H,g.two,S.size,S.lineH,S.margin,S.para,S.justify,S.hyphen,S.boldText,S.wordStart,S.font,R.bookFamily,S.focus,PC.fontGen].join('|');
   if(sig===PC.sig && PC.counts.length===R.SEC.length) return;
-  PC.sig=sig; PC.counts=new Array(R.SEC.length).fill(0); pcRun();
+  PC.sig=sig; PC.counts=new Array(R.SEC.length).fill(0); PC.starts=[]; pcRun();
 }
 async function pcRun(){
   const tok=++PC.token; const m=$('#pgMeasure'); const g=P.g; const here=secAt(R.pos);
@@ -2626,15 +2729,23 @@ async function pcRun(){
   let t=performance.now(), n=0;
   for(const k of order){
     if(tok!==PC.token || R.mode!=='pages') return;
-    if(PC.counts[k]) continue;
+    if(PC.starts[k]) continue;
     m.innerHTML=sectionHTML(k);
     const imgs=[...m.getElementsByTagName('img')];
     if(imgs.length){ await Promise.race([Promise.all(imgs.map(im=>im.decode?im.decode().catch(()=>{}):0)), sleep(800)]); if(tok!==PC.token || R.mode!=='pages') return; }
     const cols=Math.max(1,Math.round((m.scrollWidth+g.gap)/(g.cw+g.gap)));
     if(!PC.counts[k]) PC.counts[k]=Math.max(1,Math.ceil(cols/g.colsPer));
+    PC.starts[k]=pageStarts(m, R.SEC[k][0], PC.counts[k], g.stride);
     if(performance.now()-t>10){ m.innerHTML=''; await sleep(40); t=performance.now(); if(++n%6===0 && tok===PC.token) updateChrome(); }
   }
   m.innerHTML=''; if(tok===PC.token) updateChrome();
+}
+/* the first word of every page of the section laid out in m */
+function pageStarts(m, a, pages, stride){
+  const ws=m.querySelectorAll('w'), x0=m.getBoundingClientRect().left, out=[a]; let lo=0;
+  const page=q=>{ let r=null; while(q<ws.length && !(r=ws[q].getClientRects()[0])) q++; return r? Math.floor((r.left-x0+2)/stride) : Infinity; };   /* a word that isn't shown is where the next one is */
+  for(let p=1;p<pages;p++){ let hi=ws.length; while(lo<hi){ const q=(lo+hi)>>1; if(page(q)>=p) hi=q; else lo=q+1; } out.push(a+lo); }
+  return out;
 }
 function bookPages(){
   const c=PC.counts; let kw=0, kp=0;
@@ -3695,7 +3806,7 @@ function quoteImage(s,e, style){
     <div class="seg" style="margin-bottom:12px">${[['light','Light'],['sepia','Sepia'],['dark','Dark']].map(([k,l])=>`<button type="button" data-act="sty" data-s="${k}" aria-pressed="${k===style}">${l}</button>`).join('')}</div>
     <div class="row"><button class="btn primary" type="button" data-act="share">Share or save</button></div>`, {
     sty:(b)=>{ LS.set('qstyle',b.dataset.s); quoteImage(s,e,b.dataset.s); },
-    share:()=>{ c.toBlob(async blob=>{ const name=(R.meta.title||'Quote').replace(/[^\w\s-]/g,'').slice(0,40).trim()+' quote.png'; const file=new File([blob], name, {type:'image/png'});
+    share:()=>{ c.toBlob(async blob=>{ const name=fileName(R.meta.title,'Quote',40)+' quote.png'; const file=new File([blob], name, {type:'image/png'});
       try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; } }catch(err){ if(err&&err.name==='AbortError') return; }
       const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); toast('Image saved'); }, 'image/png'); }
   });
@@ -4071,7 +4182,9 @@ function placeLabel(i){
     const c=PC.counts||[]; let kw=0, kp=0; for(let k=0;k<R.SEC.length;k++) if(c[k]){ kw+=R.SEC[k][1]-R.SEC[k][0]; kp+=c[k]; }
     const wpp=kp? kw/kp : 280; let before=0;
     for(let k=0;k<R.SEC.length;k++){ const [a,b]=R.SEC[k]; const n=c[k]||Math.max(1,Math.round((b-a)/wpp));
-      if(i<b || k===R.SEC.length-1) return 'Page '+(before+Math.min(n-1,Math.floor(n*(i-a)/Math.max(1,b-a)))+1).toLocaleString();
+      if(i<b || k===R.SEC.length-1){ const L=PC.starts[k]; let p=Math.floor(n*(i-a)/Math.max(1,b-a));   /* a guess, until the section has been measured */
+        if(k===P.k && wordEl(i)) p=pgPageOfEl(wordEl(i)); else if(L){ p=0; for(let lo=1, hi=L.length-1; lo<=hi;){ const m=(lo+hi)>>1; if(L[m]<=i){ p=m; lo=m+1; } else hi=m-1; } }
+        return 'Page '+(before+Math.min(n-1,p)+1).toLocaleString(); }
       before+=n; }
   }
   return 'Location '+(i+1).toLocaleString();
@@ -4731,13 +4844,29 @@ const coreOf=w=>String(w||'').replace(/^[(\[“"‘']+/,'').replace(/[.,;:!?)\]�
 const isRef=w=>REF_RE.test(coreOf(w));
 /* a book name (or abbreviation) that is followed by chapter:verse */
 const bookAtWord=k=>{ const b=BIBLE_BOOKS[bookKey(R.words[k]||'')]; return b && isRef(R.words[k+1]) ? b : null; };
-/* the period after these isn't the end of a sentence, so speech isn't split there */
+/* the period of an abbreviation isn't the end of a sentence ("Mr. Holmes", "the U.S. Senate", "Jan. 5"); shared by Speed's pauses,
+   sentence steps, saved words and read aloud. Titles never end one; the others do when a new sentence seems to follow */
+const AB_TITLE=/^(?:Mr|Mrs|Ms|Dr|St|Prof|Rev|Hon|Capt|Sgt|Gov|Gen|Col|Lt|Maj|Cpl|Pvt|Cmdr|Adm|Sen|Rep|Pres|Supt|Messrs|Mme|Mlle|Mgr|Msgr|Fr|Mt|Ft)\.$/;
+const AB_OTHER=/^(?:(?:\p{L}\.){2,}|Ph\.?D\.|etc\.|cf\.|vs\.|viz\.|ca\.|approx\.|Jr\.|Sr\.|Esq\.|Inc\.|Ltd\.|Co\.|Corp\.|Bros\.|Ave\.|Blvd\.|Rd\.|Dept\.|est\.|pp\.|vols?\.|chs?\.|chap\.|vv\.|ff\.)$/iu;
+const AB_MONTH=/^(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.$/, AB_NUM=/^(?:ft|in|lbs?|oz|yds?|mi|hrs?|mins?|secs?)\.$/, AB_NO=/^(?:Nos?|Figs?|Vol|Ch|p|v)\.$/i;
+const AB_NEW=/^(?:The|A|An|He|She|It|They|We|You|I|His|Her|Its|Their|Our|My|Your|This|That|These|Those|There|Then|In|On|At|As|For|From|By|To|With|But|And|Or|So|If|When|While|After|Before|What|Who|Why|How|Not|No|Yes|Now|However|Every|All|Some|Many|One|Nobody|Once|Here|Even|Yet|Still|Perhaps|Mr\.|Mrs\.|Dr\.)$/;
+function abbrAt(k){
+  const w=(R.words[k]||'').replace(/^[(\[“"‘']+/,''), bare=w.replace(/[)\]”"’'»]+$/,''); if(!bare.endsWith('.')) return false;
+  let n=k+1; while(n<R.n && (isNote(n)||isDashTok(n))) n++; if(n>=R.n) return false;
+  const nx=R.words[n].replace(/^[(\[“"‘']+/,''), num=/^\d/.test(nx), low=/^\p{Ll}/u.test(nx), opens=/^[“"]/.test(R.words[n]);
+  if(AB_TITLE.test(bare)) return (bare===w || low) && !(/^(?:St|Mt|Ft)/.test(bare) && AB_NEW.test(nx));
+  if(/^\p{Lu}\.$/u.test(bare)){ const ini=/^\p{Lu}\.$/u; if(ini.test(nx) || ini.test(R.words[k-1]||'')) return !AB_NEW.test(nx); return bare!=='I.' && /^\p{L}/u.test(nx) && !AB_NEW.test(nx) && !opens; }   /* initials: C. S. Lewis */
+  if(AB_MONTH.test(bare)) return num || low;
+  if(AB_NO.test(bare)) return num;
+  if(AB_NUM.test(bare)) return /\d$/.test(R.words[k-1]||'') && !(/^\p{Lu}/u.test(nx));
+  if(AB_OTHER.test(bare)) return low || num || (/^[,;:—–-]/.test(nx)) || (!opens && /^\p{Lu}/u.test(nx) && !AB_NEW.test(nx) && !/^(?:etc|[ap]\.m)\.$/i.test(bare));
+  return false;
+}
+/* speech isn't split after these */
 function noBreakAfter(k){
   const w=R.words[k]||''; const bare=w.replace(/[)\]”"’']+$/,'');
-  if(bookAtWord(k)) return true;
-  if(ABBR[bare] && bare.endsWith('.')) return true;
-  if(/^(St|Mt|Rev|No|no|p|pp|v|vv|ch|cf|vs|ca|c|vol|Gen|Ex|Lev|Num|Deut|Isa|Jer|Ezek|Dan|Matt|Rom|Cor|Gal|Eph|Phil|Col|Heb|Jas|Pet|Ps|Prov|Eccl|Gal|Thess|Tim)\.$/.test(bare)) return true;
-  if(/^[A-Z]\.$/.test(bare)) return true; /* initials: C. S. Lewis */
+  if(bookAtWord(k) || abbrAt(k)) return true;
+  if(/^(Mt|p|pp|v|vv|ch|chs|chap|vol|vols|ff|c|Gen|Ex|Lev|Num|Deut|Isa|Jer|Ezek|Dan|Matt|Rom|Cor|Gal|Eph|Phil|Col|Heb|Jas|Pet|Ps|Prov|Eccl|Gal|Thess|Tim)\.$/.test(bare)) return true;
   return false;
 }
 /* verse numbers aren't read aloud (Dec 17): the raised numbers in a Bible, and those its stylesheet marks as verse numbers */
@@ -5618,11 +5747,10 @@ async function abChapterFiles(){
   const mf=await abManifest(); if(!mf) return [];
   const chs=abTopChapters(), groups=new Map();
   for(const p of [...mf.parts].sort((a,b)=>a.i-b.i)){ const q=abChapterIndex(p.i); if(!groups.has(q)) groups.set(q,[]); groups.get(q).push(p); }
-  const clean=s=>String(s||'').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
   const out=[];
   for(const [q, parts] of groups){
     const title=chs[q]? chs[q].t : (q? 'Part '+(q+1) : 'Start');
-    const name=`${String(q+1).padStart(2,'0')} ${clean(title)||'Chapter'} - ${clean(R.meta.title)}.mp3`;
+    const name=`${String(q+1).padStart(2,'0')} ${fileName(title,'Chapter',80)} - ${fileName(R.meta.title,'Book',80)}.mp3`;
     out.push({q, title, name, parts, size:parts.reduce((a,p)=>a+(p.size||0),0), dur:parts.reduce((a,p)=>a+p.dur,0)});
   }
   return out;
@@ -5659,11 +5787,29 @@ async function shareFiles(fs){
 }
 
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.31.3';
+const APP_VERSION='2026.12.31.4';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.31.4', d:'Dec 31, 2026',
+    items:[
+      { k:'new', h:'Replace a book, keep your notes', snip:'replace',
+        t:'Add a newer copy of a book, file or web page and tap Replace it. Your place, highlights and notes move to the same words.' },
+      { k:'new', h:'A PDF’s own chapters', snip:'txtchap',
+        t:'Contents shows the chapters a PDF comes with. Add an old PDF again and replace it to see them.' },
+      { k:'change', h:'PDFs read straight through',
+        t:'Running titles and page numbers are left out, and sentences carry on over the page.' }
+    ],
+    fixes:['A book added back from the archive has its highlights, bookmarks and place on the right words, even if its text changed.',
+      'Web pages that said no article text was found, such as a recipe filed under cookies, now load.',
+      'Web pages keep captions, small headings, boxed text and the lines of a poem. A link to a text file gets its chapters.',
+      'Speed, sentence steps and read aloud no longer stop after “Mr.”, “U.S.” or “Jan.”.',
+      'Stats starts the new day at 0 when it was left open overnight.',
+      'Archiving a finished book shows the day you finished it.',
+      'Page numbers in Contents, Bookmarks and Notes match the page.',
+      'Library cards stay the same width while you search.',
+      'Exported files keep accented letters in their names.'] },
   { v:'2026.12.31.3', d:'Dec 31, 2026',
     items:[
       { k:'change', h:'Pasted text looks right', snip:'pastemd',
@@ -5833,6 +5979,13 @@ const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  replace:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card">
+      <span class="sn-btn sn-hit">Replace it<i class="sn-tap"></i></span>
+      <span class="sn-btn">Open the one I have</span>
+      <div class="sn-line w80" style="background:var(--hl1);height:9px"></div>
+    </div>
+  </div>`,
   pastemd:()=>`<div class="snip" style="--snt:4.4s">
     <div class="sn-card" style="font-family:var(--f-read,Georgia,serif);font-size:13px;gap:6px">
       <div class="sn-row" style="justify-content:flex-start;gap:4px"><b>Key point:</b><i>Romans 8</i></div>
@@ -6034,27 +6187,65 @@ async function storageSheet(again){
 }
 /* Before a starter-shelf book's download is deleted, remember a few words at each saved place (reading position,
    highlights, bookmarks). If the book later downloads with a different word count (import rules changed since), the
-   places are found again by those words (moveToAnchors in fetchShelfBook), so notes don't drift. */
-async function keepAnchors(d){
-  try{ const t=await Store.get('texts',d.id); if(!t||!t.words) return;
-    const idx=new Set(); if(typeof d.pos==='number') idx.add(d.pos); const lp=LS.get('pos.'+d.id,null); if(lp&&typeof lp.pos==='number') idx.add(lp.pos);
-    (d.highlights||[]).forEach(h=>{ idx.add(h.s); idx.add(h.e); }); (d.bookmarks||[]).forEach(b=>idx.add(b.i));
-    const a={}; for(const i of idx) if(i>=0&&i<t.words.length) a[i]=t.words.slice(i,i+6).join(' ');
-    d.reAnc={n:t.words.length, a}; }catch(e){}
+   places are found again by those words (moveToAnchors), so notes don't drift. Adding back an archived book and replacing a book
+   with a newer copy (f_js3.js) use the same. */
+/* a place in a book's words: e, a highlight's last word; q, its words (or the ones that follow); b and a, the words before and after it */
+const anchorAt=(t,s,e)=>({i:s, ...(e!=null?{e}:{}), q:joinWords(t,s,e!=null?e:s+7), b:s>0?joinWords(t,Math.max(0,s-8),s-1):'', a:e!=null?joinWords(t,e+1,e+8):''});
+function anchorsOf(d,t){
+  const L=[], pt=i=>{ if(typeof i==='number' && i>0 && i<t.words.length) L.push(anchorAt(t,i)); }; pt(d.pos); pt((LS.get('pos.'+d.id,null)||{}).pos); pt(LS.get('tear.'+d.id,null)); pt(d.nearAsked);
+  for(const b of d.bookmarks||[]) pt(b.i); for(const h of d.highlights||[]) if(h.s<t.words.length) L.push(anchorAt(t,h.s,h.e));
+  for(const w of WORDS) if(w.docId===d.id && w.pos<t.words.length) L.push(anchorAt(t,w.pos,w.pos));
+  return {n:t.words.length, L};
 }
-function moveToAnchors(meta, words){
-  const R0=meta.reAnc; delete meta.reAnc; if(!R0 || R0.n===words.length) return;
-  const nz=w=>String(w||'').toLowerCase().replace(/[\u00ad]/g,'').replace(/[^\p{L}\p{N}]+/gu,'');
-  const key=s=>String(s).split(' ').map(nz).filter(Boolean).slice(0,4).join(' ');
-  const memo={};
-  const M=i=>{ if(i in memo) return memo[i]; const s=R0.a[i]; const guess=Math.min(words.length-1, Math.round(i*words.length/R0.n)); if(!s) return memo[i]=guess;
-    const k=key(s); const W=Math.max(300, Math.round(words.length*0.02)); let best=-1;
-    for(let d=0; d<=W && best<0; d++) for(const j of d?[guess-d,guess+d]:[guess]){ if(j<0||j>=words.length) continue; const parts=[]; for(let q=j;q<words.length&&parts.length<4;q++){ const x=nz(words[q]); if(x) parts.push(x); if(q-j>8) break; } if(parts.join(' ')===k){ best=j; break; } }
-    return memo[i]= best>=0?best:guess; };
-  if(typeof meta.pos==='number') meta.pos=M(meta.pos);
-  const lp=LS.get('pos.'+meta.id,null); if(lp && typeof lp.pos==='number'){ lp.pos=M(lp.pos); LS.set('pos.'+meta.id,lp); }
-  if(Array.isArray(meta.highlights)) meta.highlights=meta.highlights.map(h=>Object.assign({},h,{s:M(h.s), e:Math.max(M(h.s),M(h.e))}));
-  if(Array.isArray(meta.bookmarks)) meta.bookmarks=meta.bookmarks.map(b=>Object.assign({},b,{i:M(b.i)}));
+async function keepAnchors(d){ try{ const t=await Store.get('texts',d.id); if(t&&t.words) d.reAnc=anchorsOf(d,t); }catch(e){} }
+/* the anchors an archived book kept (older records have no words around a place, only the highlight's own) */
+function keptAnchors(kp,count){
+  const L=[]; if(kp.progress && kp.progress.pos>0) L.push({i:kp.progress.pos, q:kp.progress.q||'', b:kp.progress.b||''});
+  for(const b of kp.bookmarks||[]) L.push({i:b.i, q:b.q||'', b:b.b||''}); for(const h of kp.highlights||[]) L.push({i:h.s, e:h.e, q:h.q||'', b:h.b||'', a:h.a||''});
+  return {n:count, L};
+}
+const bareWord=w=>String(w||'').toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu,'');
+/* Finds places again in another copy of the book. The text is compared as one run of letters, so it doesn't matter where words are split
+   or what the punctuation is. Long quotes are looked up first; the short ones are then looked for near where those went. */
+function placeFinder(text, R0){
+  const W=text.words, wf=text.wf&&text.wf.length===W.length?text.wf:null, n=W.length, off=new Int32Array(n+1); let s='';
+  for(let k=0;k<n;k++){ off[k]=s.length; if(!(wf&&wf[k]&F_N)) s+=bareWord(W[k]); } off[n]=s.length;
+  const wordOf=c=>{ let lo=0, hi=n-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(off[m]<=c) lo=m; else hi=m-1; } return lo; };
+  const edge=c=>c>=s.length || off[wordOf(c)]===c;
+  const find=(q,near)=>{ if(!q) return -1; const ok=c=>edge(c) && (q.length>=12 || edge(c+q.length));
+    let f=s.indexOf(q,near), r=near>0? s.lastIndexOf(q,near-1) : -1; while(f>=0 && !ok(f)) f=s.indexOf(q,f+1); while(r>=0 && !ok(r)) r=r>0? s.lastIndexOf(q,r-1) : -1;
+    return f<0? r : r<0? f : f-near<=near-r? f : r; };
+  const known=[], out=new Map(), clampW=i=>Math.max(0,Math.min(n-1,i));
+  const guess=i=>{ let k=null; for(const x of known) if(!k || Math.abs(x[0]-i)<Math.abs(k[0]-i)) k=x; return clampW(k? i+k[1]-k[0] : Math.round(i*n/Math.max(1,R0.n))); };
+  const L=R0.L.map(x=>({...x, w:String(x.q||'').split(/\s+/).map(bareWord).filter(Boolean), bb:bareWord(x.b), aa:bareWord(x.a)})).sort((x,y)=>Math.min(80,y.w.join('').length+y.bb.length)-Math.min(80,x.w.join('').length+x.bb.length));
+  const put=(x,c,c2)=>{ const a=wordOf(c), b=x.e==null? a : Math.max(a,wordOf(Math.max(c,c2-1))); if(x.q.length>=12 || x.bb || x.aa) known.push([x.i,a]); out.set(x.key,{s:a,e:b}); };
+  const rest=[]; for(const x of L){ x.key=x.i+'-'+(x.e==null?'':x.e); x.q=x.w.join(''); if(out.has(x.key)) continue; const near=off[guess(x.i)]; let c=-1;
+    if(x.q) for(const [b,a] of [[x.bb,x.aa],[x.bb,''],['',x.aa],['','']]){ const at=find(b+x.q+a,near); if(at>=0){ c=at+b.length; break; } }
+    if(c>=0) put(x,c,c+x.q.length); else rest.push(x); }
+  for(const x of rest){ if(out.has(x.key)) continue; const g=guess(x.i), near=off[g], far=Math.max(2500,s.length*.02), C=[];   /* changed inside: its first or last words, near where it should be */
+    for(const m of [8,5]) if(!C.length && x.w.length>m){ const h=x.w.slice(0,m).join(''), z=x.w.slice(-m).join(''), a=find(h,near), q=x.q.length;
+      if(a>=0) C.push([a,-1]); const t=x.e==null? -1 : find(z,near+Math.max(0,q-z.length)); if(t>=0) C.push([-1,t+z.length]);
+      if(C.length===2){ const d=t+z.length-a; if(d>h.length && d<=q*1.5+60) C.splice(0,2,[a,t+z.length]); }
+      for(const y of C.splice(0)){ const c=y[0]<0? off[wordOf(Math.max(0,y[1]-q))] : y[0], c2=y[1]<0? Math.min(s.length,c+q) : y[1]; if(Math.abs(c-near)<=far) C.push([c,c2]); } }
+    C.sort((a,b)=>Math.abs(a[0]-near)-Math.abs(b[0]-near)); if(C[0]) put(x,...C[0]); else out.set(x.key,{s:g, e:clampW(g+(x.e==null?0:x.e-x.i)), lost:!!x.q}); }
+  return out;
+}
+/* moves every saved place of a book (its reading place, highlights, bookmarks, saved words) into a new copy's words. A highlight whose words are
+   gone keeps them in its note. Returns how many there were */
+function moveToAnchors(meta, text){
+  let R0=meta.reAnc; delete meta.reAnc; if(!R0) return 0; const W=text.words, n=W.length;
+  if(R0.a) R0={n:R0.n, L:Object.keys(R0.a).map(i=>({i:+i, q:R0.a[i]}))};   /* kept by a version before Jan 2027 */
+  if(R0.n===n && R0.L.every(x=>{ const a=bareWord(joinWords(text,x.i,x.e==null?x.i+11:x.e)), q=bareWord(x.q); return a.startsWith(q) || q.startsWith(a); })) return 0;   /* the same copy */
+  const F=placeFinder(text,R0), P=i=>{ if(!(i>0)) return i; const x=F.get(i+'-'); return x? x.s : Math.min(n-1,Math.round(i*n/Math.max(1,R0.n))); };
+  if(typeof meta.pos==='number') meta.pos=P(meta.pos); if(typeof meta.nearAsked==='number') meta.nearAsked=P(meta.nearAsked);
+  const lp=LS.get('pos.'+meta.id,null); if(lp && typeof lp.pos==='number'){ lp.pos=P(lp.pos); LS.set('pos.'+meta.id,lp); }
+  const tr=LS.get('tear.'+meta.id,null); if(typeof tr==='number') LS.set('tear.'+meta.id,P(tr));
+  let lost=0;
+  if(Array.isArray(meta.highlights)) meta.highlights=meta.highlights.map(h=>{ const x=F.get(h.s+'-'+h.e); if(!x){ const s=P(h.s); return {...h, s, e:Math.max(s,P(h.e))}; }
+    if(!x.lost) return {...h, s:x.s, e:x.e}; lost++; const q=(R0.L.find(y=>y.i===h.s && y.e===h.e)||{}).q; return {...h, s:x.s, e:x.s, note:(h.note? h.note+'\n\n' : '')+'These words aren’t in the new copy: “'+q+'”'}; });
+  if(Array.isArray(meta.bookmarks)) meta.bookmarks=meta.bookmarks.map(b=>({...b, i:P(b.i)}));
+  let ws=false; for(const w of WORDS) if(w.docId===meta.id){ const x=F.get(w.pos+'-'+w.pos); w.pos=x? x.s : P(w.pos); ws=true; } if(ws) saveWords();
+  return lost;
 }
 function stgCollapse(row){
   if(!row) return; row.style.height=row.offsetHeight+'px'; row.style.transition='height .22s ease'; void row.offsetHeight; row.style.height='0';
@@ -6177,6 +6368,8 @@ async function exportData(src){
   const groups=[]; for(const it of items){ const c=ch(it.i); if(!groups.length || groups[groups.length-1].c!==c) groups.push({c, L:[]}); groups[groups.length-1].L.push(it); }
   return {items, groups, pct:i=>src.count?pctOf(src,i):null};
 }
+/* a title as a file name: every letter stays, only what a file name can't hold goes */
+const fileName=(t,none,max)=>[...String(t||'').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g,' ').replace(/\s+/g,' ').trim().replace(/^\.+/,'')].slice(0,max).join('').trim()||none;
 async function exportBook(src, fmt){
   const {items, groups, pct}=await exportData(src);
   const nH=items.filter(x=>x.kind==='h'&&x.q).length, nN=items.filter(x=>x.note).length, nB=items.filter(x=>x.kind==='b').length;
@@ -6205,7 +6398,7 @@ blockquote{margin:0}.n{margin:6px 0 0;font-family:system-ui,sans-serif;font-size
 </style></head><body><h1>${esc(src.title)}</h1>${src.author?`<p class="by">${esc(src.author)}</p>`:''}<p class="meta">Exported from eReader on ${day} · ${sum}</p>${body||'<p>Nothing saved yet.</p>'}</body></html>`;
     type='text/html'; ext='html';
   }
-  const name=(src.title||'Book').replace(/[^\w\s-]/g,'').replace(/\s+/g,' ').trim().slice(0,50)+' - highlights.'+ext;
+  const name=fileName(src.title,'Book',50)+' - highlights.'+ext;
   const file=new File([out], name, {type});
   closeSheet();
   try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; } }catch(err){ if(err&&err.name==='AbortError') return; }
@@ -6341,6 +6534,10 @@ function todayMs(){ const st=LS.get('stats',{}); return (st[dayKey()]||{}).ms||0
 function dayGoalMins(k,st){ if(k===dayKey()) return S.goalMins||0; const g=st&&st[k]&&st[k].goal; return g>=0&&g!=null? g : Math.max(0,S.goalLegacy||0); }   /* never below 0: every day would count as met, without end */
 function setGoalMins(v){ v=Math.max(0,Math.min(1440,Math.round(+v)||0)); S.goalMins=v; const st=LS.get('stats',{}), k=dayKey(); if(st[k]){ st[k].goal=v; LS.set('stats',st); } saveSettings(); }
 function updateToday(){ try{ goalRing(); }catch(e){} }
+/* a new day started while eReader was open or in the background: today's numbers start again */
+let shownDay=dayKey();
+function newDay(){ if(document.hidden || dayKey()===shownDay) return; shownDay=dayKey(); updateToday(); if(!$('#v-stats').hidden) renderStats(true); }
+document.addEventListener('visibilitychange',newDay); setInterval(newDay,30000);
 function recordStats(ms, words, any){   /* words 0: time on a page that isn't turned yet; any: count the words even if the time is short */
   if(!(any? words>0 : ms>=500)) return; const st=LS.get('stats',{}); const k=dayKey(); const d=st[k]||{ms:0,words:0};
   const before=d.ms; d.ms+=ms; d.words+=words; d.goal=S.goalMins||0; st[k]=d; LS.set('stats',st);
@@ -7152,7 +7349,7 @@ function archiveSheet(id, finished, st){
   const opt=[['progress','Reading progress',finished?'':pctRead(d)+'%'],['bookmarks','Bookmarks',bm],['highlights','Highlights',hl.length],['notes','Notes',notes]].filter(([k,,n])=>k==='progress'||n);
   const grab=()=>{ const r=$('#arcReview'); if(r) st.review=r.value; if(finished) ARC_DRAFT.set(id,st); };
   openSheet(finished?'Archive a finished book':'Archive as Did Not Finish', `
-    <p class="note" style="margin-top:0">“${esc(d.title)}” leaves your library and the book itself is deleted. ${finished?'It’s recorded as finished today.':'It’s recorded as <b>Did Not Finish</b>.'} You can add it back from Settings.</p>
+    <p class="note" style="margin-top:0">“${esc(d.title)}” leaves your library and the book itself is deleted. ${finished?'It’s recorded as finished '+(d.finishedAt && dayKey(new Date(d.finishedAt))!==dayKey()? 'on '+fmtDay(d.finishedAt) : 'today')+'.':'It’s recorded as <b>Did Not Finish</b>.'} You can add it back from Settings.</p>
     <div class="small" style="color:var(--muted)">Keep with the archive</div>
     <div class="tagchips">${opt.map(([k,l,n])=>`<button class="chip" type="button" data-act="kp" data-k="${k}" aria-pressed="${!!st.keep[k]}">${st.keep[k]?'✓ ':''}${l}${n!==''?` <span style="opacity:.7">(${n})</span>`:''}</button>`).join('')}</div>
     ${finished?`<div class="small" style="color:var(--muted);margin-top:16px">Your rating <span style="opacity:.7">(optional)</span></div>
@@ -7171,13 +7368,14 @@ async function archiveBook(d, finished, st){
   await bookSnips(d).catch(()=>{});
   const t=d.pending?null:((R.meta&&R.meta.id===d.id&&R.text)||await Store.get('texts',d.id).catch(()=>null)||fetchText(d));
   const full=(s,e)=> t&&t.words? joinWords(t,s,e) : snip(d,s,e);
+  const around=(s,e)=>{ if(!t||!t.words) return {}; const {q,b,a}=anchorAt(t,s,e); return {q,b,a}; };   /* the words around a place, to find it in another copy */
   const refOf=(s,e)=>vref(d,s,e)? {ref:vref(d,s,e)} : {}, k=st.keep;
   const rec={id:d.id, title:d.title, author:d.author||'', tags:[...tagsOf(d)], kind:d.kind, source:d.source||null, count:d.count||0,
     status:finished?'finished':'dnf', finishedAt:finished?(d.finishedAt||Date.now()):null, archivedAt:Date.now(),
     rating:finished?(st.rating||0):0, review:finished?(st.review||'').trim():'', ...((d.history||[]).length?{history:d.history}:{}),
-    kept:{ dashSplit: !!d.dashSplit, rangeJoin: !!d.rangeJoin, progress: k.progress? {pos:finished?Math.max(0,(d.count||1)-1):(d.pos||0), pct:pctRead(d)} : null,
-      bookmarks: k.bookmarks? (d.bookmarks||[]).map(b=>({i:b.i, name:b.name||'', at:b.at, ...bmLook(b), q:snip(d,b.i,b.i+11), ...refOf(b.i,b.i+11)})) : [],
-      highlights: (d.highlights||[]).filter(h=>k.highlights || (k.notes && h.note)).map(h=>({s:h.s, e:h.e, c:h.c, at:h.at, note:k.notes?(h.note||''):'', q:full(h.s,h.e), ...refOf(h.s,h.e), noteOnly:!k.highlights})) } };
+    kept:{ dashSplit: !!d.dashSplit, rangeJoin: !!d.rangeJoin, progress: k.progress? {pos:finished?Math.max(0,(d.count||1)-1):(d.pos||0), pct:pctRead(d), ...(finished?{}:around(d.pos||0))} : null,
+      bookmarks: k.bookmarks? (d.bookmarks||[]).map(b=>({i:b.i, name:b.name||'', at:b.at, ...bmLook(b), q:snip(d,b.i,b.i+11), b:around(b.i).b, ...refOf(b.i,b.i+11)})) : [],
+      highlights: (d.highlights||[]).filter(h=>k.highlights || (k.notes && h.note)).map(h=>({s:h.s, e:h.e, c:h.c, at:h.at, note:k.notes?(h.note||''):'', q:full(h.s,h.e), b:around(h.s,h.e).b, a:around(h.s,h.e).a, ...refOf(h.s,h.e), noteOnly:!k.highlights})) } };
   ARCH.list().unshift(rec); ARCH.save();
   await removeBook(d.id, true); await leaveCard(d.id); renderLibrary(); if(!$('#v-settings').hidden) renderSettings();
   toast('Archived “'+d.title+'”', null, 3500);
@@ -7211,17 +7409,19 @@ function openArchived(k, confirmDel){
     del:()=>{ FINLOG.keep(a); ARCH.list().splice(k,1); ARCH.save(); closeSheet(); renderSettings(); toast('Deleted for good'); }
   });
 }
-function applyKept(m, a){
-  const kp=a.kept||{};
+/* t: the text just added; without it (a book that downloads again) the places are found when it arrives. Returns how many highlights' words are gone */
+async function applyKept(m, a, t){
+  const kp=a.kept||{}; if(t) prepText(t,m);
   if(kp.progress){ m.pos=a.status==='finished'?0:kp.progress.pos; m.lastRead=a.status==='finished'?0:Date.now(); LS.set('pos.'+m.id,{pos:m.pos,t:m.lastRead,fin:false}); }
   m.bookmarks=(kp.bookmarks||[]).map(b=>({i:b.i, name:b.name, at:b.at, ...bmLook(b)}));
-  if(kp.dashSplit) m.dashSplit=1;
-  if(kp.rangeJoin) m.rangeJoin=1;   /* saved word numbers already use the split-dash words */
+  if(!t && kp.dashSplit) m.dashSplit=1;
+  if(!t && kp.rangeJoin) m.rangeJoin=1;   /* saved word numbers already use the split-dash words */
   m.highlights=(kp.highlights||[]).map(h=>({id:uid(), s:h.s, e:h.e, c:h.c||1, at:h.at, ...(h.note?{note:h.note}:{})}));
   const tg=tagsOf(m).slice(); for(const t of a.tags||[]) if(!tg.some(x=>x.toLowerCase()===t.toLowerCase())) tg.push(t); m.tags=tg;
   if(a.author && !m.author) m.author=a.author;
   m.history=[...(m.history||[]), ...(a.history||[]), {status:a.status, finishedAt:a.finishedAt, rating:a.rating, review:a.review}];
-  touch(m);
+  m.reAnc=keptAnchors(kp, a.count||(t?t.words.length:0)); const lost=t? moveToAnchors(m,t) : 0;
+  touch(m); return lost;
 }
 async function restoreArchived(k){
   const a=ARCH.list()[k]; if(!a) return;
@@ -7230,7 +7430,7 @@ async function restoreArchived(k){
   if(sh || (a.source||'').startsWith('gutenberg:')){
     if(LIB.some(m=>m.id===a.id)){ toast('That book is already in your library'); return; }
     const m=sh? shelfMeta(sh,0) : {...shelfMeta({id:a.id, title:a.title, author:a.author, tags:[], src:a.source},0), shelfTagged:0};
-    m.added=Date.now(); m.title=a.title; LIB.push(m); applyKept(m,a); take();
+    m.added=Date.now(); m.title=a.title; LIB.push(m); await applyKept(m,a); take();
     closeSheet(); renderLibrary(); renderSettings(); toast('“'+a.title+'” is back in your library'); return;
   }
   const arm=()=>{ closeSheet(); ARCH_RESTORE=a.id; };   /* only once a way to add it is picked; closing a sheet, cancelling the file or Add to library forgets it */
@@ -7250,16 +7450,49 @@ const titleKey=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
 /* one question, two answers; closing the sheet is the second answer */
 const askSheet=(title,body,yes,no)=>new Promise(r=>openSheet(title, `<p class="note" style="margin-top:0">${body}</p><button class="btn primary block" type="button" data-act="yes">${yes}</button><button class="btn block" type="button" data-act="no">${no}</button>`,
   {yes:()=>{ closeSheet(); r(true); }, no:()=>{ closeSheet(); r(false); }, __gone:()=>r(null)}));
+const lostNote=n=>!n?'':n===1? '. One highlight’s words aren’t in this copy; its note keeps them' : '. '+n+' highlights’ words aren’t in this copy; their notes keep them';
+/* the book in the library that d is a copy of: the same title and about as long, or the same title or link and much of the same text */
+async function findCopy(d){
+  const k=titleKey(d.title), L=LIB.filter(m=>m.kind!=='sample' && !m.pending && ((k && titleKey(m.title)===k) || (d.source && m.source===d.source)));
+  const same=L.find(m=>titleKey(m.title)===k && Math.abs((m.count||0)-d.words.length)<=0.02*d.words.length+5); if(same || !L.length) return same;
+  const all=d.words.map(bareWord).join('');
+  for(const m of L){ const t=await Store.get('texts',m.id).catch(()=>null); if(!t||!t.words) continue; let hit=0; for(let q=0;q<12;q++){ const i=Math.floor(q*Math.max(0,t.words.length-8)/12), x=t.words.slice(i,i+8).map(bareWord).join(''); if(x && all.includes(x)) hit++; } if(hit>=4) return m; }
+}
+/* 'open', 'swap' or 'add'; null when the sheet is closed */
+async function copySheet(m, d, swap){
+  const t=swap && await Store.get('texts',m.id).catch(()=>null), same=!!t && t.words.length===d.words.length && t.words.join(' ')===d.words.join(' ') && JSON.stringify(t.blocks||null)===JSON.stringify(d.blocks||null) && m.chapters.length===(d.chapters||[]).length;
+  let audio=false; if(swap && !same) try{ await (await (await navigator.storage.getDirectory()).getDirectoryHandle('audiobooks')).getDirectoryHandle(m.id); audio=true; }catch(e){}
+  const btn=(k,l,on)=>`<button class="btn${on?' primary':''} block" type="button" data-act="${k}">${l}</button>`, first=swap && !same;
+  return new Promise(r=>{ const done=v=>()=>{ closeSheet(); r(v); };
+    openSheet('Already in your library', `<p class="note" style="margin-top:0">${first? `Replace “${esc(m.title)}” with this copy? Your place, highlights and notes stay.${audio?' Its saved audio is deleted.':''}` : `“${esc(m.title)}” is already in your library, with your place and notes. A second copy starts without them.`}</p>${first? btn('swap','Replace it',true) : ''}${btn('open','Open the one I have',!first)}${btn('add','Add a second copy')}`,
+      {swap:done('swap'), open:done('open'), add:done('add'), __gone:()=>r(null)}); });
+}
+/* a book's text as it is stored, from what an import returns */
+const bookText=(id,d)=>({id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, links:d.links||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null});
+async function replaceBook(m, d){
+  if(R.meta && R.meta.id===m.id){ if(R.mode) closeReader(true); R.meta=null; }
+  const old=await Store.get('texts',m.id).catch(()=>null); if(old) prepText(old,m);
+  applySavedPos(m); const anc=old? anchorsOf(m,old) : null, text=bookText(m.id,d); text.chapters=d.chapters||[];
+  for(const [fn,flag] of [[dashSplitText,'dashSplit'],[rangeJoinText,'rangeJoin'],[hiddenCopiesText,'hidCopiesPos']]){ fn(text,null); m[flag]=1; }
+  const chapters=text.chapters; delete text.chapters;
+  await Store.put('texts',text);   /* no room for it: this fails and the old copy stays */
+  if(anc) m.reAnc=anc; const lost=moveToAnchors(m,text);
+  Object.assign(m,{kind:d.kind, source:d.source||null, count:text.words.length, chapters, imageCount:d.images?d.images.at.length:0, subjects:(d.subjects||[]).slice(0,20)}); if(!m.author && d.author) m.author=d.author;
+  abDelete(m.id).catch(()=>{}); BK.cache.delete(m.id); FTX.delete(m.id); SUGG.delete(m.id); for(const L of [SNIPS,REFS]) for(const k of [...L.keys()]) if(k.startsWith(m.id+'|')) L.delete(k);
+  touch(m); renderLibrary(); setTimeout(()=>toast('“'+m.title+'” is replaced; your place and notes are kept'+lostNote(lost), {label:'Read', fn:()=>openDoc(m.id)}, lost?9000:6000),80);
+  return m;
+}
 addDoc=async function(d){
-  const have=LIB.find(m=>m.kind!=='sample' && !m.pending && titleKey(m.title)===titleKey(d.title) && titleKey(d.title) && Math.abs((m.count||0)-d.words.length)<=0.02*d.words.length+5);
-  let from=ARCH_RESTORE; ARCH_RESTORE=null;
+  let from=ARCH_RESTORE; ARCH_RESTORE=null; const have=await findCopy(d);
   if(have){ $('#toast').hidden=true;
-    if(await askSheet('Already in your library', `“${esc(have.title)}” is already in your library, with your place and notes. A second copy starts without them.`, 'Open the one I have', 'Add a second copy')!==false){ setTimeout(()=>openDoc(have.id),60); throw new Error('“'+have.title+'” is already in your library'); } }
+    const pick=await copySheet(have, d, !from && !SHELF.some(s=>s.id===have.id));
+    if(pick==='swap') return await replaceBook(have,d);
+    if(pick!=='add'){ setTimeout(()=>openDoc(have.id),60); throw new Error('“'+have.title+'” is already in your library'); } }
   if(from){ const a=ARCH.list().find(x=>x.id===from), x=a&&titleKey(a.title), y=titleKey(d.title);
     if(a && !(x && y && (x===y || (Math.min(x.length,y.length)>=8 && (x.includes(y)||y.includes(x)))))){ $('#toast').hidden=true;
       if(!await askSheet('Is this the same book?', `You were adding back “${esc(a.title)}”. This one is called “${esc(d.title||'Untitled')}”.`, 'Yes, add my saved data', 'No, it’s a different book')) from=null; } }
   const m=await addDocPlain(d);
-  if(from){ const i=ARCH.list().findIndex(x=>x.id===from); if(i>=0){ const a=ARCH.list()[i]; applyKept(m,a); ARCH.list().splice(i,1); ARCH.save(); renderLibrary(); setTimeout(()=>toast('Your saved data was added to “'+m.title+'”'),3300); } }
+  if(from){ const i=ARCH.list().findIndex(x=>x.id===from); if(i>=0){ const a=ARCH.list()[i]; const lost=await applyKept(m,a,await Store.get('texts',m.id)); ARCH.list().splice(ARCH.list().indexOf(a),1); ARCH.save(); renderLibrary(); setTimeout(()=>toast('Your saved data was added to “'+m.title+'”'+lostNote(lost), null, lost?8000:undefined),3300); } }
   return m;
 };
 
@@ -7386,7 +7619,7 @@ async function fetchShelfBook(meta){
   if(!buf){ toast('Couldn’t download “'+meta.title+'”. Check your internet connection and try again.', null, 7000); return false; }
   let d; try{ d=await parseFile(new File([buf], meta.title+'.epub'), (m,p)=>P(m, p==null?null:65+p*0.3)); }catch(e){ toast(e&&e.message||'That book couldn’t be opened.', null, 7000); return false; }
   P('Saving to your library…', 97);
-  const text={id:meta.id, words:d.words, ends:d.ends, images:d.images||null, blocks:d.blocks||null, wf:d.wf||null, notes:d.notes||null, links:d.links||null, breaks:d.breaks||null, secs:d.secs||null, font:d.font||null, lang:d.lang||null, marks:d.marks||null, acts:d.acts||null};
+  const text=bookText(meta.id,d);
   /* give the fresh copy the same word numbers as the one the saved places were made in (dashes split, number ranges joined) */
   text.chapters=d.chapters||[];
   const kept=!!(meta.pos || (meta.highlights||[]).length || (meta.bookmarks||[]).length);
@@ -7395,7 +7628,7 @@ async function fetchShelfBook(meta){
   if(gone()) return false;
   try{ await Store.put('texts',text); }catch(e){ toast('There isn’t enough storage on this device to save “'+meta.title+'”.', null, 7000); return false; }
   if(gone()){ await Store.del('texts',meta.id).catch(()=>{}); return false; }
-  moveToAnchors(meta, text.words);
+  moveToAnchors(meta, text);
   Object.assign(meta,{count:text.words.length, chapters, imageCount:d.images?d.images.at.length:0, pending:null, subjects:(d.subjects||[]).slice(0,20)}); SUGG.delete(meta.id);
   if(!meta.author && d.author) meta.author=d.author;
   delete meta.dl; touch(meta); BK.cache.delete(meta.id); FTX.delete(meta.id); stgForget('book:'+meta.id); renderLibrary(); $('#toast').hidden=true;
@@ -7632,7 +7865,7 @@ $('#wpmDown').innerHTML=ICON.minus; $('#wpmUp').innerHTML=ICON.plus; $('#asDown'
 $('#defineBtn').innerHTML=ICON.define+'Define'; $('#markBtn').innerHTML=ICON.mark+'Bookmarks';
 
 /* ---------- sample book ---------- */
-const SAMPLE_V=40;
+const SAMPLE_V=41;
 const SAMPLE_HTML=`
 <h2>Welcome to eReader</h2>
 <p>This short book is a tour of eReader. It waits in your library. When you close it, eReader asks whether to keep it there or tuck it away in <strong>Settings → Help</strong>, where you can open it again any time.</p>
@@ -7682,7 +7915,7 @@ const SAMPLE_HTML=`
 <p>eReader counts time while you turn pages, scroll, speed read or listen. Touching the page, highlighting, defining a word and writing a note all count as reading too.</p>
 <ul><li>The clock stops when you switch to another app, lock the phone or close the book, and the time on the page you were on still counts.</li><li>If you don’t touch the screen for 5 minutes, eReader assumes you may have stepped away and counts only as long as that stretch usually takes you. Change the limit to 3 or 10 minutes in <strong>Settings → Reading</strong>.</li><li>Auto-scroll and Speed pause after 10 minutes without a touch and ask <em>Still reading?</em></li></ul>
 <h2>Your library</h2>
-<p>Tap <strong>Add to library</strong> to open a file, paste a link or some text, or find free books. More suggested books, classics and two Bibles, are in <strong>Settings → Library and books</strong>: tap <strong>Add</strong> and the book downloads.</p>
+<p>Tap <strong>Add to library</strong> to open a file, paste a link or some text, or find free books. More suggested books, classics and two Bibles, are in <strong>Settings → Library and books</strong>: tap <strong>Add</strong> and the book downloads. If you add a newer copy of something you already have, <strong>Replace it</strong> keeps your place, highlights and notes.</p>
 <p>Books you have started sit at the top under <strong>Continue reading</strong>, and each tile fills with colour from left to right as you read.</p>
 <p>The <strong>sort</strong> button beside the search bar orders the library by recently read, title or author. The <strong>filter</strong> button opens four sections: reading status, title, author and tags. Pick as many as you like: books matching any choice in a section are shown, and every section you use must match. Once you pick something, the other sections only offer choices that still have books.</p>
 <p>To find words inside your books, type three letters or more and tap <strong>Search inside books</strong>. You see every book that has them, with each passage; tap one to open the book right there.</p>

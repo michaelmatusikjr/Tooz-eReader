@@ -1,9 +1,27 @@
 /* ---------- version and what's new ---------- */
-const APP_VERSION='2026.12.31.3';
+const APP_VERSION='2026.12.31.4';
 /* Release notes, newest first. Every push to main adds (or extends) the top entry.
    items: what the tour shows, one card each. k: 'new' | 'change' | 'look'. snip: a key in TOUR_SNIPS (optional).
    fixes: bug fixes, listed plainly on the tour's last card. Older releases stay here as text for Settings. */
 const RELEASES=[
+  { v:'2026.12.31.4', d:'Dec 31, 2026',
+    items:[
+      { k:'new', h:'Replace a book, keep your notes', snip:'replace',
+        t:'Add a newer copy of a book, file or web page and tap Replace it. Your place, highlights and notes move to the same words.' },
+      { k:'new', h:'A PDF’s own chapters', snip:'txtchap',
+        t:'Contents shows the chapters a PDF comes with. Add an old PDF again and replace it to see them.' },
+      { k:'change', h:'PDFs read straight through',
+        t:'Running titles and page numbers are left out, and sentences carry on over the page.' }
+    ],
+    fixes:['A book added back from the archive has its highlights, bookmarks and place on the right words, even if its text changed.',
+      'Web pages that said no article text was found, such as a recipe filed under cookies, now load.',
+      'Web pages keep captions, small headings, boxed text and the lines of a poem. A link to a text file gets its chapters.',
+      'Speed, sentence steps and read aloud no longer stop after “Mr.”, “U.S.” or “Jan.”.',
+      'Stats starts the new day at 0 when it was left open overnight.',
+      'Archiving a finished book shows the day you finished it.',
+      'Page numbers in Contents, Bookmarks and Notes match the page.',
+      'Library cards stay the same width while you search.',
+      'Exported files keep accented letters in their names.'] },
   { v:'2026.12.31.3', d:'Dec 31, 2026',
     items:[
       { k:'change', h:'Pasted text looks right', snip:'pastemd',
@@ -173,6 +191,13 @@ const verNum=v=>String(v||'').split('.').reduce((a,x)=>a*1000+(+x||0),0);
    Kit: .sn-card (a settings group), .sn-row, .sn-btn, .sn-sheet (slides up), .sn-tap (a finger tap: put it where the tap lands).
    Animations loop on --snt (the snip's cycle length); keyframes are in a_head.html under "snips". */
 const TOUR_SNIPS={
+  replace:()=>`<div class="snip" style="--snt:4.4s">
+    <div class="sn-card">
+      <span class="sn-btn sn-hit">Replace it<i class="sn-tap"></i></span>
+      <span class="sn-btn">Open the one I have</span>
+      <div class="sn-line w80" style="background:var(--hl1);height:9px"></div>
+    </div>
+  </div>`,
   pastemd:()=>`<div class="snip" style="--snt:4.4s">
     <div class="sn-card" style="font-family:var(--f-read,Georgia,serif);font-size:13px;gap:6px">
       <div class="sn-row" style="justify-content:flex-start;gap:4px"><b>Key point:</b><i>Romans 8</i></div>
@@ -374,27 +399,65 @@ async function storageSheet(again){
 }
 /* Before a starter-shelf book's download is deleted, remember a few words at each saved place (reading position,
    highlights, bookmarks). If the book later downloads with a different word count (import rules changed since), the
-   places are found again by those words (moveToAnchors in fetchShelfBook), so notes don't drift. */
-async function keepAnchors(d){
-  try{ const t=await Store.get('texts',d.id); if(!t||!t.words) return;
-    const idx=new Set(); if(typeof d.pos==='number') idx.add(d.pos); const lp=LS.get('pos.'+d.id,null); if(lp&&typeof lp.pos==='number') idx.add(lp.pos);
-    (d.highlights||[]).forEach(h=>{ idx.add(h.s); idx.add(h.e); }); (d.bookmarks||[]).forEach(b=>idx.add(b.i));
-    const a={}; for(const i of idx) if(i>=0&&i<t.words.length) a[i]=t.words.slice(i,i+6).join(' ');
-    d.reAnc={n:t.words.length, a}; }catch(e){}
+   places are found again by those words (moveToAnchors), so notes don't drift. Adding back an archived book and replacing a book
+   with a newer copy (f_js3.js) use the same. */
+/* a place in a book's words: e, a highlight's last word; q, its words (or the ones that follow); b and a, the words before and after it */
+const anchorAt=(t,s,e)=>({i:s, ...(e!=null?{e}:{}), q:joinWords(t,s,e!=null?e:s+7), b:s>0?joinWords(t,Math.max(0,s-8),s-1):'', a:e!=null?joinWords(t,e+1,e+8):''});
+function anchorsOf(d,t){
+  const L=[], pt=i=>{ if(typeof i==='number' && i>0 && i<t.words.length) L.push(anchorAt(t,i)); }; pt(d.pos); pt((LS.get('pos.'+d.id,null)||{}).pos); pt(LS.get('tear.'+d.id,null)); pt(d.nearAsked);
+  for(const b of d.bookmarks||[]) pt(b.i); for(const h of d.highlights||[]) if(h.s<t.words.length) L.push(anchorAt(t,h.s,h.e));
+  for(const w of WORDS) if(w.docId===d.id && w.pos<t.words.length) L.push(anchorAt(t,w.pos,w.pos));
+  return {n:t.words.length, L};
 }
-function moveToAnchors(meta, words){
-  const R0=meta.reAnc; delete meta.reAnc; if(!R0 || R0.n===words.length) return;
-  const nz=w=>String(w||'').toLowerCase().replace(/[\u00ad]/g,'').replace(/[^\p{L}\p{N}]+/gu,'');
-  const key=s=>String(s).split(' ').map(nz).filter(Boolean).slice(0,4).join(' ');
-  const memo={};
-  const M=i=>{ if(i in memo) return memo[i]; const s=R0.a[i]; const guess=Math.min(words.length-1, Math.round(i*words.length/R0.n)); if(!s) return memo[i]=guess;
-    const k=key(s); const W=Math.max(300, Math.round(words.length*0.02)); let best=-1;
-    for(let d=0; d<=W && best<0; d++) for(const j of d?[guess-d,guess+d]:[guess]){ if(j<0||j>=words.length) continue; const parts=[]; for(let q=j;q<words.length&&parts.length<4;q++){ const x=nz(words[q]); if(x) parts.push(x); if(q-j>8) break; } if(parts.join(' ')===k){ best=j; break; } }
-    return memo[i]= best>=0?best:guess; };
-  if(typeof meta.pos==='number') meta.pos=M(meta.pos);
-  const lp=LS.get('pos.'+meta.id,null); if(lp && typeof lp.pos==='number'){ lp.pos=M(lp.pos); LS.set('pos.'+meta.id,lp); }
-  if(Array.isArray(meta.highlights)) meta.highlights=meta.highlights.map(h=>Object.assign({},h,{s:M(h.s), e:Math.max(M(h.s),M(h.e))}));
-  if(Array.isArray(meta.bookmarks)) meta.bookmarks=meta.bookmarks.map(b=>Object.assign({},b,{i:M(b.i)}));
+async function keepAnchors(d){ try{ const t=await Store.get('texts',d.id); if(t&&t.words) d.reAnc=anchorsOf(d,t); }catch(e){} }
+/* the anchors an archived book kept (older records have no words around a place, only the highlight's own) */
+function keptAnchors(kp,count){
+  const L=[]; if(kp.progress && kp.progress.pos>0) L.push({i:kp.progress.pos, q:kp.progress.q||'', b:kp.progress.b||''});
+  for(const b of kp.bookmarks||[]) L.push({i:b.i, q:b.q||'', b:b.b||''}); for(const h of kp.highlights||[]) L.push({i:h.s, e:h.e, q:h.q||'', b:h.b||'', a:h.a||''});
+  return {n:count, L};
+}
+const bareWord=w=>String(w||'').toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu,'');
+/* Finds places again in another copy of the book. The text is compared as one run of letters, so it doesn't matter where words are split
+   or what the punctuation is. Long quotes are looked up first; the short ones are then looked for near where those went. */
+function placeFinder(text, R0){
+  const W=text.words, wf=text.wf&&text.wf.length===W.length?text.wf:null, n=W.length, off=new Int32Array(n+1); let s='';
+  for(let k=0;k<n;k++){ off[k]=s.length; if(!(wf&&wf[k]&F_N)) s+=bareWord(W[k]); } off[n]=s.length;
+  const wordOf=c=>{ let lo=0, hi=n-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(off[m]<=c) lo=m; else hi=m-1; } return lo; };
+  const edge=c=>c>=s.length || off[wordOf(c)]===c;
+  const find=(q,near)=>{ if(!q) return -1; const ok=c=>edge(c) && (q.length>=12 || edge(c+q.length));
+    let f=s.indexOf(q,near), r=near>0? s.lastIndexOf(q,near-1) : -1; while(f>=0 && !ok(f)) f=s.indexOf(q,f+1); while(r>=0 && !ok(r)) r=r>0? s.lastIndexOf(q,r-1) : -1;
+    return f<0? r : r<0? f : f-near<=near-r? f : r; };
+  const known=[], out=new Map(), clampW=i=>Math.max(0,Math.min(n-1,i));
+  const guess=i=>{ let k=null; for(const x of known) if(!k || Math.abs(x[0]-i)<Math.abs(k[0]-i)) k=x; return clampW(k? i+k[1]-k[0] : Math.round(i*n/Math.max(1,R0.n))); };
+  const L=R0.L.map(x=>({...x, w:String(x.q||'').split(/\s+/).map(bareWord).filter(Boolean), bb:bareWord(x.b), aa:bareWord(x.a)})).sort((x,y)=>Math.min(80,y.w.join('').length+y.bb.length)-Math.min(80,x.w.join('').length+x.bb.length));
+  const put=(x,c,c2)=>{ const a=wordOf(c), b=x.e==null? a : Math.max(a,wordOf(Math.max(c,c2-1))); if(x.q.length>=12 || x.bb || x.aa) known.push([x.i,a]); out.set(x.key,{s:a,e:b}); };
+  const rest=[]; for(const x of L){ x.key=x.i+'-'+(x.e==null?'':x.e); x.q=x.w.join(''); if(out.has(x.key)) continue; const near=off[guess(x.i)]; let c=-1;
+    if(x.q) for(const [b,a] of [[x.bb,x.aa],[x.bb,''],['',x.aa],['','']]){ const at=find(b+x.q+a,near); if(at>=0){ c=at+b.length; break; } }
+    if(c>=0) put(x,c,c+x.q.length); else rest.push(x); }
+  for(const x of rest){ if(out.has(x.key)) continue; const g=guess(x.i), near=off[g], far=Math.max(2500,s.length*.02), C=[];   /* changed inside: its first or last words, near where it should be */
+    for(const m of [8,5]) if(!C.length && x.w.length>m){ const h=x.w.slice(0,m).join(''), z=x.w.slice(-m).join(''), a=find(h,near), q=x.q.length;
+      if(a>=0) C.push([a,-1]); const t=x.e==null? -1 : find(z,near+Math.max(0,q-z.length)); if(t>=0) C.push([-1,t+z.length]);
+      if(C.length===2){ const d=t+z.length-a; if(d>h.length && d<=q*1.5+60) C.splice(0,2,[a,t+z.length]); }
+      for(const y of C.splice(0)){ const c=y[0]<0? off[wordOf(Math.max(0,y[1]-q))] : y[0], c2=y[1]<0? Math.min(s.length,c+q) : y[1]; if(Math.abs(c-near)<=far) C.push([c,c2]); } }
+    C.sort((a,b)=>Math.abs(a[0]-near)-Math.abs(b[0]-near)); if(C[0]) put(x,...C[0]); else out.set(x.key,{s:g, e:clampW(g+(x.e==null?0:x.e-x.i)), lost:!!x.q}); }
+  return out;
+}
+/* moves every saved place of a book (its reading place, highlights, bookmarks, saved words) into a new copy's words. A highlight whose words are
+   gone keeps them in its note. Returns how many there were */
+function moveToAnchors(meta, text){
+  let R0=meta.reAnc; delete meta.reAnc; if(!R0) return 0; const W=text.words, n=W.length;
+  if(R0.a) R0={n:R0.n, L:Object.keys(R0.a).map(i=>({i:+i, q:R0.a[i]}))};   /* kept by a version before Jan 2027 */
+  if(R0.n===n && R0.L.every(x=>{ const a=bareWord(joinWords(text,x.i,x.e==null?x.i+11:x.e)), q=bareWord(x.q); return a.startsWith(q) || q.startsWith(a); })) return 0;   /* the same copy */
+  const F=placeFinder(text,R0), P=i=>{ if(!(i>0)) return i; const x=F.get(i+'-'); return x? x.s : Math.min(n-1,Math.round(i*n/Math.max(1,R0.n))); };
+  if(typeof meta.pos==='number') meta.pos=P(meta.pos); if(typeof meta.nearAsked==='number') meta.nearAsked=P(meta.nearAsked);
+  const lp=LS.get('pos.'+meta.id,null); if(lp && typeof lp.pos==='number'){ lp.pos=P(lp.pos); LS.set('pos.'+meta.id,lp); }
+  const tr=LS.get('tear.'+meta.id,null); if(typeof tr==='number') LS.set('tear.'+meta.id,P(tr));
+  let lost=0;
+  if(Array.isArray(meta.highlights)) meta.highlights=meta.highlights.map(h=>{ const x=F.get(h.s+'-'+h.e); if(!x){ const s=P(h.s); return {...h, s, e:Math.max(s,P(h.e))}; }
+    if(!x.lost) return {...h, s:x.s, e:x.e}; lost++; const q=(R0.L.find(y=>y.i===h.s && y.e===h.e)||{}).q; return {...h, s:x.s, e:x.s, note:(h.note? h.note+'\n\n' : '')+'These words aren’t in the new copy: “'+q+'”'}; });
+  if(Array.isArray(meta.bookmarks)) meta.bookmarks=meta.bookmarks.map(b=>({...b, i:P(b.i)}));
+  let ws=false; for(const w of WORDS) if(w.docId===meta.id){ const x=F.get(w.pos+'-'+w.pos); w.pos=x? x.s : P(w.pos); ws=true; } if(ws) saveWords();
+  return lost;
 }
 function stgCollapse(row){
   if(!row) return; row.style.height=row.offsetHeight+'px'; row.style.transition='height .22s ease'; void row.offsetHeight; row.style.height='0';
@@ -517,6 +580,8 @@ async function exportData(src){
   const groups=[]; for(const it of items){ const c=ch(it.i); if(!groups.length || groups[groups.length-1].c!==c) groups.push({c, L:[]}); groups[groups.length-1].L.push(it); }
   return {items, groups, pct:i=>src.count?pctOf(src,i):null};
 }
+/* a title as a file name: every letter stays, only what a file name can't hold goes */
+const fileName=(t,none,max)=>[...String(t||'').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g,' ').replace(/\s+/g,' ').trim().replace(/^\.+/,'')].slice(0,max).join('').trim()||none;
 async function exportBook(src, fmt){
   const {items, groups, pct}=await exportData(src);
   const nH=items.filter(x=>x.kind==='h'&&x.q).length, nN=items.filter(x=>x.note).length, nB=items.filter(x=>x.kind==='b').length;
@@ -545,7 +610,7 @@ blockquote{margin:0}.n{margin:6px 0 0;font-family:system-ui,sans-serif;font-size
 </style></head><body><h1>${esc(src.title)}</h1>${src.author?`<p class="by">${esc(src.author)}</p>`:''}<p class="meta">Exported from eReader on ${day} · ${sum}</p>${body||'<p>Nothing saved yet.</p>'}</body></html>`;
     type='text/html'; ext='html';
   }
-  const name=(src.title||'Book').replace(/[^\w\s-]/g,'').replace(/\s+/g,' ').trim().slice(0,50)+' - highlights.'+ext;
+  const name=fileName(src.title,'Book',50)+' - highlights.'+ext;
   const file=new File([out], name, {type});
   closeSheet();
   try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; } }catch(err){ if(err&&err.name==='AbortError') return; }

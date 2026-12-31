@@ -31,7 +31,7 @@ const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(!c&&x!==undefined?' '+JSON.
     ok('1 menus still go', r.menu.length===0, r.menu);
     ok('1 a link in a list stays', r.link.join('|')==='li: Flour|li: Milk|li: Vanilla', r.link);
     ok('1 table rows and definitions stay', r.table.join('|')==='p: Day · Open|p: Mon · 9 to 5|p: Term|p: Meaning', r.table);
-    ok('1 a page laid out in a table is read as before', r.layout===2, r.layout);
+    ok('1 a page laid out in a table is read cell by cell', r.layout===3, r.layout);
   });
   T('2 markdown', async p=>{
     const r=await ev(p,async()=>{ const md=t=>show(fromMarkdown(t)), o={};

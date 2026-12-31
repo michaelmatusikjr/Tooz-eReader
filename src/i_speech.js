@@ -24,13 +24,29 @@ const coreOf=w=>String(w||'').replace(/^[(\[“"‘']+/,'').replace(/[.,;:!?)\]�
 const isRef=w=>REF_RE.test(coreOf(w));
 /* a book name (or abbreviation) that is followed by chapter:verse */
 const bookAtWord=k=>{ const b=BIBLE_BOOKS[bookKey(R.words[k]||'')]; return b && isRef(R.words[k+1]) ? b : null; };
-/* the period after these isn't the end of a sentence, so speech isn't split there */
+/* the period of an abbreviation isn't the end of a sentence ("Mr. Holmes", "the U.S. Senate", "Jan. 5"); shared by Speed's pauses,
+   sentence steps, saved words and read aloud. Titles never end one; the others do when a new sentence seems to follow */
+const AB_TITLE=/^(?:Mr|Mrs|Ms|Dr|St|Prof|Rev|Hon|Capt|Sgt|Gov|Gen|Col|Lt|Maj|Cpl|Pvt|Cmdr|Adm|Sen|Rep|Pres|Supt|Messrs|Mme|Mlle|Mgr|Msgr|Fr|Mt|Ft)\.$/;
+const AB_OTHER=/^(?:(?:\p{L}\.){2,}|Ph\.?D\.|etc\.|cf\.|vs\.|viz\.|ca\.|approx\.|Jr\.|Sr\.|Esq\.|Inc\.|Ltd\.|Co\.|Corp\.|Bros\.|Ave\.|Blvd\.|Rd\.|Dept\.|est\.|pp\.|vols?\.|chs?\.|chap\.|vv\.|ff\.)$/iu;
+const AB_MONTH=/^(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.$/, AB_NUM=/^(?:ft|in|lbs?|oz|yds?|mi|hrs?|mins?|secs?)\.$/, AB_NO=/^(?:Nos?|Figs?|Vol|Ch|p|v)\.$/i;
+const AB_NEW=/^(?:The|A|An|He|She|It|They|We|You|I|His|Her|Its|Their|Our|My|Your|This|That|These|Those|There|Then|In|On|At|As|For|From|By|To|With|But|And|Or|So|If|When|While|After|Before|What|Who|Why|How|Not|No|Yes|Now|However|Every|All|Some|Many|One|Nobody|Once|Here|Even|Yet|Still|Perhaps|Mr\.|Mrs\.|Dr\.)$/;
+function abbrAt(k){
+  const w=(R.words[k]||'').replace(/^[(\[“"‘']+/,''), bare=w.replace(/[)\]”"’'»]+$/,''); if(!bare.endsWith('.')) return false;
+  let n=k+1; while(n<R.n && (isNote(n)||isDashTok(n))) n++; if(n>=R.n) return false;
+  const nx=R.words[n].replace(/^[(\[“"‘']+/,''), num=/^\d/.test(nx), low=/^\p{Ll}/u.test(nx), opens=/^[“"]/.test(R.words[n]);
+  if(AB_TITLE.test(bare)) return (bare===w || low) && !(/^(?:St|Mt|Ft)/.test(bare) && AB_NEW.test(nx));
+  if(/^\p{Lu}\.$/u.test(bare)){ const ini=/^\p{Lu}\.$/u; if(ini.test(nx) || ini.test(R.words[k-1]||'')) return !AB_NEW.test(nx); return bare!=='I.' && /^\p{L}/u.test(nx) && !AB_NEW.test(nx) && !opens; }   /* initials: C. S. Lewis */
+  if(AB_MONTH.test(bare)) return num || low;
+  if(AB_NO.test(bare)) return num;
+  if(AB_NUM.test(bare)) return /\d$/.test(R.words[k-1]||'') && !(/^\p{Lu}/u.test(nx));
+  if(AB_OTHER.test(bare)) return low || num || (/^[,;:—–-]/.test(nx)) || (!opens && /^\p{Lu}/u.test(nx) && !AB_NEW.test(nx) && !/^(?:etc|[ap]\.m)\.$/i.test(bare));
+  return false;
+}
+/* speech isn't split after these */
 function noBreakAfter(k){
   const w=R.words[k]||''; const bare=w.replace(/[)\]”"’']+$/,'');
-  if(bookAtWord(k)) return true;
-  if(ABBR[bare] && bare.endsWith('.')) return true;
-  if(/^(St|Mt|Rev|No|no|p|pp|v|vv|ch|cf|vs|ca|c|vol|Gen|Ex|Lev|Num|Deut|Isa|Jer|Ezek|Dan|Matt|Rom|Cor|Gal|Eph|Phil|Col|Heb|Jas|Pet|Ps|Prov|Eccl|Gal|Thess|Tim)\.$/.test(bare)) return true;
-  if(/^[A-Z]\.$/.test(bare)) return true; /* initials: C. S. Lewis */
+  if(bookAtWord(k) || abbrAt(k)) return true;
+  if(/^(Mt|p|pp|v|vv|ch|chs|chap|vol|vols|ff|c|Gen|Ex|Lev|Num|Deut|Isa|Jer|Ezek|Dan|Matt|Rom|Cor|Gal|Eph|Phil|Col|Heb|Jas|Pet|Ps|Prov|Eccl|Gal|Thess|Tim)\.$/.test(bare)) return true;
   return false;
 }
 /* verse numbers aren't read aloud (Dec 17): the raised numbers in a Bible, and those its stylesheet marks as verse numbers */
