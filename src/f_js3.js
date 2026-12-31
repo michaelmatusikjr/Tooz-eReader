@@ -929,9 +929,10 @@ const lostNote=n=>!n?'':n===1? '. One highlight’s words aren’t in this copy;
 /* the book in the library that d is a copy of: the same title and about as long, or the same title or link and much of the same text */
 async function findCopy(d){
   const k=titleKey(d.title), L=LIB.filter(m=>m.kind!=='sample' && !m.pending && ((k && titleKey(m.title)===k) || (d.source && m.source===d.source)));
-  const same=L.find(m=>titleKey(m.title)===k && Math.abs((m.count||0)-d.words.length)<=0.02*d.words.length+5); if(same || !L.length) return same;
+  const same=L.find(m=>titleKey(m.title)===k && Math.abs((m.count||0)-d.words.length)<=0.02*d.words.length+5); if(!L.length) return {};
   const all=d.words.map(bareWord).join('');
-  for(const m of L){ const t=await Store.get('texts',m.id).catch(()=>null); if(!t||!t.words) continue; let hit=0; for(let q=0;q<12;q++){ const i=Math.floor(q*Math.max(0,t.words.length-8)/12), x=t.words.slice(i,i+8).map(bareWord).join(''); if(x && all.includes(x)) hit++; } if(hit>=4) return m; }
+  for(const m of L){ const t=await Store.get('texts',m.id).catch(()=>null); if(!t||!t.words) continue; let hit=0; for(let q=0;q<12;q++){ const i=Math.floor(q*Math.max(0,t.words.length-8)/12), x=t.words.slice(i,i+8).map(bareWord).join(''); if(x && all.includes(x)) hit++; } if(hit>=4) return {have:m, much:true}; }
+  return {have:same};   /* alike by title and length only: asked about, but not offered to be replaced */
 }
 /* 'open', 'swap' or 'add'; null when the sheet is closed */
 async function copySheet(m, d, swap){
@@ -958,9 +959,9 @@ async function replaceBook(m, d){
   return m;
 }
 addDoc=async function(d){
-  let from=ARCH_RESTORE; ARCH_RESTORE=null; const have=await findCopy(d);
+  let from=ARCH_RESTORE; ARCH_RESTORE=null; const {have,much}=await findCopy(d);
   if(have){ $('#toast').hidden=true;
-    const pick=await copySheet(have, d, !from && !SHELF.some(s=>s.id===have.id));
+    const pick=await copySheet(have, d, much && !from && !SHELF.some(s=>s.id===have.id));
     if(pick==='swap') return await replaceBook(have,d);
     if(pick!=='add'){ setTimeout(()=>openDoc(have.id),60); throw new Error('“'+have.title+'” is already in your library'); } }
   if(from){ const a=ARCH.list().find(x=>x.id===from), x=a&&titleKey(a.title), y=titleKey(d.title);

@@ -625,18 +625,22 @@ function pdfLines(items){
 }
 function pdfFurniture(pages, bodyH){
   const C=[];
+  /* a first line stands apart from the text when the space next to it is wider than between the page's other lines */
+  const NAMED=/^(?:day|week|lesson|chapter|part|book|recipe|exercise|unit|section|step|question|psalm|letter|act|scene|lecture|session|module|problem|figure|table|no\.?)\s+\S+$/;
   pages.forEach((pg,p)=>{ const [,y0,,y1]=pg.view, H=y1-y0, by=[...pg.lines].sort((a,b)=>b.y-a.y);
+    const gaps=by.slice(1).map((l,k)=>by[k].y-l.y).filter(g=>g>2).sort((a,b)=>a-b), lead=gaps.length>3? gaps[gaps.length>>1] : bodyH*1.5;
+    const apart=(l,z)=>{ const k=by.indexOf(l), o=by[z==='t'?k+1:k-1]; return !o || Math.abs(o.y-l.y)>lead*1.35; };
     for(const [z,L] of [['t',by.filter(l=>l.y>y0+H*.85).slice(0,2)], ['b',by.filter(l=>l.y<y0+H*.15).slice(-2)]]) for(const l of L) if(l.h<=bodyH*1.15){
       const t=l.t.toLowerCase(), pure=/^\W*(?:page\s+)?(\d{1,4}|[ivxlc]{1,7})(?:\s*(?:of|\/)\s*\d+)?\W*$/.exec(t), m=pure || /^(\d{1,4})\W+\D/.exec(t) || /\D\W+(\d{1,4})$/.exec(t);
       const v=m? (/^\d/.test(m[1])? +m[1] : fromRoman(m[1])) : null;
-      C.push({p, z, l, t, y:l.y, off:v==null? null : v-p, key:pure? '#' : m? t.replace(m[1],'#') : null}); } });
+      C.push({p, z, l, t, y:l.y, apart:apart(l,z), off:v==null? null : v-p, key:pure? '#' : m && apart(l,z) && !NAMED.test(t)? t.replace(m[1],'#') : null}); } });
   const near=(a,b)=>a!==b && a.z===b.z && a.p!==b.p && Math.abs(a.y-b.y)<=3;
   /* the same words in the same spot, or a number that goes up with the pages: at least three in a row (two for a number alone) */
   const group=(L,min)=>{ for(const a of L){ const N=L.filter(b=>b===a || near(a,b)); if(N.length>=min && N.some(b=>b!==a && Math.abs(b.p-a.p)<=2)) a.l.drop=true; } };
   const by=(f)=>{ const m=new Map(); for(const c of C){ const k=f(c); if(k!=null){ if(!m.has(k)) m.set(k,[]); m.get(k).push(c); } } return [...m.values()]; };
   by(c=>c.z+c.t).forEach(L=>group(L,3)); by(c=>c.key&&c.off!=null? c.z+c.key+c.off : null).forEach(L=>group(L, L[0].key==='#'?2:3));
   /* the spot where most pages have such a line: another title there (a short chapter's) is one too */
-  const D=C.filter(c=>c.l.drop); if(D.length>=3) for(const c of C) if(!c.l.drop && new Set(D.filter(d=>d.z===c.z && Math.abs(d.y-c.y)<=1).map(d=>d.p)).size>=Math.max(3,pages.length*.4)) c.l.drop=true;
+  const D=C.filter(c=>c.l.drop); if(D.length>=3) for(const c of C) if(!c.l.drop && c.apart && !NAMED.test(c.t) && new Set(D.filter(d=>d.z===c.z && Math.abs(d.y-c.y)<=1).map(d=>d.p)).size>=Math.max(3,pages.length*.4)) c.l.drop=true;
 }
 function fromRoman(s){ const V={i:1,v:5,x:10,l:50,c:100}; let n=0; for(let k=0;k<s.length;k++) n+= V[s[k]]<(V[s[k+1]]||0)? -V[s[k]] : V[s[k]]; return n; }
 async function pdfOutline(pdf, pages){
@@ -645,7 +649,8 @@ async function pdfOutline(pdf, pages){
   const walk=async(L,d)=>{ for(const it of L||[]){ if(out.length>3000) return;
     try{ const dest=typeof it.dest==='string'? await pdf.getDestination(it.dest) : it.dest, t=(it.title||'').replace(/\s+/g,' ').trim();
       if(dest && t){ const p=typeof dest[0]==='number'? dest[0] : await pdf.getPageIndex(dest[0]), kind=dest[1]&&dest[1].name, top=kind==='XYZ'? dest[3] : /^Fit(?:B?H)$/.test(kind||'')? dest[2] : null;
-        const lines=pages[p]? pages[p].lines.filter(l=>!l.drop) : [], k=key(t);
+        const k=key(t), whole=pages[p]? pages[p].lines.filter(l=>key(l.t)===k) : []; if(whole.length===1) whole[0].drop=false;   /* a chapter's title is never a running title */
+        const lines=pages[p]? pages[p].lines.filter(l=>!l.drop) : [];
         /* the title's own line on that page (nearest to where the entry points); else the first line from there down */
         const own=lines.filter(l=>{ const x=key(l.t); return x.length>1 && (x===k || k.startsWith(x) || x.startsWith(k)); }).sort((a,b)=>top==null? b.y-a.y : Math.abs(a.y-top)-Math.abs(b.y-top))[0];
         const at=own || (top==null? lines[0] : lines.find(l=>l.y<=top+2)) || lines[0];
@@ -681,7 +686,7 @@ async function parsePdf(buf, fname, onP){
   const joinLine=(a,b)=>{
     if(/\u00ad$/.test(a)) return a.slice(0,-1)+b;
     const m=/(\p{L}+(?:-\p{L}+)*)-$/u.exec(a), n=/^\p{L}+/u.exec(b); if(!m) return a+' '+b; if(!n) return a+b;
-    if(/^(?:and|or|to)$/.test(n[0])) return a+' '+b;   /* "pre- and post-war" */
+    if(/^(?:and|or|to)$/.test(n[0]) && !plain.has((m[1]+n[0]).toLowerCase()) && (/^(?:and|or|to) \p{L}+-/u.test(b) || /^(?:pre|post|over|under|in|out|short|long|mid|non|pro|anti|one|two|three|four|five|six|first|second|third)$/i.test(m[1]))) return a+' '+b;   /* "pre- and post-war" */
     const x=m[1].toLowerCase(), y=n[0].toLowerCase();
     return hyph.has(x+'-'+y) || (!plain.has(x+y) && (x.includes('-') || /^\p{Lu}/u.test(n[0]) || /^(?:self|well|half)$/.test(x)))? a+b : a.slice(0,-1)+b; };
   const words=[], ends=[], pageAt=[], starts=new Map(), heads=new Map((outline||[]).filter(c=>c.own).map(c=>[c.at,c.own]));   /* 2: the line has the whole title, so the text starts below it */
@@ -804,7 +809,8 @@ function extractArticle(html, url){
 }
 /* a link to a plain text or Markdown file is read like the file */
 function linkedText(html, url){
-  const name=decodeURI(new URL(url).pathname.split('/').pop()||''), ext=(/\.(txt|text|md|markdown)$/i.exec(name)||[])[1]; if(!ext || /<(?:!doctype|html|head|body)\b/i.test(html.slice(0,3000))) return null;
+  let name=new URL(url).pathname.split('/').pop()||''; try{ name=decodeURIComponent(name); }catch(e){}
+  const ext=(/\.(txt|text|md|markdown)$/i.exec(name)||[])[1]; if(!ext || /<(?:!doctype|html|head|body)\b/i.test(html.slice(0,3000))) return null;
   return {title:name.replace(/\.[^.]+$/,''), kind:/^m/i.test(ext)?'md':'text', ...(/^m/i.test(ext)? fromMarkdown(html) : fromPlainText(html))};
 }
 function mdInline(t){

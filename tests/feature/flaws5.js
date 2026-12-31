@@ -74,6 +74,11 @@ const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(!c&&x!==undefined?' '+JSON.
     const s=await ev(p,async id=>{ await openDoc(id); await nap(400); return R.SEC.length; }, r.id); ok('4 a PDF page doesn’t start a new page', s<4, s);
     const two=await readPdf(p, await mkPdf({ch:2,n:3})); ok('4 a two-page PDF: numbers go', two.nums===0 && two.n>200, two);
   });
+  T('4b page edges', async p=>{
+    const r=await ev(p,()=>{ const L=(t,y,h=12)=>({t,y,x:80,r:300,n:t.length,h}), body=(p,n=36)=>Array.from({length:n},(_,k)=>L('Body '+p+' '+k,700-k*17)), left=(n,f)=>{ const P=Array.from({length:n},(_,p)=>({view:[0,0,612,792],lines:f(p+1)})); pdfFurniture(P,12); return P.map(q=>q.lines.filter(l=>!l.drop).length); };
+      return { cont:left(6,p=>p%2?[L('(CONTINUED)',717),...body(p)]:[L('Prose '+p,717),...body(p)]), day:left(5,p=>[L('Day '+p,740),...body(p)]), heads:left(6,p=>[L(p%2?'THE MILLER '+p:p<4?'Rain':'Sun',750),...body(p),L(String(p+10),40)]), plain:left(4,p=>body(p,38)) }; });
+    ok('4b the first line of the text stays', r.cont.filter((x,k)=>k%2).every(x=>x===37), r); ok('4b "Day 1", "Day 2" at the top of pages stay', r.day.every(x=>x===37), r); ok('4b running titles and numbers still go', r.heads.every(x=>x===36) && r.plain.every(x=>x===38), r);
+  });
   T('A outline', async p=>{
     await ev(p,()=>{ });
     const r=await readPdf(p, await mkPdf({outline:true})); ok('A the PDF’s own chapters', r.ch && r.ch.map(c=>c.t).join('|')==='Chapter 1: The Mill|Chapter 2: The Mill|Chapter 3: The Mill' && r.at.every((x,k)=>x==='Chapter '+(k+1)+': The Mill'), r);
@@ -103,6 +108,10 @@ const ok=(n,c,x)=>console.log((c?'PASS ':'FAIL ')+n+(!c&&x!==undefined?' '+JSON.
   T('9 cards', async p=>{ const r=await ev(p,async()=>{ await mk(Array(60).fill('w'),'Emma'); for(const m of LIB) if(m.title!=='Emma') m.title='Zz'; LIB=LIB.filter(m=>m.title==='Emma'); showView('library'); renderLibrary(); await nap(100); return $('#docList').getBoundingClientRect().width; }); ok('9 full width', r===361, r); });
   T('10 names', async p=>{ const r=await ev(p,()=>['Les Misérables','Война и мир','What? A/B: “C”','???','...x'].map(t=>fileName(t,'Book',50)));
     ok('10 letters stay', r.join('|')==='Les Misérables|Война и мир|What A B “C”|Book|x', r); });
+  T('B2 next issue', async p=>{
+    const r=await ev(p,async([a,b])=>{ const o={}; await mk(a.split(' '),'Weekly Letter'); const q=mk(b.split(' '),'Weekly Letter'); await sheetUp(); o.swap=!!$('#sheet [data-act=swap]'); $('#sheet [data-act=add]').click(); await q; o.n=LIB.filter(m=>m.title==='Weekly Letter').length; o.url=[linkedText('<p>x</p>','https://x.y/caf%E9.html'),linkedText('Hello there.','https://x.y/100%_sure.txt').title]; return o; },[vary(300,5),vary(300,77)]);
+    ok('B2 a different text with the same title isn’t offered as a replacement', !r.swap && r.n===2, r); ok('3 a link with an odd character still loads', r.url[0]===null && r.url[1]==='100%_sure', r.url);
+  });
   T('B replace', async p=>{
     const r=await ev(p,async text=>{ const o={}, W=text.split(' '), m=await mk(W,'Letters',{source:'https://x.y/a'}); m.highlights=[{id:'a',s:100,e:112,c:1,at:1,note:'mine'}]; m.pos=450; m.tags=['Mine']; touch(m); WORDS.unshift({id:'w',word:W[200],docId:m.id,pos:200,sentence:'',docTitle:'Letters',at:1});
       const N=[...Array.from({length:300},(_,k)=>'new'+k),...W], n0=LIB.length, go=(title,words,act)=>{ const q=mk(words,title,{source:'https://x.y/a'}).catch(e=>e.message); return pick(act).then(()=>q); };
